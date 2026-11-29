@@ -2,6 +2,10 @@
 
 Chronological record of merged PRs and closed issues. Maintained by the Guide triage role.
 
+### 2026-11-28
+
+- **PR #138**: chore: resync installed Loom surfaces
+
 ### 2026-11-26
 
 - **Issue #134** (closed): Use the calculated RF drive amplitude in the KA1 and KA2 sine sources
