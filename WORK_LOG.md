@@ -2,6 +2,12 @@
 
 Chronological record of merged PRs and closed issues. Maintained by the Guide triage role.
 
+### 2026-11-30
+
+- **PR #139**: chore(loom): resync installed Loom to v0.20.59
+- **PR #143**: ci: share one manifest-binding script across both signoff jobs
+- **Issue #142** (closed): Share one manifest-binding script across signoff-item9 and signoff-item10 in ci.yml
+
 ### 2026-11-28
 
 - **PR #138**: chore: resync installed Loom surfaces
