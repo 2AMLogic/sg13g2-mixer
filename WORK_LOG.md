@@ -4,6 +4,8 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-11-30
 
+- **PR #56**: spec: repair two stale citations in target-spec.md under record 0003
+- **Issue #47** (closed): spec/target-spec.md still defers D4 to closed issue #3; record 0002 decided it
 - **PR #139**: chore(loom): resync installed Loom to v0.20.59
 - **PR #143**: ci: share one manifest-binding script across both signoff jobs
 - **Issue #142** (closed): Share one manifest-binding script across signoff-item9 and signoff-item10 in ci.yml

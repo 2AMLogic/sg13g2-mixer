@@ -3,13 +3,12 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-30T03:36:51Z (snapshot; compare against live labels)_
+_Generated: 2026-11-30T20:58:00Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#56**: spec: repair two stale citations in target-spec.md under record 0003 *(held: champion ratification hold)*
-- **#139**: chore(loom): resync installed Loom to v0.20.59 *(held: champion merge-risk hold)*
+_None._
 
 ## Very Important
 
@@ -33,7 +32,7 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-- **#47**: spec/target-spec.md still defers D4 to closed issue #3; record 0002 decided it — open PR #56 (held)
+_None._
 
 ## In Progress
 
@@ -51,14 +50,13 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#56**: spec: repair two stale citations in target-spec.md under record 0003 — closes #47 *(held: champion ratification hold)*
-- **#139**: chore(loom): resync installed Loom to v0.20.59 *(held: champion merge-risk hold)*
+_None._
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#47**: spec/target-spec.md still defers D4 to closed issue #3; record 0002 decided it *(curated)*
+_None._
 
 ## Proposed (Architect / Hermit)
 
@@ -72,15 +70,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 2 |
-| Curated | 1 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 0 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
