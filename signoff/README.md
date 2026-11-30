@@ -116,17 +116,23 @@ reproduces; the stale pin then reads `stale_evidence`.
   item-9 envelope still reproduces: every file the item-9 inventory names still
   hashes to the `content_hash` recorded for it. Drift only: a re-attested
   envelope reproduces, so this step cannot see a stale manifest pin.
-- The item-9 manifest-binding step (same job, same pin) asserts item 9 renders
-  `met` with `input_verified: true` under `klt signoff --manifest` (manifest
-  pin vs the envelope's `provenance.input`). One assertion grades the
-  committed manifest and three scratch copies of it: the unmodified copy
-  passes, a deleted `content_hash` fails with `unanchored_evidence`, and the
-  envelope file's own hash fails with `stale_evidence`. Anything else fails
-  the step instead of grading: a `klt` exit other than 0 (all met) or 3 (unmet
-  overall), or a report without exactly one item 9.
+- The item-9 manifest-binding step (same job, same pin) runs
+  `scripts/check-signoff-binding.sh 9 testbenches/envelope.json <pin>`, the
+  shared harness both signoff jobs call (item 10 below, with its own item,
+  envelope and pin), so both items get the same assertions. It asserts the
+  item renders `met` with `input_verified: true` under `klt signoff
+  --manifest` (manifest pin vs the envelope's `provenance.input`). One
+  assertion grades the committed manifest and three scratch copies of it: the
+  unmodified copy passes, a deleted `content_hash` fails with
+  `unanchored_evidence`, and the envelope file's own hash fails with
+  `stale_evidence` — exact status and reason, so a reason that merely
+  contains the expected one is refused. Anything else fails the step instead
+  of grading: a `klt` exit other than 0 (all met) or 3 (unmet overall), or a
+  report without exactly one record for the item. The script needs the
+  network for the pinned klt, so it is not in `scripts/check-all.sh`.
 - `klt signoff --attest 10 --inventory … --check repo-hygiene/envelope.json` —
   the committed envelope still reproduces against the inventory (envelope pin
   vs actual inventory bytes).
-- The item-10 manifest-binding step asserts item 10 renders `met` with
-  `input_verified: true` under `klt signoff --manifest` (manifest pin vs
-  envelope's `provenance.input`).
+- The item-10 manifest-binding step (same job, same pin) runs the same
+  `scripts/check-signoff-binding.sh` with `10 repo-hygiene/envelope.json` and
+  item 10's pin, with every assertion above.
