@@ -2,6 +2,10 @@
 
 Chronological record of merged PRs and closed issues. Maintained by the Guide triage role.
 
+### 2026-12-02
+
+- **Issue #149** (closed): Record status: decision record 0003 was ratified by operator on 2026-11-30 (PR #56); file still reads proposed
+
 ### 2026-11-30
 
 - **PR #56**: spec: repair two stale citations in target-spec.md under record 0003
