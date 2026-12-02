@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import decimal
 import json
 import math
 import os
@@ -88,6 +89,15 @@ def source_frequency(hz, scale):
     return repr(hz / scale)
 
 
+def step_token(dt_s):
+    """The one decimal spelling of a leg step, shared by deck and record.
+
+    Nine significant digits keep every step the bench can pick (``DT_S``
+    divided by a power of two) exact, so the token parses back to ``dt_s``.
+    """
+    return f"{dt_s:.9g}"
+
+
 def render_deck(bins, body, node, dt_s, samples_path):
     """Fill the M1 deck-half template around a bench ``body`` (netlist).
 
@@ -98,7 +108,7 @@ def render_deck(bins, body, node, dt_s, samples_path):
     """
     n_full, n_window, tstart, tstop = step_plan(dt_s)
     control = coherent.DECK_RECIPE.format(
-        tstep=f"{dt_s:.6g}", tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
+        tstep=step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
         n_full=n_full, node=node, samples=samples_path)
     first = coherent.window_fft(node, bins, n_window, "w1", 0)
     following = coherent.window_fft(node, bins, n_window, "w2", n_window)
@@ -333,10 +343,14 @@ def coherence_gate(bench, tones_hz):
 def step_ps(dt_s):
     """A timestep in picoseconds as the schema-2 records spell it.
 
-    ``%g`` drops trailing zeros, which keeps the pinned spellings ``12.5``
-    and ``6.25`` (``12.5 ps``, ``ngspice_12.5ps``) that record readers match.
+    Derived from ``step_token``, the exact string the deck's ``tran`` line
+    carries, so the record labels and wall-clock keys can never name a
+    different step than the deck. Trailing zeros are dropped, which keeps
+    the pinned spellings ``12.5`` and ``6.25`` (``12.5 ps``,
+    ``ngspice_12.5ps``) that record readers match.
     """
-    return f"{dt_s * 1e12:g}"
+    ps = decimal.Decimal(step_token(dt_s)).scaleb(12).normalize()
+    return format(ps, "f")
 
 
 def protocol_common():
