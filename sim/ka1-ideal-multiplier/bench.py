@@ -32,12 +32,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from sim.bench import runner                      # noqa: E402
-from sim.bench.lib import convergence             # noqa: E402
 
 K_MULT = 1.0                # multiplier constant k (stated on every figure)
 A_LO = 0.2236               # LO peak amplitude (row-R3 per-side equivalent)
 TOL_CG_DB = 0.05            # spec check 1 tolerance on B-CG
-TOL_M1_DB = 0.05            # protocol: deck fft vs independent DFT
 
 _RF_GHZ = runner.source_frequency(runner.F_RF, 1e9)
 _LO_GHZ = runner.source_frequency(runner.F_LO, 1e9)
@@ -89,7 +87,7 @@ def main(argv=None):
     t0 = time.monotonic()
     readings = runner.tone_readings(runs, BINS)
     cg_exp = 10.0 * math.log10((K_MULT * A_LO / 2) ** 2 * 4 * runner.RS_RF / runner.R_LOAD)
-    deltas, failures = runner.grade_tones(readings, ("if", "sum"), TOL_M1_DB)
+    deltas, failures = runner.grade_tones(readings, ("if", "sum"))
     deltas["b_cg_db"], gain_failures = runner.grade_known_answer(
         readings, b_cg_db, cg_exp, TOL_CG_DB, "B-CG")
     failures.extend(gain_failures)
@@ -138,9 +136,7 @@ def main(argv=None):
             "amplitudes": floor,
         },
         "deltas": deltas,
-        "tolerances_db": {"b_cg": TOL_CG_DB, "m1_deck_vs_python": TOL_M1_DB,
-                          "following_window": convergence.FOLLOWING_WINDOW_MAX_DB,
-                          "step_halving": convergence.STEP_HALVING_MAX_DB},
+        "tolerances_db": {"b_cg": TOL_CG_DB, **runner.protocol_tolerances()},
         "pass": not failures,
         "failures": failures,
         "wall_clock_s": runner.wall_clock(runs, post_s),

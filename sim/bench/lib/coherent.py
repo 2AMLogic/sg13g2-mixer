@@ -43,6 +43,8 @@ from __future__ import annotations
 
 import math
 
+DECK_VS_PYTHON_MAX_DB = 0.05  # strict upper limit on M1 FFT/DFT disagreement
+
 DECK_RECIPE = """\
 set filetype=ascii
 set specwindow=none

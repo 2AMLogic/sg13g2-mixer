@@ -33,12 +33,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from sim.bench import runner                      # noqa: E402
-from sim.bench.lib import convergence             # noqa: E402
 
 TONE_V_OC = 2.0e-3          # tone source, peak, open circuit
 BAND_HALF_HZ = 512e3        # Hann integration band half-width around f_IF
 TOL_SPREAD_DB = 0.05        # spec check 5 tolerance (three readings)
-TOL_M1_DB = 0.05            # protocol: deck fft vs independent DFT
 
 _IF_MHZ = runner.source_frequency(runner.F_IF, 1e6)
 
@@ -88,7 +86,7 @@ def main(argv=None):
     t0 = time.monotonic()
     readings = runner.tone_readings(runs, BINS, hann=hann_amplitude)
     deltas, failures = runner.grade_tones(
-        readings, BINS, TOL_M1_DB, spread_tolerance_db=TOL_SPREAD_DB)
+        readings, BINS, spread_tolerance_db=TOL_SPREAD_DB)
     post_s = time.monotonic() - t0
 
     record = {
@@ -118,9 +116,7 @@ def main(argv=None):
                              "the three readings"},
         "measured": {"tone_amplitudes": readings},
         "deltas": deltas,
-        "tolerances_db": {"reading_spread": TOL_SPREAD_DB, "m1_deck_vs_python": TOL_M1_DB,
-                          "following_window": convergence.FOLLOWING_WINDOW_MAX_DB,
-                          "step_halving": convergence.STEP_HALVING_MAX_DB},
+        "tolerances_db": {"reading_spread": TOL_SPREAD_DB, **runner.protocol_tolerances()},
         "pass": not failures,
         "failures": failures,
         "wall_clock_s": runner.wall_clock(runs, post_s),

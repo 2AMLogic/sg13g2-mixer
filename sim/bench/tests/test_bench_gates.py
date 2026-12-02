@@ -254,6 +254,23 @@ class TestBenchGates(unittest.TestCase):
         self.assertAlmostEqual(record["deltas"]["following_window_db"], 0.13)
         self.assertAlmostEqual(record["deltas"]["step_halving_db"], 0.13)
 
+    def test_m1_grading_and_record_follow_the_protocol_limit(self):
+        benches = [(KA1, "sum"), (KA2, "3lo_rf")]
+        if importlib.util.find_spec("numpy"):
+            benches.append((KA5, "tone"))
+        for bench, tone in benches:
+            with self.subTest(bench=bench.__name__):
+                errors = {("s2", "w2", tone): 0.04}
+                record = self.run_bench(bench, deck_errors=errors)
+                self.assertTrue(record["pass"])
+                self.assertEqual(record["tolerances_db"]["m1_deck_vs_python"], 0.05)
+
+                with mock.patch.object(runner.coherent, "DECK_VS_PYTHON_MAX_DB", 0.03):
+                    record = self.run_bench(bench, deck_errors=errors)
+                self.assertFalse(record["pass"])
+                self.assertEqual(record["tolerances_db"]["m1_deck_vs_python"], 0.03)
+                self.assertIn(f"s2/w2 {tone} deck FFT vs DFT", " ".join(record["failures"]))
+
     def test_record_m4_limits_are_read_from_the_grader(self):
         """A record's M4 limits are the grader's constants, not its own literals
         kept in step by hand (issue #112)."""

@@ -32,11 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from sim.bench import runner                      # noqa: E402
-from sim.bench.lib import convergence             # noqa: E402
 
 EDGE_S = 1.0e-12            # square-wave rise/fall time (stated on the figure)
 TOL_IF_DB = 0.1             # protocol convergence tolerance (spec check 2)
-TOL_M1_DB = 0.05            # protocol: deck fft vs independent DFT
 
 _T_LO = 1.0 / runner.F_LO
 _PW = _T_LO / 2.0 - EDGE_S
@@ -93,7 +91,7 @@ def main(argv=None):
     t0 = time.monotonic()
     readings = runner.tone_readings(runs, BINS)
     a_if_exp = expected_if_amplitude()
-    deltas, failures = runner.grade_tones(readings, BINS, TOL_M1_DB)
+    deltas, failures = runner.grade_tones(readings, BINS)
     deltas["if_voltage_db"], if_failures = runner.grade_known_answer(
         readings, runner.db20, runner.db20(a_if_exp), TOL_IF_DB, "IF voltage")
     failures.extend(if_failures)
@@ -139,9 +137,7 @@ def main(argv=None):
         },
         "measured": {"tone_amplitudes": readings, "power_gain_diagnostic_db": power_gain},
         "deltas": deltas,
-        "tolerances_db": {"if_voltage": TOL_IF_DB, "m1_deck_vs_python": TOL_M1_DB,
-                          "following_window": convergence.FOLLOWING_WINDOW_MAX_DB,
-                          "step_halving": convergence.STEP_HALVING_MAX_DB},
+        "tolerances_db": {"if_voltage": TOL_IF_DB, **runner.protocol_tolerances()},
         "pass": not failures,
         "failures": failures,
         "wall_clock_s": runner.wall_clock(runs, post_s),
