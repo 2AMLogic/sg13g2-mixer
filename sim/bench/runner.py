@@ -56,6 +56,15 @@ P_AVAIL_W = 1e-7           # -40 dBm available (small-signal drive of B-CG)
 V_RF_OC = math.sqrt(8.0 * RS_RF * P_AVAIL_W)   # 6.3246 mV peak, open circuit
 
 
+def leg_steps():
+    """The protocol legs' timesteps in run order: the step and its halving.
+
+    Read at call time so the decks, the numeric record fields, the leg
+    labels and the wall-clock keys all follow ``DT_S`` together.
+    """
+    return {"s1": DT_S, "s2": DT_S / 2.0}
+
+
 def step_plan(dt_s):
     """Sample counts for one step size: (n_full, n_window, tstart, tstop)."""
     if dt_s > DT_S or abs(DT_S / dt_s - round(DT_S / dt_s)) > 1e-9:
@@ -172,7 +181,7 @@ def two_step_run(ngspice, body, bins, node, workdir):
     """
     workdir = tempfile.mkdtemp(dir=os.path.abspath(workdir), prefix="run-")
     out = {}
-    for tag, dt in (("s1", DT_S), ("s2", DT_S / 2.0)):
+    for tag, dt in leg_steps().items():
         n_full, n_window, _, _ = step_plan(dt)
         samples = os.path.join(workdir, f"samples-{tag}.txt")
         deck = render_deck(bins, body, node, dt, os.path.basename(samples))
@@ -321,12 +330,22 @@ def coherence_gate(bench, tones_hz):
     return not problems
 
 
+def step_ps(dt_s):
+    """A timestep in picoseconds as the schema-2 records spell it.
+
+    ``%g`` drops trailing zeros, which keeps the pinned spellings ``12.5``
+    and ``6.25`` (``12.5 ps``, ``ngspice_12.5ps``) that record readers match.
+    """
+    return f"{dt_s * 1e12:g}"
+
+
 def protocol_common():
     """The protocol keys every V3 evidence record repeats, verbatim."""
+    steps = leg_steps()
     return {
-        "legs": {"s1": "12.5 ps", "s2": "6.25 ps"},
+        "legs": {tag: f"{step_ps(dt)} ps" for tag, dt in steps.items()},
         "windows": {"w1": "analysis", "w2": "following"},
-        "step_s": DT_S, "step_halved_s": DT_S / 2,
+        "step_s": steps["s1"], "step_halved_s": steps["s2"],
         "window_points": N_WINDOW,
         "window_s": N_WINDOW * DT_S,
         "settle_discard_s": DISCARD_S,
@@ -334,10 +353,11 @@ def protocol_common():
 
 
 def wall_clock(runs, post_s):
-    """The wall-clock block shared by every record."""
-    return {"ngspice_12.5ps": runs["s1"]["wall_s"],
-            "ngspice_6.25ps": runs["s2"]["wall_s"],
-            "post_processing": post_s}
+    """The wall-clock block shared by every record, one key per leg step."""
+    clock = {f"ngspice_{step_ps(dt)}ps": runs[tag]["wall_s"]
+             for tag, dt in leg_steps().items()}
+    clock["post_processing"] = post_s
+    return clock
 
 
 def record_date():

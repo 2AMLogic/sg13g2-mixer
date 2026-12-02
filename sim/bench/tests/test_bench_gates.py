@@ -317,6 +317,32 @@ class TestSharedScaffold(unittest.TestCase):
                                                         "post_processing": 0.5})
         self.assertRegex(runner.record_date(), r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_leg_labels_and_wall_clock_keys_follow_the_step(self):
+        """A record's leg labels and wall-clock keys are derived from the
+        timestep each leg ran at, not kept in step by hand (issue #156)."""
+        step_s = 10e-12
+        decks, walls = [], {"s1": 1.5, "s2": 3.25}
+
+        def fake_ngspice(ngspice, deck_text, workdir, tag):
+            decks.append(deck_text)
+            return "", walls[tag]
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(runner, "DT_S", step_s),
+              mock.patch.object(runner, "run_ngspice", side_effect=fake_ngspice),
+              mock.patch.object(runner, "parse_samples", return_value=[])):
+            runs = runner.two_step_run("ngspice", "", {"if": 64}, "out", tmp)
+            protocol = runner.protocol_common()
+            clock = runner.wall_clock(runs, 0.5)
+        self.assertEqual([re.search(r"^tran (\S+)", deck, re.M)[1] for deck in decks],
+                         ["1e-11", "5e-12"])
+        self.assertEqual([run["dt_s"] for run in runs.values()], [step_s, step_s / 2])
+        self.assertEqual(protocol["legs"], {"s1": "10 ps", "s2": "5 ps"})
+        self.assertEqual((protocol["step_s"], protocol["step_halved_s"]),
+                         (step_s, step_s / 2))
+        self.assertEqual(clock, {"ngspice_10ps": 1.5, "ngspice_5ps": 3.25,
+                                 "post_processing": 0.5})
+
 
 class TestToolchainPinGate(unittest.TestCase):
     """The expected ngspice major is read from sim/toolchain.json once, by
