@@ -281,7 +281,7 @@ with corner and testbench.
 Columns: **Fallback / Target / Stretch** are the three levels of the
 maturity ladder. "Binding conditions" are the conditions every figure must
 state. "Bench" names the planned testbench (protocols in the next section).
-Row ids are stable (`R1`…); the README table is derived from this one. "Status" says whether each row is ratified as a target, INTERFACE, or PROVISIONAL (operator ruling, issue #2, 2026-11-10).
+Row ids are stable (`R1`…). This is the repository’s single authoritative R1–R15 table, linked from the top-level `README.md`. "Status" says whether each row is ratified as a target, INTERFACE, or PROVISIONAL (operator ruling, issue #2, 2026-11-10).
 
 | ID | Parameter | Fallback | Target | Stretch | Binding conditions | Bench | Status |
 |---|---|---|---|---|---|---|---|

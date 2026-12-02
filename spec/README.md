@@ -16,6 +16,7 @@
   - [0001 — target spec ratification](decision-records/0001-target-spec-ratification.md)
   - [0002 — shared bench mechanics with `sg13g2-sat-rx`](decision-records/0002-shared-bench-mechanics.md)
   - [0003 — value-preserving citation repairs](decision-records/0003-citation-repairs.md)
+  - [0004 — target table README citation](decision-records/0004-target-table-readme-citation.md)
 
 Spec changes go through a decision record. Agents do not relax a ratified row to
 make a result pass.
