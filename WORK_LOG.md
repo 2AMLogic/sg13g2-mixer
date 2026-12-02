@@ -4,6 +4,10 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-02
 
+- **PR #157**: fix(sim): derive V3 record leg labels and wall-clock keys from the leg steps
+- **Issue #156** (closed): Derive V3 evidence timestep labels from the steps used in the decks
+- **PR #155**: refactor(sim): format KA2 LO edges and KA5 amplitude from constants
+- **Issue #154** (closed): Use EDGE_S and TONE_V_OC in the KA2 and KA5 executable SPICE sources
 - **Issue #149** (closed): Record status: decision record 0003 was ratified by operator on 2026-11-30 (PR #56); file still reads proposed
 
 ### 2026-11-30
