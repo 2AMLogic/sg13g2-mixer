@@ -44,7 +44,7 @@ _RF_GHZ = runner.source_frequency(runner.F_RF, 1e9)
 _LO_GHZ = runner.source_frequency(runner.F_LO, 1e9)
 
 DECK_BODY = f"""* KA2: double-balanced ideal-switch mixer known answer -- spec check 2 (V3, behavioural).
-* RF: -40 dBm available from {runner.RS_RF:g} ohm ({runner.V_RF_OC * 1e3:.7g} mV peak, open circuit)
+* RF: {runner.P_AVAIL_DBM:g} dBm available from {runner.RS_RF:g} ohm ({runner.V_RF_OC * 1e3:.7g} mV peak, open circuit)
 *     at f_RF = {_RF_GHZ} GHz (bin {runner.BIN_RF}). LO: square wave +/-1 at f_LO =
 * {_LO_GHZ} GHz (bin {runner.BIN_LO}), {EDGE_S * 1e12:g} ps edges (switch resistance -> 0).
 * DUT: behavioural switch mixer v(if) = s(t) * V(rf); ideal source into the
@@ -122,7 +122,7 @@ def main(argv=None):
                          "sum": runner.F_RF + runner.F_LO,
                          "3lo_minus_rf": 3 * runner.F_LO - runner.F_RF},
             "ports": {"rf_source": f"{runner.RS_RF:.0f} ohm single-ended, "
-                                   f"-40 dBm available ({runner.P_AVAIL_W * 1e7:g}e-7 W)",
+                                   f"{runner.P_AVAIL_DBM:g} dBm available ({runner.P_AVAIL_W * 1e7:g}e-7 W)",
                       "lo_source": f"ideal square wave +/-1, {EDGE_S * 1e12:g} ps edges",
                       "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF"},
             "sideband": "SSB (image tone absent)",

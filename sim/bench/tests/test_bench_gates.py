@@ -19,14 +19,8 @@ sys.path.insert(0, str(SIM.parent))
 from sim.bench import runner
 
 
-def load_bench(directory, **overrides):
-    path = SIM / directory / "bench.py"
-    spec = importlib.util.spec_from_file_location(directory, path)
-    module = importlib.util.module_from_spec(spec)
-    if not overrides:
-        spec.loader.exec_module(module)
-        return module
-    source = path.read_text()
+def rewritten(source, label, **overrides):
+    """``source`` with each top-level ``NAME = value`` line replaced."""
     for name, value in overrides.items():
         source, count = re.subn(
             rf"(?m)^({re.escape(name)}\s*=\s*)[^#\n]+",
@@ -34,8 +28,36 @@ def load_bench(directory, **overrides):
             source,
         )
         if count != 1:
-            raise AssertionError(f"{directory}: expected 1 {name} definition, found {count}")
+            raise AssertionError(f"{label}: expected 1 {name} definition, found {count}")
+    return source
+
+
+def load_runner(**overrides):
+    """A fresh ``sim.bench.runner`` whose top-level ``NAME = value`` lines are
+    replaced, so every constant derived from them follows (``V_RF_OC`` and
+    the dBm spelling from ``P_AVAIL_W``, for instance)."""
+    path = SIM / "bench" / "runner.py"
+    spec = importlib.util.spec_from_file_location("sim.bench.runner", path)
+    module = importlib.util.module_from_spec(spec)
+    source = rewritten(path.read_text(), "sim/bench/runner.py", **overrides)
     exec(compile(source, str(path), "exec"), module.__dict__)
+    return module
+
+
+def load_bench(directory, *, runner_module=runner, **overrides):
+    """A bench module, loaded against ``runner_module`` with its own top-level
+    ``NAME = value`` lines replaced (``overrides``)."""
+    path = SIM / directory / "bench.py"
+    spec = importlib.util.spec_from_file_location(directory, path)
+    module = importlib.util.module_from_spec(spec)
+    # The bench's ``from sim.bench import runner`` binds whatever the package
+    # carries while the bench is loaded, so a reloaded runner goes in there.
+    with mock.patch.object(sys.modules["sim.bench"], "runner", runner_module):
+        if not overrides:
+            spec.loader.exec_module(module)
+            return module
+        source = rewritten(path.read_text(), directory, **overrides)
+        exec(compile(source, str(path), "exec"), module.__dict__)
     return module
 
 
@@ -130,16 +152,19 @@ def invoke_bench(bench, *, tone_errors=None, deck_errors=None, pin=46, stub_majo
     runs = synthetic_runs(bins, amplitude, tone_errors or {}, deck_errors or {})
     if stub_major is None:
         stub_major = pin
+    # The runner this bench bound at load: the shared one, or the reloaded
+    # copy a non-default drive was loaded against.
+    bound = bench.runner
     with tempfile.TemporaryDirectory() as tmp:
         manifest = Path(tmp, "toolchain.json")
         manifest.write_text(json.dumps({"ngspice": {"major": pin}}))
         path = Path(tmp, "result.json")
         with (
             mock.patch.object(bench, "BINS", bins),
-            mock.patch.object(runner, "TOOLCHAIN_MANIFEST", manifest),
-            mock.patch.object(runner, "two_step_run", return_value=runs) as batch,
+            mock.patch.object(bound, "TOOLCHAIN_MANIFEST", manifest),
+            mock.patch.object(bound, "two_step_run", return_value=runs) as batch,
             mock.patch.object(
-                runner,
+                bound,
                 "ngspice_major",
                 return_value=(stub_major, f"ngspice-{stub_major} banner"),
             ),
@@ -489,6 +514,44 @@ class TestDeckPorts(unittest.TestCase):
                         f"{constant}: deck has {emitted[-1]}, not {ports[constant]}")
                 for stale in ("50 ohm", "1 kohm", "2 pF"):
                     self.assertNotIn(stale, deck)
+
+
+class TestRfDriveLabels(unittest.TestCase):
+    """The RF-drive labels of both mixers -- the deck comment and the
+    record's RF port description -- spell the available power in dBm as
+    derived from the watts, the way the executable source amplitude is
+    (issue #158)."""
+
+    MIXERS = (("ka1-ideal-multiplier", KA1), ("ka2-switch-mixer", KA2))
+
+    def test_default_drive_labels_read_minus_40_dbm(self):
+        """At the pinned 1e-7 W the four labels read -40 dBm, as the
+        committed records do."""
+        for name, bench in self.MIXERS:
+            with self.subTest(bench=name):
+                self.assertIn("* RF: -40 dBm available from 50 ohm "
+                              "(6.324555 mV peak, open circuit)", dump_deck(bench))
+                status, record, _ = invoke_bench(bench)
+                self.assertEqual(status, 0)
+                self.assertEqual(record["protocol"]["ports"]["rf_source"],
+                                 "50 ohm single-ended, -40 dBm available (1e-7 W)")
+
+    def test_labels_follow_a_non_default_drive(self):
+        """Only the available watts change (1e-6 W): the executable source
+        reads 20 mV peak and all four labels read -30 dBm, none -40."""
+        drive = load_runner(P_AVAIL_W=1e-6)
+        for name, _ in self.MIXERS:
+            with self.subTest(bench=name):
+                bench = load_bench(name, runner_module=drive)
+                deck = dump_deck(bench)
+                self.assertEqual(element_line(deck, "vrf")[-2], "20m")
+                self.assertIn("* RF: -30 dBm available from 50 ohm "
+                              "(20 mV peak, open circuit)", deck)
+                self.assertNotIn("-40 dBm", deck)
+                status, record, _ = invoke_bench(bench)
+                self.assertEqual(status, 0)
+                self.assertEqual(record["protocol"]["ports"]["rf_source"],
+                                 "50 ohm single-ended, -30 dBm available (10e-7 W)")
 
 
 KA2_PULSE = "vlo lo 0 PULSE(-1 1 0 1p 1p 204.62248995984p 411.24497991968p)"

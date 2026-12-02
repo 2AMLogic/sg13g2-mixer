@@ -43,7 +43,7 @@ _RF_GHZ = runner.source_frequency(runner.F_RF, 1e9)
 _LO_GHZ = runner.source_frequency(runner.F_LO, 1e9)
 
 DECK_BODY = f"""* KA1: ideal-multiplier conversion-gain known answer -- spec check 1 (V3, behavioural).
-* RF: -40 dBm available from {runner.RS_RF:g} ohm ({runner.V_RF_OC * 1e3:.7g} mV peak, open circuit)
+* RF: {runner.P_AVAIL_DBM:g} dBm available from {runner.RS_RF:g} ohm ({runner.V_RF_OC * 1e3:.7g} mV peak, open circuit)
 *     at f_RF = {_RF_GHZ} GHz (bin {runner.BIN_RF}). LO: sinusoid, {A_LO} V peak at
 * f_LO = {_LO_GHZ} GHz (bin {runner.BIN_LO}), ideal source. DUT: behavioural multiplier
 * v(if) = k * V(rf) * V(lo), k = {K_MULT}; ideal source into the R9 load
@@ -120,7 +120,7 @@ def main(argv=None):
             "tones_hz": {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
                          "sum": runner.F_RF + runner.F_LO},
             "ports": {"rf_source": f"{runner.RS_RF:.0f} ohm single-ended, "
-                                   f"-40 dBm available ({runner.P_AVAIL_W * 1e7:g}e-7 W)",
+                                   f"{runner.P_AVAIL_DBM:g} dBm available ({runner.P_AVAIL_W * 1e7:g}e-7 W)",
                       "lo_source": f"ideal, sinusoidal, {A_LO} V peak "
                                    f"(row-R3 per-side equivalent), {runner.RS_RF:.0f} ohm convention",
                       "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF"},

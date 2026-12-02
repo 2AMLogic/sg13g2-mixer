@@ -55,6 +55,7 @@ R_LOAD = 1000.0            # R9 load, differential 1 k || 2 pF, single-ended hal
 C_LOAD = 2e-12
 P_AVAIL_W = 1e-7           # -40 dBm available (small-signal drive of B-CG)
 V_RF_OC = math.sqrt(8.0 * RS_RF * P_AVAIL_W)   # 6.3246 mV peak, open circuit
+P_AVAIL_DBM = 10.0 * math.log10(P_AVAIL_W / 1e-3)   # the watts in dBm, for every RF-drive label
 
 
 def leg_steps():
