@@ -127,7 +127,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/ka2-switch-mixer/bench.py",
         "passed": true,
-        "content_hash": "sha256:eba0e0a636f6343e69714233b684560f6cd7808338a9f9edf18c7bc640b539bd"
+        "content_hash": "sha256:97c483bd45f1222cde26b73a01e75b9f236dc6cfa634298485904028e559c0e2"
       },
       {
         "check": "present",
@@ -215,7 +215,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/ka5-window-coherence/bench.py",
         "passed": true,
-        "content_hash": "sha256:2460086c02ee5faa2e9829f8be82050dd138957856f155250a6e8563c3984404"
+        "content_hash": "sha256:4adbacec96a58a8830755894692e497697bb13c0c39dd0468db1f1268efad3fc"
       },
       {
         "check": "present",

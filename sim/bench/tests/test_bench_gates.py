@@ -18,10 +18,23 @@ sys.path.insert(0, str(SIM.parent))
 from sim.bench import runner
 
 
-def load_bench(directory):
-    spec = importlib.util.spec_from_file_location(directory, SIM / directory / "bench.py")
+def load_bench(directory, **overrides):
+    path = SIM / directory / "bench.py"
+    spec = importlib.util.spec_from_file_location(directory, path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    if not overrides:
+        spec.loader.exec_module(module)
+        return module
+    source = path.read_text()
+    for name, value in overrides.items():
+        source, count = re.subn(
+            rf"(?m)^({re.escape(name)}\s*=\s*)[^#\n]+",
+            rf"\g<1>{value!r} ",
+            source,
+        )
+        if count != 1:
+            raise AssertionError(f"{directory}: expected 1 {name} definition, found {count}")
+    exec(compile(source, str(path), "exec"), module.__dict__)
     return module
 
 
@@ -355,6 +368,45 @@ class TestDeckPorts(unittest.TestCase):
                 with mock.patch.object(runner, "V_RF_OC", 0.008):
                     deck = dump_deck(load_bench(name))
                 self.assertEqual(element_line(deck, "vrf")[-2], "8m")
+
+    def test_ka2_lo_pulse_edges_follow_edge_s(self):
+        """KA2's LO PULSE rise/fall times and pulse width follow EDGE_S
+        together so the square wave stays at 50% duty cycle."""
+        default_vlo = element_line(dump_deck(load_bench("ka2-switch-mixer")), "vlo")
+        self.assertEqual(default_vlo[6:8], ["1p", "1p"])
+        edge_s = 2.0e-12
+        deck = dump_deck(load_bench("ka2-switch-mixer", EDGE_S=edge_s))
+        vlo = element_line(deck, "vlo")
+        tr, tf, pw, period = vlo[6], vlo[7], vlo[8], vlo[9].rstrip(")")
+        self.assertEqual((tr, tf), ("2p", "2p"))
+        self.assertTrue(math.isclose(si(tr), edge_s, rel_tol=1e-12))
+        self.assertTrue(math.isclose(si(tf), edge_s, rel_tol=1e-12))
+        self.assertTrue(
+            math.isclose(si(pw) + (si(tr) + si(tf)) / 2, 0.5 / runner.F_LO, rel_tol=1e-12),
+            f"50% duty cycle broken: tr={tr} tf={tf} pw={pw} period={period}")
+        self.assertIn("2 ps edges", deck)
+        self.assertNotIn("1 ps edges", deck)
+
+    def test_ka5_tone_source_amplitude_follows_tone_v_oc(self):
+        """KA5's SIN peak amplitude and analytical reference follow TONE_V_OC."""
+        default_bench = load_bench("ka5-window-coherence")
+        default_deck = dump_deck(default_bench)
+        self.assertEqual(element_line(default_deck, "vin")[-2], "2m")
+        tone_v_oc = 5.0e-3
+        bench = load_bench("ka5-window-coherence", TONE_V_OC=tone_v_oc)
+        deck = dump_deck(bench)
+        amp = element_line(deck, "vin")[-2]
+        self.assertEqual(amp, "5m")
+        self.assertTrue(math.isclose(si(amp), tone_v_oc, rel_tol=1e-12))
+        self.assertTrue(
+            math.isclose(
+                bench.expected_amplitude(),
+                default_bench.expected_amplitude() * (tone_v_oc / default_bench.TONE_V_OC),
+                rel_tol=1e-12,
+            )
+        )
+        self.assertIn("5 mV peak", deck)
+        self.assertNotIn("2 mV peak", deck)
 
     def test_default_decks_keep_the_signed_off_port_elements(self):
         """At the default constants each deck carries the elements the
