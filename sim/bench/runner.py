@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import decimal
 import json
 import math
 import os
@@ -56,6 +57,15 @@ P_AVAIL_W = 1e-7           # -40 dBm available (small-signal drive of B-CG)
 V_RF_OC = math.sqrt(8.0 * RS_RF * P_AVAIL_W)   # 6.3246 mV peak, open circuit
 
 
+def leg_steps():
+    """The protocol legs' timesteps in run order: the step and its halving.
+
+    Read at call time so the decks, the numeric record fields, the leg
+    labels and the wall-clock keys all follow ``DT_S`` together.
+    """
+    return {"s1": DT_S, "s2": DT_S / 2.0}
+
+
 def step_plan(dt_s):
     """Sample counts for one step size: (n_full, n_window, tstart, tstop)."""
     if dt_s > DT_S or abs(DT_S / dt_s - round(DT_S / dt_s)) > 1e-9:
@@ -79,6 +89,15 @@ def source_frequency(hz, scale):
     return repr(hz / scale)
 
 
+def step_token(dt_s):
+    """The one decimal spelling of a leg step, shared by deck and record.
+
+    Nine significant digits keep every step the bench can pick (``DT_S``
+    divided by a power of two) exact, so the token parses back to ``dt_s``.
+    """
+    return f"{dt_s:.9g}"
+
+
 def render_deck(bins, body, node, dt_s, samples_path):
     """Fill the M1 deck-half template around a bench ``body`` (netlist).
 
@@ -89,7 +108,7 @@ def render_deck(bins, body, node, dt_s, samples_path):
     """
     n_full, n_window, tstart, tstop = step_plan(dt_s)
     control = coherent.DECK_RECIPE.format(
-        tstep=f"{dt_s:.6g}", tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
+        tstep=step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
         n_full=n_full, node=node, samples=samples_path)
     first = coherent.window_fft(node, bins, n_window, "w1", 0)
     following = coherent.window_fft(node, bins, n_window, "w2", n_window)
@@ -172,7 +191,7 @@ def two_step_run(ngspice, body, bins, node, workdir):
     """
     workdir = tempfile.mkdtemp(dir=os.path.abspath(workdir), prefix="run-")
     out = {}
-    for tag, dt in (("s1", DT_S), ("s2", DT_S / 2.0)):
+    for tag, dt in leg_steps().items():
         n_full, n_window, _, _ = step_plan(dt)
         samples = os.path.join(workdir, f"samples-{tag}.txt")
         deck = render_deck(bins, body, node, dt, os.path.basename(samples))
@@ -321,12 +340,26 @@ def coherence_gate(bench, tones_hz):
     return not problems
 
 
+def step_ps(dt_s):
+    """A timestep in picoseconds as the schema-2 records spell it.
+
+    Derived from ``step_token``, the exact string the deck's ``tran`` line
+    carries, so the record labels and wall-clock keys can never name a
+    different step than the deck. Trailing zeros are dropped, which keeps
+    the pinned spellings ``12.5`` and ``6.25`` (``12.5 ps``,
+    ``ngspice_12.5ps``) that record readers match.
+    """
+    ps = decimal.Decimal(step_token(dt_s)).scaleb(12).normalize()
+    return format(ps, "f")
+
+
 def protocol_common():
     """The protocol keys every V3 evidence record repeats, verbatim."""
+    steps = leg_steps()
     return {
-        "legs": {"s1": "12.5 ps", "s2": "6.25 ps"},
+        "legs": {tag: f"{step_ps(dt)} ps" for tag, dt in steps.items()},
         "windows": {"w1": "analysis", "w2": "following"},
-        "step_s": DT_S, "step_halved_s": DT_S / 2,
+        "step_s": steps["s1"], "step_halved_s": steps["s2"],
         "window_points": N_WINDOW,
         "window_s": N_WINDOW * DT_S,
         "settle_discard_s": DISCARD_S,
@@ -334,10 +367,11 @@ def protocol_common():
 
 
 def wall_clock(runs, post_s):
-    """The wall-clock block shared by every record."""
-    return {"ngspice_12.5ps": runs["s1"]["wall_s"],
-            "ngspice_6.25ps": runs["s2"]["wall_s"],
-            "post_processing": post_s}
+    """The wall-clock block shared by every record, one key per leg step."""
+    clock = {f"ngspice_{step_ps(dt)}ps": runs[tag]["wall_s"]
+             for tag, dt in leg_steps().items()}
+    clock["post_processing"] = post_s
+    return clock
 
 
 def record_date():

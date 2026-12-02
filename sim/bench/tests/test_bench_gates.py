@@ -1,5 +1,6 @@
 """Exercise the V3 entry points with small, coherent two-window records."""
 import contextlib
+import decimal
 import importlib.util
 import io
 import json
@@ -316,6 +317,58 @@ class TestSharedScaffold(unittest.TestCase):
                                                         "ngspice_6.25ps": 3.25,
                                                         "post_processing": 0.5})
         self.assertRegex(runner.record_date(), r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_leg_labels_and_wall_clock_keys_follow_the_step(self):
+        """A record's leg labels and wall-clock keys are derived from the
+        timestep each leg ran at, not kept in step by hand (issue #156)."""
+        step_s = 10e-12
+        decks, walls = [], {"s1": 1.5, "s2": 3.25}
+
+        def fake_ngspice(ngspice, deck_text, workdir, tag):
+            decks.append(deck_text)
+            return "", walls[tag]
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(runner, "DT_S", step_s),
+              mock.patch.object(runner, "run_ngspice", side_effect=fake_ngspice),
+              mock.patch.object(runner, "parse_samples", return_value=[])):
+            runs = runner.two_step_run("ngspice", "", {"if": 64}, "out", tmp)
+            protocol = runner.protocol_common()
+            clock = runner.wall_clock(runs, 0.5)
+        self.assertEqual([re.search(r"^tran (\S+)", deck, re.M)[1] for deck in decks],
+                         ["1e-11", "5e-12"])
+        self.assertEqual([run["dt_s"] for run in runs.values()], [step_s, step_s / 2])
+        self.assertEqual(protocol["legs"], {"s1": "10 ps", "s2": "5 ps"})
+        self.assertEqual((protocol["step_s"], protocol["step_halved_s"]),
+                         (step_s, step_s / 2))
+        self.assertEqual(clock, {"ngspice_10ps": 1.5, "ngspice_5ps": 3.25,
+                                 "post_processing": 0.5})
+
+    def test_deck_token_record_label_and_clock_key_agree_on_a_fine_step(self):
+        """A step whose picosecond value needs more than six significant
+        digits is spelled once: the deck token, converted to ps, equals the
+        leg label and the wall-clock key (review of PR #157)."""
+        step_s = runner.DT_S / 32
+        decks, walls = [], {"s1": 1.5, "s2": 3.25}
+
+        def fake_ngspice(ngspice, deck_text, workdir, tag):
+            decks.append(deck_text)
+            return "", walls[tag]
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(runner, "DT_S", step_s),
+              mock.patch.object(runner, "run_ngspice", side_effect=fake_ngspice),
+              mock.patch.object(runner, "parse_samples", return_value=[])):
+            runs = runner.two_step_run("ngspice", "", {"if": 64}, "out", tmp)
+            protocol = runner.protocol_common()
+            clock = runner.wall_clock(runs, 0.5)
+        tokens = [re.search(r"^tran (\S+)", deck, re.M)[1] for deck in decks]
+        for tag, token in zip(("s1", "s2"), tokens):
+            ps = decimal.Decimal(token) * decimal.Decimal(10) ** 12
+            self.assertEqual(decimal.Decimal(protocol["legs"][tag].split()[0]), ps)
+            self.assertIn(f"ngspice_{protocol['legs'][tag].split()[0]}ps", clock)
+        self.assertEqual(protocol["legs"]["s2"], "0.1953125 ps")
+        self.assertEqual(float(tokens[1]), protocol["step_halved_s"])
 
 
 class TestToolchainPinGate(unittest.TestCase):
