@@ -2,8 +2,12 @@
 
 Chronological record of merged PRs and closed issues. Maintained by the Guide triage role.
 
+## Entries
+
 ### 2026-12-02
 
+- **PR #160**: fix(sim): derive the KA1/KA2 RF-drive dBm labels from the available watts
+- **Issue #158** (closed): Derive KA1 and KA2 RF power labels from the available watts
 - **PR #157**: fix(sim): derive V3 record leg labels and wall-clock keys from the leg steps
 - **Issue #156** (closed): Derive V3 evidence timestep labels from the steps used in the decks
 - **PR #155**: refactor(sim): format KA2 LO edges and KA5 amplitude from constants
