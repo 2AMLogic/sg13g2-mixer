@@ -3,12 +3,12 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T21:42:02Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T03:24:30Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#161**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#168**: docs: correct the README citation in the mixer target table *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -38,25 +38,25 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#37**: Remove the duplicated R1–R15 spec table and status prose from README.md: a second, ungated copy of the ratified spec
+- **#164**: Update the target spec’s reference to the former README table
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#162**: docs: link README to the mixer targets and bench cold starts
+_None._
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#161**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
+- **#168**: docs: correct the README citation in the mixer target table — closes #164 *(held: champion ratification hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#37**: Remove the duplicated R1–R15 spec table and status prose from README.md: a second, ungated copy of the ratified spec *(curated)*
+- **#164**: Update the target spec’s reference to the former README table *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -76,7 +76,7 @@ _None._
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 1 |
 | Architect / Hermit proposals | 0 |
