@@ -3,12 +3,12 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T08:26:31Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T16:53:52Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#168**: docs: correct the README citation in the mixer target table *(held: champion ratification hold)*
+- **#174**: chore(loom): resync installed Loom to v0.20.79 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -38,7 +38,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#164**: Update the target spec’s reference to the former README table
+_None._
 
 ## PRs Awaiting Review
 
@@ -50,13 +50,13 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#168**: docs: correct the README citation in the mixer target table — closes #164 *(held: champion ratification hold)*
+- **#174**: chore(loom): resync installed Loom to v0.20.79 *(held: champion merge-risk hold)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#164**: Update the target spec’s reference to the former README table *(curated)*
+_None._
 
 ## Proposed (Architect / Hermit)
 
@@ -74,11 +74,11 @@ _None._
 | Very important | 0 |
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 1 |
+| Curated | 0 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
