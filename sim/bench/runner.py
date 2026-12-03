@@ -222,12 +222,14 @@ def tone_readings(runs, bins, hann=None):
     return readings
 
 
-def grade_tones(readings, tones, m1_tolerance_db, *, spread_tolerance_db=None):
+def grade_tones(readings, tones, m1_tolerance_db=None, *, spread_tolerance_db=None):
     """Grade agreement of methods and M4 convergence on every reported tone.
 
     Each summary is the worst delta across the two steps and two windows.
     Numerical-floor bins are recorded separately by the calling bench.
     """
+    if m1_tolerance_db is None:
+        m1_tolerance_db = coherent.DECK_VS_PYTHON_MAX_DB
     deltas = dict(m1_deck_vs_python_db=0.0, following_window_db=0.0, step_halving_db=0.0)
     failures = []
     for leg, windows_read in readings.items():
@@ -364,6 +366,15 @@ def protocol_common():
         "window_points": N_WINDOW,
         "window_s": N_WINDOW * DT_S,
         "settle_discard_s": DISCARD_S,
+    }
+
+
+def protocol_tolerances():
+    """The common M1 and M4 grading limits for the evidence record, in dB."""
+    return {
+        "m1_deck_vs_python": coherent.DECK_VS_PYTHON_MAX_DB,
+        "following_window": convergence.FOLLOWING_WINDOW_MAX_DB,
+        "step_halving": convergence.STEP_HALVING_MAX_DB,
     }
 
 
