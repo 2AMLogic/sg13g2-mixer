@@ -4,8 +4,15 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ## Entries
 
+### 2026-12-03
+
+- **PR #169**: refactor(sim): share M1 grading and protocol record tolerances
+- **Issue #165** (closed): Single-source the M1 agreement limit and shared protocol tolerances across V3 benches
+
 ### 2026-12-02
 
+- **PR #162**: docs: link README to the mixer targets and bench cold starts
+- **Issue #37** (closed): Remove the duplicated R1–R15 spec table and status prose from README.md: a second, ungated copy of the ratified spec
 - **PR #160**: fix(sim): derive the KA1/KA2 RF-drive dBm labels from the available watts
 - **Issue #158** (closed): Derive KA1 and KA2 RF power labels from the available watts
 - **PR #157**: fix(sim): derive V3 record leg labels and wall-clock keys from the leg steps
