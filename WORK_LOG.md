@@ -6,6 +6,8 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-03
 
+- **PR #168**: docs: correct the README citation in the mixer target table
+- **Issue #164** (closed): Update the target spec’s reference to the former README table
 - **PR #169**: refactor(sim): share M1 grading and protocol record tolerances
 - **Issue #165** (closed): Single-source the M1 agreement limit and shared protocol tolerances across V3 benches
 
