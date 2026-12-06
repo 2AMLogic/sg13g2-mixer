@@ -63,7 +63,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:9e6d3e3e24f3c4d9f7eefed867d5a1725464959bca221f13f7b06509f2931dfe"
+        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
       },
       {
         "check": "present",
@@ -71,7 +71,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/ka1-ideal-multiplier/bench.py",
         "passed": true,
-        "content_hash": "sha256:3450a17babb453e47fcc425f6fe1d2285a437b245686784b9bd7ea78a37b2838"
+        "content_hash": "sha256:f9c979a8f6d0955498fd38dc5f309d99c5cfcc64fd1d49ff3221c2fd7bad06bc"
       },
       {
         "check": "present",
@@ -119,7 +119,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:9e6d3e3e24f3c4d9f7eefed867d5a1725464959bca221f13f7b06509f2931dfe"
+        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
       },
       {
         "check": "present",
@@ -127,7 +127,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/ka2-switch-mixer/bench.py",
         "passed": true,
-        "content_hash": "sha256:0570dd0b37c28ac733aaa46ebec971f9bcfa9b5e5b440902a0ad3b68f1b06e78"
+        "content_hash": "sha256:e460077ae4c73039a249cacf6647ea69dc8b6405df6ed78588470e6011488531"
       },
       {
         "check": "present",
@@ -207,7 +207,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:9e6d3e3e24f3c4d9f7eefed867d5a1725464959bca221f13f7b06509f2931dfe"
+        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
       },
       {
         "check": "present",

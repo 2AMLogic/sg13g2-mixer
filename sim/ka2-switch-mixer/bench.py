@@ -67,12 +67,6 @@ def expected_if_amplitude():
     return 2.0 / math.pi * runner.V_RF_OC
 
 
-def power_gain_db(if_amplitude):
-    """Diagnostic: IF-tone power in the stated load over RF available power."""
-    p_if = if_amplitude ** 2 / (2.0 * runner.R_LOAD)
-    return runner.db10(p_if / runner.P_AVAIL_W)
-
-
 def main(argv=None):
     args = runner.bench_args(os.path.join(ROOT, ".tools", "ka2-work"), argv)
 
@@ -96,7 +90,8 @@ def main(argv=None):
         readings, runner.db20, runner.db20(a_if_exp), TOL_IF_DB, "IF voltage")
     failures.extend(if_failures)
     power_gain = {
-        leg: {window: power_gain_db(tones["if"]["python_dft_v"]) for window, tones in windows.items()}
+        leg: {window: runner.power_gain_db(tones["if"]["python_dft_v"])
+              for window, tones in windows.items()}
         for leg, windows in readings.items()
     }
     post_s = time.monotonic() - t0
@@ -133,7 +128,7 @@ def main(argv=None):
             "formula": "IF amplitude = (2/pi) * V_rf (square-wave fundamental 4/pi, "
                        "mixed down by 1/2); -3.92 dB voltage conversion into a "
                        "matched load",
-            "power_gain_diagnostic_db": power_gain_db(a_if_exp),
+            "power_gain_diagnostic_db": runner.power_gain_db(a_if_exp),
         },
         "measured": {"tone_amplitudes": readings, "power_gain_diagnostic_db": power_gain},
         "deltas": deltas,

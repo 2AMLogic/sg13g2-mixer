@@ -63,12 +63,6 @@ def expected_if_amplitude():
     return K_MULT * A_LO / 2.0 * runner.V_RF_OC
 
 
-def b_cg_db(if_amplitude):
-    """B-CG power gain: IF-tone power in the stated load over RF available."""
-    p_if = if_amplitude ** 2 / (2.0 * runner.R_LOAD)
-    return runner.db10(p_if / runner.P_AVAIL_W)
-
-
 def main(argv=None):
     args = runner.bench_args(os.path.join(ROOT, ".tools", "ka1-work"), argv)
 
@@ -89,14 +83,14 @@ def main(argv=None):
     cg_exp = 10.0 * math.log10((K_MULT * A_LO / 2) ** 2 * 4 * runner.RS_RF / runner.R_LOAD)
     deltas, failures = runner.grade_tones(readings, ("if", "sum"))
     deltas["b_cg_db"], gain_failures = runner.grade_known_answer(
-        readings, b_cg_db, cg_exp, TOL_CG_DB, "B-CG")
+        readings, runner.power_gain_db, cg_exp, TOL_CG_DB, "B-CG")
     failures.extend(gain_failures)
     gains = {}
     floor = {}
     for leg, windows in readings.items():
         gains[leg], floor[leg] = {}, {}
         for window, tones in windows.items():
-            gains[leg][window] = b_cg_db(tones["if"]["python_dft_v"])
+            gains[leg][window] = runner.power_gain_db(tones["if"]["python_dft_v"])
             floor[leg][window] = {name: tones.pop(name) for name in ("image", "lofeed")}
     post_s = time.monotonic() - t0
 

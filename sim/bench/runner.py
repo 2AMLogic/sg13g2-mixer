@@ -6,7 +6,8 @@ gate); this module is the plumbing that renders a deck, runs the pinned
 ngspice once per step size, reads back the two halves of M1 (the deck's
 ``fft`` magnitudes from the log, the Python oracle from the written
 samples), and slices the record into the analysis window and the
-following window. It also owns the bench entry-point scaffold every V3
+following window. It also holds the one IF power-gain conversion both
+mixer benches report, and owns the bench entry-point scaffold every V3
 bench shared until it was folded here: the common CLI, the M2 pre-flight
 gate, the protocol keys every record repeats, and the closing report.
 One ``ngspice -b`` per run, sequentially, per the host rules; the benches
@@ -271,6 +272,18 @@ def grade_known_answer(readings, measure_db, expected_db, tolerance_db, label):
                     failures.append(f"{leg}/{window} {method} {label}: "
                                     f"{delta:.4f} dB >= {tolerance_db}")
     return worst, failures
+
+
+def power_gain_db(if_amplitude):
+    """Measured row-R5 conversion gain: IF-tone power in the stated load
+    over RF available power.
+
+    The one conversion KA1 and KA2 report (KA1's graded B-CG, KA2's
+    expected and measured diagnostic); each bench derives its closed form
+    without it.
+    """
+    p_if = if_amplitude ** 2 / (2.0 * R_LOAD)
+    return db10(p_if / P_AVAIL_W)
 
 
 def write_record(path, record, *, replace=False):

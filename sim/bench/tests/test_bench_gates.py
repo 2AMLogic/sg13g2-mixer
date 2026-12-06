@@ -210,11 +210,24 @@ class TestBenchGates(unittest.TestCase):
                     self.assertTrue(all(f"{leg}/{window}" in msg for msg in record["failures"]))
 
     def test_wrong_measured_power_does_not_move_reference(self):
-        correct = KA1.b_cg_db
-        with mock.patch.object(KA1, "b_cg_db", side_effect=lambda a: correct(a) + 10 * math.log10(2)):
-            record = self.run_bench(KA1)
-        self.assertFalse(record["pass"])
-        self.assertAlmostEqual(record["deltas"]["b_cg_db"], 10 * math.log10(2))
+        """A factor-of-two error in the shared conversion (3.0103 dB) fails
+        KA1 against its independent closed form, while KA2's voltage grade
+        still passes with both of its power diagnostics moved by it."""
+        wrong = 10 * math.log10(2)
+        correct = runner.power_gain_db
+        with mock.patch.object(runner, "power_gain_db",
+                               side_effect=lambda a: correct(a) + wrong):
+            ka1, ka2 = self.run_bench(KA1), self.run_bench(KA2)
+        self.assertFalse(ka1["pass"])
+        self.assertAlmostEqual(ka1["deltas"]["b_cg_db"], wrong)
+        self.assertTrue(ka2["pass"])
+        self.assertAlmostEqual(ka2["expected"]["power_gain_diagnostic_db"],
+                               correct(KA2.expected_if_amplitude()) + wrong)
+        readings = ka2["measured"]["tone_amplitudes"]
+        for leg, windows in ka2["measured"]["power_gain_diagnostic_db"].items():
+            for window, moved in windows.items():
+                self.assertAlmostEqual(
+                    moved, correct(readings[leg][window]["if"]["python_dft_v"]) + wrong)
 
     def test_non_if_tones_require_convergence_and_agreement(self):
         for bench, tone in ((KA1, "sum"), (KA2, "3lo_rf")):
