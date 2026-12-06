@@ -6,6 +6,7 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-06
 
+- **PR #188**: chore(loom): resync installed Loom to v0.20.95
 - **PR #190**: refactor: share the IF power-gain conversion between KA1 and KA2
 - **Issue #189** (closed): Share the IF power-gain calculation between KA1 and KA2
 
