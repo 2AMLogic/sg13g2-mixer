@@ -4,6 +4,13 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #193**: chore(loom): resync installed Loom to v0.20.101
+- **PR #195**: chore(loom): resync installed Loom to v0.20.103
+- **PR #196**: refactor(sim): grade M1 against the shared protocol limit only
+- **Issue #194** (closed): Remove the unused V3 M1 tolerance override so grades match evidence
+
 ### 2026-12-06
 
 - **PR #188**: chore(loom): resync installed Loom to v0.20.95
