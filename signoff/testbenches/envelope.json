@@ -63,7 +63,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
+        "content_hash": "sha256:7592754df1d4d8eb8dd730f41faf01641010ab417af1c53057a6d5d039a53450"
       },
       {
         "check": "present",
@@ -119,7 +119,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
+        "content_hash": "sha256:7592754df1d4d8eb8dd730f41faf01641010ab417af1c53057a6d5d039a53450"
       },
       {
         "check": "present",
@@ -207,7 +207,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:507f2a15135c5885ef5406eea01ec183bc564710f15d016bd38620f61a9a5be2"
+        "content_hash": "sha256:7592754df1d4d8eb8dd730f41faf01641010ab417af1c53057a6d5d039a53450"
       },
       {
         "check": "present",
