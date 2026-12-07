@@ -223,14 +223,15 @@ def tone_readings(runs, bins, hann=None):
     return readings
 
 
-def grade_tones(readings, tones, m1_tolerance_db=None, *, spread_tolerance_db=None):
+def grade_tones(readings, tones, *, spread_tolerance_db=None):
     """Grade agreement of methods and M4 convergence on every reported tone.
 
     Each summary is the worst delta across the two steps and two windows.
-    Numerical-floor bins are recorded separately by the calling bench.
+    Numerical-floor bins are recorded separately by the calling bench. M1
+    is graded against ``coherent.DECK_VS_PYTHON_MAX_DB``, read at call time:
+    the one limit, the same ``protocol_tolerances`` records.
     """
-    if m1_tolerance_db is None:
-        m1_tolerance_db = coherent.DECK_VS_PYTHON_MAX_DB
+    m1_max_db = coherent.DECK_VS_PYTHON_MAX_DB
     deltas = dict(m1_deck_vs_python_db=0.0, following_window_db=0.0, step_halving_db=0.0)
     failures = []
     for leg, windows_read in readings.items():
@@ -240,8 +241,8 @@ def grade_tones(readings, tones, m1_tolerance_db=None, *, spread_tolerance_db=No
                 where = f"{leg}/{window} {tone}"
                 m1 = abs(db20(methods["deck_fft_v"] / methods["python_dft_v"]))
                 deltas["m1_deck_vs_python_db"] = max(deltas["m1_deck_vs_python_db"], m1)
-                if m1 >= m1_tolerance_db:
-                    failures.append(f"{where} deck FFT vs DFT: {m1:.4f} dB >= {m1_tolerance_db}")
+                if m1 >= m1_max_db:
+                    failures.append(f"{where} deck FFT vs DFT: {m1:.4f} dB >= {m1_max_db}")
                 if spread_tolerance_db is not None:
                     three = (methods["deck_fft_v"], methods["hann_fft_v"], methods["python_dft_v"])
                     spread = db20(max(three) / min(three))

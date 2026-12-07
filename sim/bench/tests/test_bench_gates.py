@@ -284,6 +284,18 @@ class TestBenchGates(unittest.TestCase):
                 self.assertEqual(record["tolerances_db"]["m1_deck_vs_python"], 0.03)
                 self.assertIn(f"s2/w2 {tone} deck FFT vs DFT", " ".join(record["failures"]))
 
+    def test_m1_grader_takes_no_separate_limit(self):
+        """The grader has no M1 limit argument of its own (issue #194): a
+        deck/DFT disagreement above the shared limit fails, and no looser
+        limit can be handed to the grader while the record quotes the
+        protocol's."""
+        record = self.run_bench(KA1, deck_errors={("s2", "w2", "sum"): 0.06})
+        self.assertFalse(record["pass"])
+        self.assertEqual(record["tolerances_db"]["m1_deck_vs_python"], 0.05)
+        readings = record["measured"]["tone_amplitudes"]
+        with self.assertRaises(TypeError):
+            runner.grade_tones(readings, ("if", "sum"), m1_tolerance_db=0.07)
+
     def test_record_m4_limits_are_read_from_the_grader(self):
         """A record's M4 limits are the grader's constants, not its own literals
         kept in step by hand (issue #112)."""
