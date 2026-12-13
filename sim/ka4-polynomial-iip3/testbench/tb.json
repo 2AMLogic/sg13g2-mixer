@@ -1,0 +1,13 @@
+{
+  "name": "ka4-polynomial-iip3",
+  "kind": "known-answer",
+  "check": "spec/target-spec.md 'Known-answer validation' case 4 (polynomial IIP3): ideal multiplier preceded by cubic y = a1*x + a3*x^3, B-IP3 within 0.5 dB with 3 +/- 0.3 IM3 slope",
+  "validation_step": "V4",
+  "dut": "behavioural cubic polynomial B-source (y = a1*V(rf) + a3*V(rf)^3) preceding ideal multiplier B-source (v(if) = k*V(nl)*V(lo)) with matched 50 ohm RF input and R9 IF load; no semiconductor models, no PDK",
+  "corner": "single corner, nominal (behavioural elements carry no PVT)",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/ka4-polynomial-iip3/run.sh",
+  "negative_case": "NGSPICE=<pinned-ngspice> sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h",
+  "entrypoint": "sim/ka4-polynomial-iip3/bench.py",
+  "deck_dump": "python3 sim/ka4-polynomial-iip3/bench.py --dump-deck",
+  "records_dir": "sim/ka4-polynomial-iip3/records"
+}
