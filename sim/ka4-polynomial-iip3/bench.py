@@ -55,8 +55,6 @@ sys.path.insert(0, ROOT)
 from sim.bench import runner
 from sim.bench.lib import convergence, iip3_crosscheck
 
-CASES = ("nominal", "corrupt-im3h", "missing-im3")
-
 BIN_DELTA = 50
 BIN_RF1 = runner.BIN_RF
 BIN_RF2 = BIN_RF1 + BIN_DELTA
@@ -92,6 +90,7 @@ K_MULT = 1.0
 A_LO = 0.2236
 POLY_A1 = 1.0
 POLY_A3 = -10.0
+CASE_A3 = {"nominal": POLY_A3, "corrupt-im3h": POLY_A3, "missing-im3": 0.0}
 PIN_SWEEP_DBM = (-34.0, -30.0, -26.0)
 CORRUPT_IM3H_V = 1.0e-5
 
@@ -110,21 +109,23 @@ _LO_GHZ = runner.source_frequency(F_LO, 1e9)
 _IM3H_MHZ = runner.source_frequency(F_IM3H, 1e6)
 
 
-def expected_iip3_input_v() -> float:
-    """Peak per-tone IIP3 voltage at the polynomial input (validation check 4)."""
-    return math.sqrt(4.0 * abs(POLY_A1) / (3.0 * abs(POLY_A3)))
-
-
-def expected_iip3_source_oc_v() -> float:
-    """Refer polynomial-input IIP3 peak voltage back to the 50 ohm RF source."""
-    return expected_iip3_input_v() * (runner.RS_RF + R_IN) / R_IN
-
-
-def expected_iip3_avail_dbm() -> float:
-    """Independent closed-form per-tone available IIP3 in dBm at the 50 ohm RF source."""
-    v_oc = expected_iip3_source_oc_v()
+def expected_iip3(a3: float) -> dict:
+    """Refer the polynomial's closed-form input intercept to the RF source."""
+    if a3 == 0:
+        return {
+            "iip3_poly_input_peak_v": None,
+            "iip3_source_oc_peak_v": None,
+            "iip3_avail_dbm": None,
+            "reason": "no finite third-order intercept for a linear polynomial (a3=0)",
+        }
+    v_in = math.sqrt(4.0 * abs(POLY_A1) / (3.0 * abs(a3)))
+    v_oc = v_in * (runner.RS_RF + R_IN) / R_IN
     p_avail_w = v_oc ** 2 / (8.0 * runner.RS_RF)
-    return runner.db10(p_avail_w / 1e-3)
+    return {
+        "iip3_poly_input_peak_v": v_in,
+        "iip3_source_oc_peak_v": v_oc,
+        "iip3_avail_dbm": runner.db10(p_avail_w / 1e-3),
+    }
 
 
 def source_oc_amplitude_v(pin_dbm: float) -> float:
@@ -155,10 +156,10 @@ def coherence_tones_hz() -> dict[str, float]:
 
 def deck_body(pin_dbm: float, *, case: str = "nominal") -> str:
     """Render the behavioural KA4 netlist body for one per-tone drive level."""
-    if case not in CASES:
-        raise ValueError(f"unknown KA4 case {case!r}; expected one of {CASES}")
+    if case not in CASE_A3:
+        raise ValueError(f"unknown KA4 case {case!r}; expected one of {tuple(CASE_A3)}")
     v_oc = source_oc_amplitude_v(pin_dbm)
-    a3 = 0.0 if case == "missing-im3" else POLY_A3
+    a3 = CASE_A3[case]
     poly_expr = f"{POLY_A1:g} * V(rf)" if a3 == 0.0 else (
         f"{POLY_A1:g} * V(rf) + ({a3:g}) * V(rf) * V(rf) * V(rf)"
     )
@@ -193,7 +194,7 @@ def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--case",
-        choices=CASES,
+        choices=CASE_A3,
         default="nominal",
         help="reference case (nominal) or negative control (corrupt-im3h, missing-im3)",
     )
@@ -242,6 +243,9 @@ def _floor_power_dbm(floor_tones_read, method):
 
 
 def _summarize_fit(fit, iip3_exp_dbm):
+    def error_db(intercept):
+        return intercept - iip3_exp_dbm if iip3_exp_dbm is not None else None
+
     out = {"status": fit["status"]}
     if "reason" in fit:
         out["reason"] = fit["reason"]
@@ -262,8 +266,8 @@ def _summarize_fit(fit, iip3_exp_dbm):
                     "iip3_fixed_dbm": sb["iip3_fixed_dbm"],
                     "free_fixed_delta_db": sb["free_fixed_delta_db"],
                     "point_spread_db": sb["point_spread_db"],
-                    "error_free_db": sb["iip3_free_dbm"] - iip3_exp_dbm,
-                    "error_fixed_db": sb["iip3_fixed_dbm"] - iip3_exp_dbm,
+                    "error_free_db": error_db(sb["iip3_free_dbm"]),
+                    "error_fixed_db": error_db(sb["iip3_fixed_dbm"]),
                 })
             else:
                 entry["reason"] = sb.get("reason", "unavailable")
@@ -290,8 +294,8 @@ def _summarize_fit(fit, iip3_exp_dbm):
             },
             "iip3_free_dbm": fit["iip3_free_dbm"],
             "iip3_fixed_dbm": fit["iip3_fixed_dbm"],
-            "iip3_error_free_db": fit["iip3_free_dbm"] - iip3_exp_dbm,
-            "iip3_error_fixed_db": fit["iip3_fixed_dbm"] - iip3_exp_dbm,
+            "iip3_error_free_db": error_db(fit["iip3_free_dbm"]),
+            "iip3_error_fixed_db": error_db(fit["iip3_fixed_dbm"]),
             "free_fixed_delta_db": fit["max_free_fixed_delta_db"],
             "sideband_spread_db": fit["sideband_spread_db"],
             "convention": fit["convention"],
@@ -343,7 +347,9 @@ def main(argv=None):
         sweep_runs[pin_dbm] = runner.two_step_run(args.ngspice, body, BINS, "if", step_dir)
 
     t_post = time.monotonic()
-    iip3_exp_dbm = expected_iip3_avail_dbm()
+    a3 = CASE_A3[args.case]
+    expected = expected_iip3(a3)
+    iip3_exp_dbm = expected["iip3_avail_dbm"]
     deltas = {
         "m1_deck_vs_python_db": 0.0,
         "following_window_db": 0.0,
@@ -352,8 +358,6 @@ def main(argv=None):
         "iip3_error_free_db": None,
         "iip3_error_fixed_db": None,
         "max_free_fixed_delta_db": None,
-        "iip3_following_window_db": None,
-        "iip3_step_halving_db": None,
     }
     failures = []
     sweep_points = {}
@@ -415,6 +419,7 @@ def main(argv=None):
         }
 
     fits = {}
+    failed_paths = []
     for leg in ("s1", "s2"):
         fits[leg] = {}
         for window in ("w1", "w2"):
@@ -445,10 +450,13 @@ def main(argv=None):
                 )
                 fits[leg][window][method] = _normalize_fit_for_json(fit)
                 if fit["status"] != "ok":
+                    failed_paths.append((leg, window, method))
                     failures.append(
                         f"{leg}/{window} {method} B-IP3: {fit['status']} "
                         f"({fit.get('reason', 'unknown')})"
                     )
+                elif iip3_exp_dbm is None:
+                    failures.append(f"{leg}/{window} {method} B-IP3: unexpected finite fit for a linear polynomial")
                 else:
                     err_free = abs(fit["iip3_free_dbm"] - iip3_exp_dbm)
                     err_fixed = abs(fit["iip3_fixed_dbm"] - iip3_exp_dbm)
@@ -481,28 +489,28 @@ def main(argv=None):
                             f"{worst_err:.4f} dB >= {TOL_IIP3_DB}"
                         )
 
+    following_deltas = []
+    halving_deltas = []
     for method in ("deck_fft_v", "python_dft_v"):
-        if all(fits[leg][w][method]["status"] == "ok" for leg in ("s1", "s2") for w in ("w1", "w2")):
+        for side in ("low", "high"):
+            side_fits = {
+                (leg, window): methods[method].get("sidebands", {}).get(side, {})
+                for leg, windows in fits.items()
+                for window, methods in windows.items()
+            }
+            if any(sb.get("status") != "ok" for sb in side_fits.values()):
+                continue
             for key in ("iip3_free_dbm", "iip3_fixed_dbm"):
-                foll = max(
-                    abs(fits["s1"]["w1"][method][key] - fits["s1"]["w2"][method][key]),
-                    abs(fits["s2"]["w1"][method][key] - fits["s2"]["w2"][method][key]),
-                )
-                halv = max(
-                    abs(fits["s1"]["w1"][method][key] - fits["s2"]["w1"][method][key]),
-                    abs(fits["s1"]["w2"][method][key] - fits["s2"]["w2"][method][key]),
-                )
-                deltas["iip3_following_window_db"] = (
-                    foll if deltas["iip3_following_window_db"] is None
-                    else max(deltas["iip3_following_window_db"], foll)
-                )
-                deltas["iip3_step_halving_db"] = (
-                    halv if deltas["iip3_step_halving_db"] is None
-                    else max(deltas["iip3_step_halving_db"], halv)
-                )
-                failures.extend(
-                    convergence.convergence_failures(foll, halv, name=f"iip3 {method} {key}")
-                )
+                following = max(abs(side_fits[leg, "w1"][key] - side_fits[leg, "w2"][key])
+                                for leg in ("s1", "s2"))
+                halving = max(abs(side_fits["s1", w][key] - side_fits["s2", w][key])
+                              for w in ("w1", "w2"))
+                following_deltas.append(following)
+                halving_deltas.append(halving)
+                failures.extend(convergence.convergence_failures(
+                    following, halving, name=f"{side} {method} {key}"))
+    deltas["iip3_following_window_db"] = max(following_deltas, default=None)
+    deltas["iip3_step_halving_db"] = max(halving_deltas, default=None)
 
     post_s = time.monotonic() - t_post
     total_s = time.monotonic() - t_total_start
@@ -530,12 +538,15 @@ def main(argv=None):
         if args.case == "nominal"
         else f"sim/ka4-polynomial-iip3/run.sh --case {args.case}"
     )
-    primary_fit = fits["s1"]["w1"]["python_dft_v"]
-    summary = _summarize_fit(primary_fit, iip3_exp_dbm)
+    leg, window, method = failed_paths[0] if failed_paths else ("s1", "w1", "python_dft_v")
+    summary = _summarize_fit(fits[leg][window][method], iip3_exp_dbm)
+    summary["path"] = f"{leg}/{window}/{method}"
+    if failed_paths:
+        summary["failed_paths"] = ["/".join(path) for path in failed_paths]
     poly_info = {
         "placement": "preceding ideal multiplier (x = V(rf))",
         "a1": POLY_A1,
-        "a3": 0.0 if args.case == "missing-im3" else POLY_A3,
+        "a3": a3,
         "k_mult": K_MULT,
         "a_lo_v": A_LO,
     }
@@ -601,9 +612,7 @@ def main(argv=None):
             "polynomial": poly_info,
         },
         "expected": {
-            "iip3_poly_input_peak_v": expected_iip3_input_v(),
-            "iip3_source_oc_peak_v": expected_iip3_source_oc_v(),
-            "iip3_avail_dbm": iip3_exp_dbm,
+            **expected,
             "formula": (
                 "A_IIP3,in = sqrt(4*|a1|/(3*|a3|)); "
                 "V_oc,IIP3 = A_IIP3,in * (R_S + R_in) / R_in; "
@@ -649,18 +658,17 @@ def main(argv=None):
 
     target_record = args.record if args.record is not None else _default_record_path(args.case)
     path = runner.save_bench_record(HERE, target_record, record)
+    reference = expected["reason"] if iip3_exp_dbm is None else f"{iip3_exp_dbm:.4f} dBm"
+    headline = f"KA4 ({args.case}) expected IIP3={reference}, "
     if summary["status"] == "ok":
-        headline = (
-            f"KA4 ({args.case}) expected IIP3={iip3_exp_dbm:.4f} dBm, "
+        headline += (
             f"fitted free={summary['iip3_free_dbm']:.4f} dBm "
-            f"fixed={summary['iip3_fixed_dbm']:.4f} dBm, "
-            f"worst error={deltas['iip3_error_db']:.4f} dB"
+            f"fixed={summary['iip3_fixed_dbm']:.4f} dBm"
         )
+        if deltas["iip3_error_db"] is not None:
+            headline += f", worst error={deltas['iip3_error_db']:.4f} dB"
     else:
-        headline = (
-            f"KA4 ({args.case}) expected IIP3={iip3_exp_dbm:.4f} dBm, "
-            f"status={summary['status']} ({summary.get('reason', 'unknown')})"
-        )
+        headline += f"{summary['path']} {summary['status']} ({summary['reason']})"
     return runner.bench_report(headline, path, failures)
 
 

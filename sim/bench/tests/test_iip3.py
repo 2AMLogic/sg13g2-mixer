@@ -218,7 +218,7 @@ class TestKa4Bench(unittest.TestCase):
 
     def _invoke(self, *, case="nominal", corrupt_side=None, missing_side=None,
                 tone_errors=None, deck_errors=None, iip3_shift_db=0.0,
-                pin_major=46, stub_major=46):
+                pin_major=46, stub_major=46, stdout=None):
         ka4 = self.ka4
         bins = {name: 3 + 5 * i for i, name in enumerate(ka4.BINS)}
         runs_by_pin = _synthetic_sweep_runs(
@@ -243,7 +243,7 @@ class TestKa4Bench(unittest.TestCase):
                     runner, "ngspice_major",
                     return_value=(stub_major, f"ngspice-{stub_major} banner"),
                 ),
-                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stdout(stdout or io.StringIO()),
                 contextlib.redirect_stderr(io.StringIO()),
             ):
                 try:
@@ -258,9 +258,13 @@ class TestKa4Bench(unittest.TestCase):
         expected_v_in = math.sqrt(4.0 * abs(ka4.POLY_A1) / (3.0 * abs(ka4.POLY_A3)))
         expected_v_oc = expected_v_in * (runner.RS_RF + ka4.R_IN) / ka4.R_IN
         expected_dbm = 10.0 * math.log10((expected_v_oc ** 2 / (8.0 * runner.RS_RF)) / 1e-3)
-        self.assertAlmostEqual(ka4.expected_iip3_input_v(), expected_v_in, places=12)
-        self.assertAlmostEqual(ka4.expected_iip3_source_oc_v(), expected_v_oc, places=12)
-        self.assertAlmostEqual(ka4.expected_iip3_avail_dbm(), expected_dbm, places=12)
+        for case in ("nominal", "corrupt-im3h"):
+            with self.subTest(case=case):
+                _, record, _ = self._invoke(case=case)
+                expected = record["expected"]
+                self.assertAlmostEqual(expected["iip3_poly_input_peak_v"], expected_v_in, places=12)
+                self.assertAlmostEqual(expected["iip3_source_oc_peak_v"], expected_v_oc, places=12)
+                self.assertAlmostEqual(expected["iip3_avail_dbm"], expected_dbm, places=12)
 
     def test_two_tone_plan_is_coherent_at_both_steps(self):
         ka4 = self.ka4
@@ -318,11 +322,73 @@ class TestKa4Bench(unittest.TestCase):
     def test_missing_im3_reports_unavailable_and_fails(self):
         for mode in ("high", "zero_high", "both"):
             with self.subTest(missing_side=mode):
-                status, record, _ = self._invoke(case="missing-im3", missing_side=mode)
+                stdout = io.StringIO()
+                status, record, _ = self._invoke(case="missing-im3", missing_side=mode, stdout=stdout)
                 self.assertEqual(status, 1)
                 self.assertFalse(record["pass"])
                 self.assertEqual(record["measured"]["summary"]["status"], "IIP3 unavailable")
                 self.assertTrue(any("IIP3 unavailable" in msg for msg in record["failures"]))
+                self.assertEqual(record["protocol"]["polynomial"]["a3"], 0)
+                for key in ("iip3_poly_input_peak_v", "iip3_source_oc_peak_v", "iip3_avail_dbm"):
+                    self.assertIsNone(record["expected"][key])
+                self.assertIn("no finite", record["expected"]["reason"])
+                self.assertIn("expected IIP3=no finite", stdout.getvalue())
+
+    def test_m4_rejects_drift_in_either_sideband_intercept(self):
+        for side, tone in (("low", "im3l"), ("high", "im3h")):
+            with self.subTest(side=side):
+                status, record, _ = self._invoke(tone_errors={
+                    (-34.0, "s2", "w2", tone): 0.06,
+                    (-26.0, "s2", "w2", tone): -0.06,
+                })
+                self.assertEqual(status, 1)
+                for key in ("iip3_following_window_db", "iip3_step_halving_db"):
+                    self.assertAlmostEqual(record["deltas"][key], 0.23482, places=4)
+                for method in ("deck_fft_v", "python_dft_v"):
+                    for delta in ("following-window", "step-halving"):
+                        self.assertTrue(any(
+                            all(part in msg for part in (side, method, "iip3_free_dbm", delta))
+                            for msg in record["failures"]
+                        ))
+
+    def test_failed_secondary_fit_reaches_summary_and_headline(self):
+        for side, tone in (("low", "im3l"), ("high", "im3h")):
+            with self.subTest(side=side):
+                stdout = io.StringIO()
+                status, record, _ = self._invoke(
+                    deck_errors={(-34.0, "s2", "w2", tone): -80}, stdout=stdout,
+                )
+                self.assertEqual(status, 1)
+                measured = record["measured"]
+                self.assertEqual(measured["fits"]["s1"]["w1"]["python_dft_v"]["status"], "ok")
+                self.assertEqual(measured["fits"]["s2"]["w2"]["python_dft_v"]["status"], "ok")
+                summary = measured["summary"]
+                self.assertEqual(summary["status"], "IIP3 unavailable")
+                self.assertEqual(summary["path"], "s2/w2/deck_fft_v")
+                self.assertEqual(summary["failed_paths"], [summary["path"]])
+                self.assertIn(side, summary["reason"])
+                self.assertNotIn("iip3_free_dbm", summary)
+                self.assertNotIn("iip3_fixed_dbm", summary)
+                headline = next(line for line in stdout.getvalue().splitlines()
+                                if line.startswith("KA4 ("))
+                for part in (summary["status"], summary["path"], summary["reason"]):
+                    self.assertIn(part, headline)
+                self.assertNotIn("fitted free=", headline)
+
+    def test_fixed_intercept_convergence_distinguishes_windows_from_steps(self):
+        for expected_delta, paths in (
+            ("following-window", (("s1", "w2"), ("s2", "w2"))),
+            ("step-halving", (("s2", "w1"), ("s2", "w2"))),
+        ):
+            with self.subTest(delta=expected_delta):
+                errors = {(pin, leg, window, "im3h"): -0.3
+                          for pin in self.ka4.PIN_SWEEP_DBM for leg, window in paths}
+                status, record, _ = self._invoke(deck_errors=errors)
+                self.assertEqual(status, 1)
+                fixed = [msg for msg in record["failures"] if "iip3_fixed_dbm" in msg]
+                self.assertEqual(len(fixed), 1)
+                self.assertIn("high deck_fft_v", fixed[0])
+                self.assertIn(f"{expected_delta} delta 0.1500 dB", fixed[0])
 
     def test_iip3_error_above_half_db_fails(self):
         status, record, _ = self._invoke(iip3_shift_db=0.8)

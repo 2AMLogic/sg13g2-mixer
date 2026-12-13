@@ -58,6 +58,11 @@ V4 noise (`B-NF`) is separate.
   (`sim/bench/lib/iip3_crosscheck.py`). Graded tolerances: IIP3 within
   `0.5 dB` of reference, fundamental slope `1 ± 0.1 dB/dB`, IM3 slope
   `3 ± 0.3 dB/dB`, fixed-vs-free agreement `<= 1.0 dB`.
+  For each extraction method, both sidebands' fixed and free intercepts must
+  change by less than 0.1 dB across successive windows and on step halving.
+  If any required fit fails, the headline names the first failing step, window
+  and method. The JSON summary lists every failed path under `failed_paths`,
+  and `measured.fits` retains the individual results.
 
 ## Cold start (from a clean checkout)
 
@@ -73,8 +78,11 @@ NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh
 NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h
 ```
 
-An additional `--case missing-im3` sets $a_3 = 0$ (no cubic term, IM3 absent at
-the extraction floor) and likewise reports `IIP3 unavailable` and exits `1`.
+An additional `--case missing-im3` sets $a_3 = 0$. This linear polynomial has
+no finite third-order intercept. The CLI states that result, and the JSON
+record gives `null` for both expected intercept voltages and available power,
+with the explanation in `expected.reason`. IM3 falls to the extraction floor,
+so the measured fit reports `IIP3 unavailable` and exits `1`.
 Standard library only (no numpy). The pinned ngspice major (`46`) is checked
 before any simulation runs. Scratch lands in `.tools/ka4-work/` (gitignored),
 and append-only JSON evidence records land in `records/`.
@@ -87,13 +95,14 @@ To inspect a 12.5 ps deck without running ngspice:
 
 | Case | Invocation | Exit / `pass` | Fit interval (dBm) | Low slopes fund / IM3 (dB/dB) | High slopes fund / IM3 (dB/dB) | Fitted IIP3 free / fixed (dBm) | Worst IIP3 error (dB) | Wall clock (s) | Evidence record |
 |---|---|---|---|---|---|---|---|---|---|
-| `nominal` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh` | `0` / `true` | `[-34, -26]` (both) | `0.9948` / `2.9989` | `0.9948` / `2.9989` | `+1.1704` / `+1.2341` | `0.0936` (`< 0.5`) | `109.66` (`12.5 ps`: `32.78`, `6.25 ps`: `69.39`, post: `3.79`) | [`2026-12-13T052223451107Z-v4.json`](records/2026-12-13T052223451107Z-v4.json) |
-| `corrupt-im3h` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h` | `1` / `false` | low: `[-34, -26]`; high: none | `0.9948` / `2.9989` | unavailable | `IIP3 unavailable` (`no valid 1:3 region for the high IM3 sideband(s)`) | n/a | `106.53` (`12.5 ps`: `32.61`, `6.25 ps`: `66.53`, post: `3.49`) | [`2026-12-13T052430495000Z-v4-corrupt-im3h.json`](records/2026-12-13T052430495000Z-v4-corrupt-im3h.json) |
+| `nominal` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh` | `0` / `true` | `[-34, -26]` (both) | `0.9948` / `2.9989` | `0.9948` / `2.9989` | `+1.1704` / `+1.2341` | `0.0936` (`< 0.5`) | `131.81` (`12.5 ps`: `43.73`, `6.25 ps`: `80.99`, post: `3.45`) | [`2026-12-13T054532201919Z-v4.json`](records/2026-12-13T054532201919Z-v4.json) |
+| `corrupt-im3h` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h` | `1` / `false` | low: `[-34, -26]`; high: none | `0.9948` / `2.9989` | unavailable | `IIP3 unavailable` (`no valid 1:3 region for the high IM3 sideband(s)`) | n/a | `133.96` (`12.5 ps`: `45.04`, `6.25 ps`: `81.81`, post: `3.35`) | [`2026-12-13T054534368862Z-v4-corrupt-im3h.json`](records/2026-12-13T054534368862Z-v4-corrupt-im3h.json) |
+| `missing-im3` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case missing-im3` | `1` / `false` | none | unavailable | unavailable | `IIP3 unavailable` (both sidebands) | n/a (linear reference) | `126.34` (`12.5 ps`: `41.87`, `6.25 ps`: `77.20`, post: `3.42`) | [`2026-12-13T054526750568Z-v4-missing-im3.json`](records/2026-12-13T054526750568Z-v4-missing-im3.json) |
 
 In the `nominal` run, all four reported bins cleared M1 (`3.52e-6 dB < 0.05 dB`)
 and M4 (`following_window = 0.0076 dB`, `step_halving = 0.0092 dB`, both
 `< 0.1 dB`), with `max_free_fixed_delta = 0.0808 dB <= 1.0 dB` and IIP3 M4
-convergence (`following_window = 0.0104 dB`, `step_halving = 0.0134 dB`).
+convergence (`following_window = 0.0105 dB`, `step_halving = 0.0134 dB`).
 In the `corrupt-im3h` negative control, all four reported bins still passed M1
 (`3.93e-6 dB`) and M4 (`following_window = 0.0076 dB`, `step_halving = 0.0091 dB`)
 and the low sideband retained its valid fit, while the corrupted high IM3
