@@ -43,6 +43,20 @@
       "local_edits": "none",
       "divergence": "sha256(dest) == dest_sha256 (local tamper, offline); re-fetch src at commit and confirm sha256 == src_sha256, then re-extract symbols at the sibling's default-branch head and compare extract_sha256 (upstream drift, network)",
       "notes": "M3 of spec/decision-records/0002: window/PSD normalisation and cross-checks (rect/Hann windows, ENBW, one-sided periodogram with window-power correction, Parseval rejection, band integration gated at >= 4 x ENBW). Header imports math, numpy as np, Mapping/Sequence from typing and NormalizationError from .nfcommon; numpy>=1.26,<3 is declared in sim/bench/requirements.txt (record 0002, M3 consequence). The V4 entries (iip3.py, noisefactor.py from mixfeas.py / nfmethod.py) land with the V4 benches."
+    },
+    {
+      "sibling": "2AMLogic/sg13g2-sat-rx",
+      "commit": "6e5ebaf57ee8ec2288f5bd3048fbfee9b7d41947",
+      "src": "sim/mixer-topology-feasibility/mixfeas.py",
+      "symbols": ["_finite", "_linfit", "fit_iip3"],
+      "dest": "sim/bench/lib/iip3.py",
+      "src_sha256": "dce5f3099ea3565e3affb4b1e23192e9163fc9571ccb78d78c58283c30308e8e",
+      "extract_sha256": "594ed2ec5290d56c96612fe9b968293b1444a100d6cc16238335dfabebf5382b",
+      "dest_sha256": "c7ff369cdb3a2756dcdb6841d3c38ca1bacf5ba0e26da3b4c3dab5b795ae0195",
+      "license": "Apache-2.0",
+      "local_edits": "none",
+      "divergence": "sha256(dest) == dest_sha256 (local tamper, offline); re-fetch src at commit and confirm sha256 == src_sha256, then re-extract symbols at the sibling's default-branch head and compare extract_sha256 (upstream drift, network)",
+      "notes": "M5 of spec/decision-records/0002: IM3/IIP3 slope fit over a contiguous >= 3-point 1:3 region (slopes 1 +/- 0.1 and 3 +/- 0.3, floor margin, compression bound, residuals). Taken from mixfeas.py rather than linearity.py because its closure is only _finite and _linfit with no LNA DUT operating-limit policy. Header adds only `from __future__ import annotations` and `import math` (stdlib only, no numpy). The fixed/free intercept cross-check lives in the separate local wrapper sim/bench/lib/iip3_crosscheck.py."
     }
   ]
 }
