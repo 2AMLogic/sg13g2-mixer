@@ -6,6 +6,7 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-16
 
+- **PR #209**: chore(loom): resync installed Loom to v0.20.144
 - **PR #207**: refactor(sim): register KA4's common CLI options from the shared runner
 - **PR #205**: chore(loom): resync installed Loom to v0.20.136
 - **Issue #206** (closed): Reuse the shared bench CLI options in KA4
