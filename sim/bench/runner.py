@@ -325,20 +325,27 @@ def save_bench_record(bench_dir, requested_path, record):
 # deck, closed form, graded tones and bench-specific record keys) ----------
 
 
-def bench_args(workdir, argv=None):
-    """Parse the common V3 bench CLI.
+def add_bench_args(ap, workdir, *,
+                   record_help="output path (default: new UTC-stamped evidence record)"):
+    """Register the common bench CLI options on ``ap``, in their shared order.
 
-    ``--ngspice`` (default from ``$NGSPICE``), ``--record``, ``--workdir``
-    (default ``workdir``, the bench's scratch directory under the repo's
-    gitignored ``.tools/``) and ``--dump-deck``.
+    ``--ngspice`` (default from ``$NGSPICE``), ``--record`` (``record_help``
+    names the bench's own default record), ``--workdir`` (default ``workdir``,
+    the bench's scratch directory under the repo's gitignored ``.tools/``) and
+    ``--dump-deck``. A bench with options of its own calls this between them,
+    so every bench spells and resolves these four the same way.
     """
-    ap = argparse.ArgumentParser()
     ap.add_argument("--ngspice", type=ngspice_command,
                     default=os.environ.get("NGSPICE", "ngspice"))
-    ap.add_argument("--record", help="output path (default: new UTC-stamped evidence record)")
+    ap.add_argument("--record", help=record_help)
     ap.add_argument("--workdir", default=workdir)
     ap.add_argument("--dump-deck", action="store_true")
-    return ap.parse_args(argv)
+    return ap
+
+
+def bench_args(workdir, argv=None):
+    """Parse the common V3 bench CLI: ``add_bench_args`` on a bare parser."""
+    return add_bench_args(argparse.ArgumentParser(), workdir).parse_args(argv)
 
 
 def dump_deck(bins, body, node):
