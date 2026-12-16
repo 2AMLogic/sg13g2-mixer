@@ -198,14 +198,11 @@ def parse_args(argv=None):
         default="nominal",
         help="reference case (nominal) or negative control (corrupt-im3h, missing-im3)",
     )
-    ap.add_argument(
-        "--ngspice",
-        type=runner.ngspice_command,
-        default=os.environ.get("NGSPICE", "ngspice"),
+    runner.add_bench_args(
+        ap,
+        os.path.join(ROOT, ".tools", "ka4-work"),
+        record_help="output path (default: new UTC-stamped v4 evidence record)",
     )
-    ap.add_argument("--record", help="output path (default: new UTC-stamped v4 evidence record)")
-    ap.add_argument("--workdir", default=os.path.join(ROOT, ".tools", "ka4-work"))
-    ap.add_argument("--dump-deck", action="store_true")
     ap.add_argument(
         "--pin-dbm",
         type=float,

@@ -342,6 +342,57 @@ class TestSharedScaffold(unittest.TestCase):
         self.assertEqual(picked.workdir, "scratch")
         self.assertEqual(picked.ngspice, str(Path.cwd() / "bin/ngspice"))
 
+    def test_ka4_registers_the_shared_cli_options(self):
+        """KA4 takes the four common options from the runner's one registration,
+        between its own ``--case`` and ``--pin-dbm``, with its scratch default
+        and V4 record help."""
+        ka4 = load_bench("ka4-polynomial-iip3")
+        real = runner.add_bench_args
+        calls = []
+
+        def spy(ap, workdir, **kwargs):
+            calls.append((ap.format_usage(), workdir, kwargs))
+            return real(ap, workdir, **kwargs)
+
+        out = io.StringIO()
+        with (mock.patch.object(runner, "add_bench_args", side_effect=spy),
+              contextlib.redirect_stdout(out), self.assertRaises(SystemExit)):
+            ka4.parse_args(["--help"])
+        [(before, workdir, kwargs)] = calls
+        self.assertEqual(workdir, os.path.join(ka4.ROOT, ".tools", "ka4-work"))
+        self.assertEqual(kwargs, {"record_help":
+                                  "output path (default: new UTC-stamped v4 evidence record)"})
+        self.assertEqual(re.findall(r"--[a-z-]+", before), ["--case"])
+        usage = out.getvalue().split("\n\n")[0]
+        self.assertEqual(re.findall(r"--[a-z-]+", usage),
+                         ["--case", "--ngspice", "--record", "--workdir",
+                          "--dump-deck", "--pin-dbm"])
+
+    def test_ka4_common_options_parse_like_the_shared_v3_cli(self):
+        """Under each environment and path spelling, KA4's four common options
+        read the same as ``bench_args`` does for the same words."""
+        ka4 = load_bench("ka4-polynomial-iip3")
+        workdir = os.path.join(ka4.ROOT, ".tools", "ka4-work")
+        shared_argv = ["--ngspice", "bin/ngspice", "--record", "out.json",
+                       "--workdir", "scratch", "--dump-deck"]
+        ka4_argv = ["--case", "missing-im3", "--ngspice", "bin/ngspice",
+                    "--record", "out.json", "--pin-dbm", "-26",
+                    "--workdir", "scratch", "--dump-deck"]
+        for env in ({}, {"NGSPICE": "./.tools/ngspice-46/bin/ngspice"},
+                    {"NGSPICE": "/opt/ngspice"}):
+            for shared_words, ka4_words in (([], []),
+                                            (shared_argv, ka4_argv),
+                                            (["--ngspice", "/usr/bin/ngspice"],
+                                             ["--ngspice", "/usr/bin/ngspice"])):
+                with (self.subTest(env=env, argv=ka4_words),
+                      mock.patch.dict(os.environ, env, clear=True)):
+                    shared = runner.bench_args(workdir, shared_words)
+                    picked = ka4.parse_args(ka4_words)
+                for name in ("ngspice", "record", "workdir", "dump_deck"):
+                    self.assertEqual(getattr(picked, name), getattr(shared, name), name)
+        picked = ka4.parse_args(ka4_argv)
+        self.assertEqual((picked.case, picked.pin_dbm), ("missing-im3", -26.0))
+
     def test_protocol_common_is_the_shared_record_block(self):
         self.assertEqual(runner.protocol_common(), {
             "legs": {"s1": "12.5 ps", "s2": "6.25 ps"},
