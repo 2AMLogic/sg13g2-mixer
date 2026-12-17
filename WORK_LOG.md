@@ -4,6 +4,16 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ## Entries
 
+## Archives
+
+- [2026-10](work_log/WORK_LOG_2026-10.md)
+
+### 2026-12-17
+
+- **PR #213**: refactor(sim): build default record names in the shared bench writer
+- **PR #211**: Bump Repo Skills 0.26.1 -> 0.29.20
+- **Issue #212** (closed): Share default evidence filename construction between KA4 and the V3 benches
+
 ### 2026-12-16
 
 - **PR #209**: chore(loom): resync installed Loom to v0.20.144
@@ -208,8 +218,3 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - **PR #11**: Bump Repo Skills 0.24.3 -> 0.24.7
 
-### 2026-10-17
-
-- **PR #6**: feat(sim): pin PDK and ngspice, add integrity gate and HBT smoke bench
-- **Issue #3** (closed): Pin the SG13G2 PDK and ngspice, and commit a smoke simulation
-- **PR #1**: chore(loom): Install Loom 0.19.1181
