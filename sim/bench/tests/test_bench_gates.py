@@ -1,5 +1,6 @@
 """Exercise the V3 entry points with small, coherent two-window records."""
 import contextlib
+import datetime
 import decimal
 import importlib.util
 import io
@@ -823,3 +824,42 @@ class TestEvidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 runner.save_bench_record(bench, scratch, {"bad": math.nan})
             self.assertEqual(json.loads(scratch.read_text()), {"run": 2})
+
+    def test_default_names_come_from_the_shared_writer(self):
+        """One construction builds every default evidence name: the runner's
+        UTC stamp and ``records/`` directory around the caller's suffix, ``v3``
+        unless a bench passes its own as KA4 does per case. On the default
+        path the append-only policy holds: the same clock twice is refused,
+        and an explicit name inside another bench's ``records/`` tree too."""
+        fixed = datetime.datetime(2026, 12, 17, 9, 30, 15, 123456, datetime.timezone.utc)
+
+        class clock(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                self.assertEqual(tz, datetime.timezone.utc)
+                return fixed
+
+        ka4 = "ka4-polynomial-iip3"
+        cases = (("ka1-ideal-multiplier", {}, "v3"),
+                 ("ka2-switch-mixer", {}, "v3"),
+                 ("ka5-window-coherence", {}, "v3"),
+                 (ka4, {"suffix": "v4"}, "v4"),
+                 (ka4, {"suffix": "v4-corrupt-im3h"}, "v4-corrupt-im3h"),
+                 (ka4, {"suffix": "v4-missing-im3"}, "v4-missing-im3"))
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(runner.datetime, "datetime", clock)):
+            sim = Path(tmp, "sim")
+            for name, kwargs, suffix in cases:
+                with self.subTest(name=name, **kwargs):
+                    path = runner.save_bench_record(sim / name, None, {"suffix": suffix}, **kwargs)
+                    self.assertEqual(
+                        path, sim / name / "records" / f"2026-12-17T093015123456Z-{suffix}.json")
+                    self.assertEqual(json.loads(path.read_text()), {"suffix": suffix})
+            with self.assertRaises(FileExistsError):
+                runner.save_bench_record(sim / ka4, None, {"again": True}, suffix="v4")
+            bench = sim / "ka2-switch-mixer"
+            foreign = sim / "ka1-ideal-multiplier" / "records" / "chosen.json"
+            runner.save_bench_record(bench, foreign, {"run": 1})
+            with self.assertRaises(FileExistsError):
+                runner.save_bench_record(bench, foreign, {"run": 2})
+            self.assertEqual(json.loads(foreign.read_text()), {"run": 1})
