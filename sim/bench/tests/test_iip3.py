@@ -218,7 +218,7 @@ class TestKa4Bench(unittest.TestCase):
 
     def _invoke(self, *, case="nominal", corrupt_side=None, missing_side=None,
                 tone_errors=None, deck_errors=None, iip3_shift_db=0.0,
-                pin_major=46, stub_major=46, stdout=None):
+                pin_major=46, stub_major=46, stdout=None, argv=None):
         ka4 = self.ka4
         bins = {name: 3 + 5 * i for i, name in enumerate(ka4.BINS)}
         runs_by_pin = _synthetic_sweep_runs(
@@ -235,6 +235,8 @@ class TestKa4Bench(unittest.TestCase):
             manifest = Path(tmp, "toolchain.json")
             manifest.write_text(json.dumps({"ngspice": {"major": pin_major}}))
             rec_path = Path(tmp, "record.json")
+            argv = argv if argv is not None else [
+                "--case", case, "--workdir", tmp, "--record", str(rec_path)]
             with (
                 mock.patch.object(ka4, "BINS", bins),
                 mock.patch.object(runner, "TOOLCHAIN_MANIFEST", manifest),
@@ -247,11 +249,30 @@ class TestKa4Bench(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()),
             ):
                 try:
-                    status = ka4.main(["--case", case, "--workdir", tmp, "--record", str(rec_path)])
+                    status = ka4.main(argv)
                 except SystemExit as exc:
                     status = exc.code
             record = json.loads(rec_path.read_text()) if rec_path.exists() else None
             return status, record, batch
+
+    def test_default_record_name_is_built_by_the_shared_writer(self):
+        """With no ``--record`` KA4 hands ``None`` and its case suffix to the
+        shared writer, whose default name keeps the committed records'
+        spelling under the bench's ``records/``."""
+        ka4 = self.ka4
+        for case, suffix in (("nominal", "v4"), ("corrupt-im3h", "v4-corrupt-im3h"),
+                             ("missing-im3", "v4-missing-im3")):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                here = Path(tmp, "sim", "ka4-polynomial-iip3")
+                here.mkdir(parents=True)
+                argv = ["--case", case, "--workdir", str(Path(tmp, "work"))]
+                with mock.patch.object(ka4, "HERE", str(here)):
+                    status, _, _ = self._invoke(case=case, argv=argv)
+                [path] = (here / "records").iterdir()
+                self.assertRegex(path.name, rf"\d{{4}}-\d{{2}}-\d{{2}}T\d{{12}}Z-{suffix}\.json")
+                record = json.loads(path.read_text())
+                self.assertEqual(record["case"], case)
+                self.assertEqual(record["pass"], status == 0)
 
     def test_expected_iip3_closed_form_matches_check4_derivation(self):
         ka4 = self.ka4

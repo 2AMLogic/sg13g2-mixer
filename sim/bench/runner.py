@@ -304,11 +304,17 @@ def write_record(path, record, *, replace=False):
             Path(tmp.name).unlink(missing_ok=True)
 
 
-def save_bench_record(bench_dir, requested_path, record):
+def save_bench_record(bench_dir, requested_path, record, *, suffix="v3"):
+    """Write ``record`` to ``requested_path``, or to a new UTC-stamped
+    ``<bench>/records/<stamp>-<suffix>.json`` when no path is requested.
+
+    One construction serves every bench: the V3 benches take the default
+    suffix, and a bench with case-dependent records (KA4) names its own.
+    """
     directory = Path(bench_dir, "records")
     if requested_path is None:
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H%M%S%fZ")
-        path = directory / f"{stamp}-v3.json"
+        path = directory / f"{stamp}-{suffix}.json"
     else:
         path = Path(requested_path)
     # All sim/<bench>/records trees hold append-only evidence, even if named

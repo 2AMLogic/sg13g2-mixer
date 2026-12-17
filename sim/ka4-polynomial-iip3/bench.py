@@ -40,13 +40,11 @@ Usage: bench.py [--case nominal|corrupt-im3h|missing-im3] [--ngspice PATH]
 from __future__ import annotations
 
 import argparse
-import datetime
 import math
 import os
 import platform
 import sys
 import time
-from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -315,12 +313,6 @@ def _normalize_fit_for_json(fit):
             sbs[side] = sb_copy
         out["sidebands"] = sbs
     return out
-
-
-def _default_record_path(case: str) -> Path:
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H%M%S%fZ")
-    suffix = "v4" if case == "nominal" else f"v4-{case}"
-    return Path(HERE, "records", f"{stamp}-{suffix}.json")
 
 
 def main(argv=None):
@@ -653,8 +645,8 @@ def main(argv=None):
         "date": runner.record_date(),
     }
 
-    target_record = args.record if args.record is not None else _default_record_path(args.case)
-    path = runner.save_bench_record(HERE, target_record, record)
+    suffix = "v4" if args.case == "nominal" else f"v4-{args.case}"
+    path = runner.save_bench_record(HERE, args.record, record, suffix=suffix)
     reference = expected["reason"] if iip3_exp_dbm is None else f"{iip3_exp_dbm:.4f} dBm"
     headline = f"KA4 ({args.case}) expected IIP3={reference}, "
     if summary["status"] == "ok":
