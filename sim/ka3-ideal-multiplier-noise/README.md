@@ -13,6 +13,12 @@ factors at 290 K). It uses behavioural elements only (no semiconductor
 models, no PDK), single corner, and makes no transistor-level claim and no
 tier award. It is not an R6 result.
 
+**Status (2026-12-19): check 3 is not yet passed.** The measurement pipeline
+runs end to end on pinned ngspice-46 and every gate except the known-answer
+one is clean, but the lossless case reads a same-sign +0.28 dB above the
+closed form on both legs. See "Recorded runs" for what is established and
+what remains.
+
 ## Circuit, conventions and independent closed-form reference
 
 - **RF port:** one 50 Ω Thevenin source at 290 K: an explicit transient-noise
@@ -23,10 +29,13 @@ tier award. It is not an R6 result.
   IF: that folding *is* the SSB definition (R6: "image-frequency port
   terminated by the same 50 Ω source at 290 K").
 - **TRNOISE calibration:** ngspice interpolates Gaussian values of rms `NA`
-  linearly between knots `TS` apart, a one-sided PSD of
-  `2 NA² TS sinc²(π f TS)` V²/Hz. The bench sets `NA = sqrt(2 k_B T R / TS)`,
-  i.e. `4 k_B T R` per port at low frequency, and carries the `sinc²` response
-  into the oracle exactly.
+  linearly between knots `TS` apart (a first-order hold), a one-sided PSD of
+  `2 NA² TS sinc⁴(π f TS)` V²/Hz and a total power `(2/3) NA²`. The bench sets
+  `NA = sqrt(2 k_B T R / TS)`, i.e. `4 k_B T R` at low frequency, and carries
+  the `sinc⁴` response into the oracle exactly. Measured on ngspice-46 at
+  `TS = 100 ps` (16 windows, source node only): 8.02e-19 V²/Hz in 10–100 MHz
+  (`4 k_B T R` = 8.01e-19) and 0.6708 of that at 2.39–2.49 GHz, where
+  `sinc⁴` gives 0.6705 (`sinc²` would give 0.819).
 - **LO:** ideal sinusoid, 0.2236 V peak (row-R3 per-side equivalent) at
   f_LO = 2.431640625 GHz (bin `15936`).
 - **DUT:** ideal multiplier `v(if) = k · V(rw) · V(lo)`, k = 1.0, into the R9
@@ -50,7 +59,7 @@ tier award. It is not an R6 result.
   with `t0 = 290.0` at every call (row R6; the stamp's default is upstream's
   300.15 K).
 - **Independent oracle** (plain arithmetic, not M6): each sideband delivers
-  `k_B T B G sinc²(π f TS)` through its measured gain, the added generator
+  `k_B T B G sinc⁴(π f TS)` through its measured gain, the added generator
   `S_add B`; `F_SSB = N_out / (k_B 290 B G_w)` and
   `F_DSB = N_out / (k_B 290 B (G_w + G_i))`. At a zero noise step the lossless
   case is exactly `F_SSB = 2` (3.0103 dB, `attenuator_ideal_mixer_f_ssb(1, …)`)
@@ -71,6 +80,10 @@ tier award. It is not an R6 result.
 - **Known-answer gate:** `|put forward − expected| < min(3σ, 0.3 dB)`, the
   tighter of the estimate's own 3-σ bound and the protocol's 0.3 dB
   statistical-error ceiling, on both legs.
+- **Bias guard:** the two legs are independent noise records. If both miss
+  the answer by more than 2σ *on the same side*, that is a bias, not
+  scatter, and the record fails even though each leg is inside the
+  tolerance. False-alarm rate about 0.1 %.
 - **Convergence of a random figure:** the conversion gains keep the fixed M4
   bounds. The noise figure is a random estimate (two 0.09 dB estimates differ
   by ~0.13 dB with nothing wrong), so its following-window delta (first half
@@ -103,22 +116,22 @@ simulate their own record.
 `--noise-step PS` is the TRNOISE knot spacing `TS`, a whole multiple of the
 12.5 ps protocol time step, held fixed when the time step is halved (the
 stimulus does not change with the discretisation). It is **not** the protocol
-time step; the record states it and the oracle carries its `sinc²` response,
+time step; the record states it and the oracle carries its `sinc⁴` response,
 so the known answer is exact at every step:
 
-| `TS` | `sinc²(π f TS)` at 2.44 GHz | lossless `F_SSB` / `F_DSB` | measured cost per case (256 averages, two legs) |
+| `TS` | `sinc⁴(π f TS)` at 2.44 GHz | lossless `F_SSB` / `F_DSB` | cost per case (256 averages, two legs, four 64-window runs per leg) |
 |---|---|---|---|
-| 12.5 ps (default, the protocol step) | −0.013 dB | 2.997 dB / −0.013 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
-| 100 ps | −0.862 dB | 2.148 dB / −0.862 dB | ≈ 40 min (measured, below) |
+| 12.5 ps (default, the protocol step) | 0.9939 (−0.027 dB) | 2.982 dB / −0.027 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
+| 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.726 dB | ≈ 40 min (measured: 2386 s) |
 
-The default is white to 0.013 dB across the RF band and costs about 5× more
+The default is white to 0.03 dB across the RF band and costs about 5× more
 because ngspice restarts its integration at every knot (about five internal
 steps per 12.5 ps). **The committed evidence below was recorded at
 `--noise-step 100`** to bound the session's compute; the record's `command`
-and `protocol.noise_step_ps` say so. The `sinc²` term is not a small
-correction at that step (0.86 dB), so those runs test the bench's knowledge
-of its own stimulus as well as the noise accounting. A default-step run is
-the same command without the option.
+and `protocol.noise_step_ps` say so. At that step the `sinc⁴` term is not a
+small correction (1.74 dB), so those runs test the bench's knowledge of its
+own stimulus as well as the noise accounting. A default-step run is the same
+command without the option.
 
 Other facts measured on the way:
 
@@ -174,3 +187,26 @@ To inspect the 12.5 ps noise deck without running ngspice:
 ## Recorded runs (simulated, pinned ngspice-46, behavioural single corner)
 
 <!-- RUNS_TABLE -->
+
+### What the records establish, and what they do not
+
+- **Established:** explicit `TRNOISE` injection, the chunked transient
+  record, the M3 Welch band power (Parseval 0.99–1.01 on every window, flat
+  across the 13 bins), the M7 error (σ = 0.103 dB at 256 averages), M1/M4 on
+  the gains (10⁻⁶ dB) and the stamped M6 factors all work on pinned
+  ngspice-46; both accounting controls and the under-averaged control fail on
+  exactly their own gate; the first-order-hold (`sinc⁴`) source response is
+  confirmed to 0.05 %.
+- **Not established:** the lossless answer. Against the `sinc⁴` oracle each
+  leg of Case A is inside the 0.30 dB tolerance (+0.29 and +0.26 dB) but on
+  the same side, +2.8σ and +2.5σ: the bias guard fails the record. A 16-window
+  wideband probe of the same deck agrees with the `sinc⁴` prediction to
+  +1.9 % ± 1.2 % over 1–100 MHz, so the excess is not a wrong source model;
+  whether it is a band-specific artifact of the f_IF ± 1 MHz band, a
+  property of the chunked record, or chance at the 0.1 % level is **undiagnosed**.
+  It is an estimator-side question, not a demonstrated ngspice `trnoise`
+  defect, so no shortfall decision record is proposed.
+- **Next:** localise the +7 % (measure the IF PSD around f_IF with more
+  averages and at the default noise step, and on a single unchunked 12.5 ps
+  record), then record passing Case A and Case B runs and retire the
+  diagnostic records by appending, never editing.

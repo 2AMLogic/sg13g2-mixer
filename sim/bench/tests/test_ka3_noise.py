@@ -72,14 +72,16 @@ class TestOracle(unittest.TestCase):
                 self.assertAlmostEqual(factors["ssb"], oracle["f_ssb"], places=12)
                 self.assertAlmostEqual(factors["dsb"], oracle["f_dsb"], places=12)
 
-    def test_trnoise_amplitude_and_sinc2_response(self):
+    def test_trnoise_amplitude_and_first_order_hold_response(self):
         for t_k, step in ((290.0, 12.5e-12), (0.0, 100e-12), (300.0, 1e-9)):
             na = ka3.noise_amplitude(t_k, step, 50.0)
             self.assertAlmostEqual(2.0 * na * na * step, 4.0 * ka3.K_B * t_k * 50.0, places=20)
-        self.assertEqual(ka3.sinc2(0.0, 100e-12), 1.0)
-        self.assertEqual(ka3.sinc2(2.44e9, 0.0), 1.0)
-        self.assertAlmostEqual(ka3.sinc2(1e9, 1e-9), 0.0, places=12)   # first null
-        self.assertAlmostEqual(ka3.sinc2(runner.F_RF, 12.5e-12), 0.996940, places=5)
+        self.assertEqual(ka3.hold_response(0.0, 100e-12), 1.0)
+        self.assertEqual(ka3.hold_response(2.44e9, 0.0), 1.0)
+        self.assertAlmostEqual(ka3.hold_response(1e9, 1e-9), 0.0, places=12)   # first null
+        # measured on ngspice-46 at TS = 100 ps: 0.6708 at 2.44 GHz
+        self.assertAlmostEqual(ka3.hold_response(runner.F_RF, 100e-12), 0.670204, places=5)
+        self.assertAlmostEqual(ka3.hold_response(runner.F_RF, 12.5e-12), 0.993890, places=5)
 
     def test_added_noise_case_is_exactly_three(self):
         oracle = ka3.independent_oracle(G, G, BW, 0.0, s_add_v2_hz=ka3.S_ADD_IDEAL)
@@ -154,20 +156,38 @@ class TestEvaluate(unittest.TestCase):
         self.assertIn("s1 Parseval: window 3", failures[0])
 
     def test_noise_step_response_is_in_the_oracle(self):
-        # At TS = 100 ps the TRNOISE PSD is sinc^2(pi f TS) = 0.8197 at the RF
-        # sidebands: the delivered k T B G per sideband shrinks by that factor
-        # while the k T0 B G_w normalisation does not, so the lossless answer
-        # moves from 3.0103 dB to 10 log10(2 x 0.8197) and the estimate, drawn
-        # from it, still passes.
+        # At TS = 100 ps the TRNOISE first-order-hold response is
+        # sinc^4(pi f TS) = 0.6702 at 2.44 GHz: the delivered k T B G per
+        # sideband shrinks by that factor while the k T0 B G_w normalisation
+        # does not, so the lossless answer moves from 3.0103 dB to
+        # 10 log10(0.6702 + 0.6745), and the estimate, drawn from it, passes.
         step = 100e-12
         measured, _, failures = ka3.evaluate(two_legs(256, step_s=step), "case-a-lossless", step)
         self.assertEqual(failures, [])
-        response = ka3.sinc2(runner.F_RF, step) + ka3.sinc2(ka3.F_IMAGE, step)
+        response = ka3.hold_response(runner.F_RF, step) + ka3.hold_response(ka3.F_IMAGE, step)
         self.assertAlmostEqual(measured["legs"]["s1"]["expected_ssb_db"],
                                noisefactor.db(response), places=12)
-        self.assertAlmostEqual(measured["legs"]["s1"]["expected_ssb_db"], 2.1484, delta=0.001)
+        self.assertAlmostEqual(measured["legs"]["s1"]["expected_ssb_db"], 1.2863, delta=0.001)
         self.assertAlmostEqual(measured["legs"]["s1"]["expected_dsb_db"],
                                noisefactor.db(response / 2.0), delta=0.001)
+
+    def test_bias_guard_fails_a_same_sign_miss_on_both_legs(self):
+        # Lifts that put each leg beyond 2 sigma and still inside the
+        # known-answer tolerance: not scatter, and not a tolerance miss either.
+        lifts = {"s1": 0.17, "s2": 0.22}
+        legs = two_legs(256)
+        for leg, lift in lifts.items():
+            legs[leg]["band_powers_w"] = [p * 10 ** (lift / 10.0) for p in legs[leg]["band_powers_w"]]
+        measured, deltas, failures = ka3.evaluate(legs, "case-a-lossless", 0.0)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("bias guard", failures[0])
+        self.assertGreater(deltas["known_answer_bias_db"], 0.2)
+        self.assertTrue(all(measured["legs"][leg]["error_sigmas"] > 2.0 for leg in ("s1", "s2")))
+        self.assertTrue(all(abs(measured["legs"][leg]["error_db"]) < 0.3 for leg in ("s1", "s2")))
+        # the same lift on one leg only is scatter to the guard
+        legs = two_legs(256)
+        legs["s1"]["band_powers_w"] = [p * 10 ** 0.017 for p in legs["s1"]["band_powers_w"]]
+        self.assertEqual(ka3.evaluate(legs, "case-a-lossless", 0.0)[2], [])
 
     def test_unknown_case_rejected(self):
         with self.assertRaises(ValueError):
@@ -432,7 +452,7 @@ class TestReplay(unittest.TestCase):
                     f" --case {case} --from-record {source} --noise-step 100"),
                     record["command"])
 
-    def test_only_a_passing_well_formed_record_is_replayed(self):
+    def test_only_a_well_formed_ka3_record_is_replayed(self):
         def failing(r):
             r["pass"] = False
 
@@ -442,11 +462,20 @@ class TestReplay(unittest.TestCase):
         def miscounted(r):
             r["protocol"]["independent_averages"] = 128
 
-        for mutate in (failing, foreign, miscounted):
+        for mutate in (foreign, miscounted):
             record = passing_record()
             mutate(record)
             with self.assertRaises(SystemExit):
                 self._replay(record, ["--case", "dsb-as-ssb"])
+
+    def test_a_failing_record_is_re_evaluated_and_names_its_source_verdict(self):
+        record = passing_record()
+        record["pass"], record["failures"] = False, ["s1 SSB known answer: ..."]
+        code, written, _ = self._replay(record, ["--case", "case-a-lossless"])
+        self.assertEqual(code, 0)
+        self.assertTrue(written["pass"])
+        self.assertFalse(written["replay"]["source_pass"])
+        self.assertEqual(written["replay"]["source_failures"], ["s1 SSB known answer: ..."])
 
     def test_under_averaged_control_keeps_the_first_windows_of_a_record(self):
         code, record, _ = self._replay(passing_record(), ["--case", "case-a-lossless",

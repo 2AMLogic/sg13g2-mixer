@@ -52,22 +52,27 @@ to measured gains) is plain arithmetic, not M6.
 
 The noise source step (``--noise-step``) is a bench parameter, not the
 protocol time step: ngspice's TRNOISE(NA TS) interpolates random values of
-rms NA linearly between knots TS apart, a one-sided PSD of
-2 NA^2 TS sinc^2(pi f TS) V^2/Hz. The bench injects 4 kT R by setting
-NA = sqrt(2 k T R / TS) and puts the sinc^2 response into the oracle exactly.
+rms NA linearly between knots TS apart (a first-order hold), a one-sided PSD
+of 2 NA^2 TS sinc^4(pi f TS) V^2/Hz. The bench injects 4 kT R at low
+frequency by setting NA = sqrt(2 k T R / TS) and puts the sinc^4 response
+into the oracle exactly.
+
+Two independent legs that miss the known answer by more than 2 sigma each on
+the same side are not scatter: that is the bias guard, and it fails the record
+even when each leg is inside the known-answer tolerance.
 The step is held fixed when the time step is halved (the stimulus does not
 change with the discretisation). The default is the protocol time step, white
-to 0.013 dB at 2.44 GHz; it costs about 5x the runtime of a longer step
+to 0.03 dB at 2.44 GHz; it costs about 5x the runtime of a longer step
 because ngspice restarts its integration at every knot.
 
 Usage: bench.py [--case CASE] [--averages N] [--noise-step PS] [--ngspice PATH]
                 [--record PATH] [--workdir DIR]
        bench.py --dump-deck [--case CASE] [--averages N] [--noise-step PS]
-       bench.py --case CONTROL --from-record PASSING_RECORD [--record PATH]
+       bench.py --case CONTROL --from-record RECORD [--record PATH]
 
 ``--from-record`` runs no simulator: it re-reads the band powers and gains a
-passing record measured and repeats only the evaluation, which is all an
-accounting control needs.
+record measured and repeats only the evaluation, which is all an accounting
+control or a corrected oracle needs.
 
 Needs numpy (stamped M3); sim/bench/mkenv.sh creates the venv.
 """
@@ -100,6 +105,7 @@ F_IMAGE = BIN_IMAGE * runner.BIN_HZ               # 2.421875 GHz
 BAND_HZ = 1.0e6             # B-NF band: f_IF +/- 1 MHz
 DEFAULT_AVERAGES = convergence.MIN_INDEPENDENT_AVERAGES
 KNOWN_ANSWER_SIGMAS = 3.0   # known-answer gate: min(3 sigma, STAT_ERROR_MAX_DB)
+BIAS_GUARD_SIGMAS = 2.0     # both legs beyond this on the same side: not scatter
 NOISE_STEP_DEFAULT_PS = runner.DT_S * 1e12        # the protocol time step
 # Windows per ngspice run. One vector of the linearized record may not reach
 # 2^31 bytes: 256 windows at 6.25 ps are 256 x 2^20 x 8 B = exactly that, and
@@ -150,12 +156,20 @@ def noise_amplitude(t_k, step_s, r_ohm):
     return math.sqrt(2.0 * K_B * t_k * r_ohm / step_s)
 
 
-def sinc2(f_hz, step_s):
-    """sinc^2(pi f TS): the TRNOISE PSD response relative to its low-f value."""
+def hold_response(f_hz, step_s):
+    """TRNOISE PSD response relative to its low-f value: sinc^4(pi f TS).
+
+    ngspice holds the knot values with a first-order hold (linear
+    interpolation), whose autocorrelation is triangular: the one-sided PSD is
+    2 NA^2 TS sinc^4(pi f TS) V^2/Hz and the total power (2/3) NA^2. Measured
+    on ngspice-46 at TS = 100 ps against the 10-100 MHz band: 0.6708 at
+    2.44 GHz where sinc^4 gives 0.6705 (sinc^2 would give 0.819).
+    """
     if step_s == 0.0 or f_hz == 0.0:
         return 1.0
     x = math.pi * f_hz * step_s
-    return (math.sin(x) / x) ** 2
+    sinc = math.sin(x) / x
+    return sinc ** 4
 
 
 def coherence_tones_hz():
@@ -209,7 +223,7 @@ def noise_deck(case, step_s, dt_s, n_windows, out_name):
 * RF port: one explicit TRNOISE voltage source behind {runner.RS_RF:g} ohm at
 *     {setup['t_source_k']:g} K, broadband: the wanted (bin {runner.BIN_RF}) and image
 *     (bin {BIN_IMAGE}) bands both convert to the IF. TRNOISE(NA TS): NA = sqrt(2 k T R / TS),
-*     one-sided PSD 2 NA^2 TS sinc^2(pi f TS). Noise step TS = {step_s * 1e12:.9g} ps
+*     one-sided PSD 2 NA^2 TS sinc^4(pi f TS) (first-order hold). Noise step TS = {step_s * 1e12:.9g} ps
 *     (fixed when the time step is halved).
 * LO: sinusoid, {A_LO} V peak at f_LO = {_LO_GHZ} GHz. DUT: v(if) = {K_MULT:g} * V(rw) * V(lo)
 *     {'plus the added output noise source vnadd in series' if setup['added'] else 'no added output noise'}.
@@ -356,13 +370,13 @@ def independent_oracle(gain_wanted, gain_image, bandwidth_hz, step_s, *,
     """Closed-form delivered IF noise and noise factors, without M6.
 
     Each port delivers k T B G through its measured gain, reduced by the
-    TRNOISE sinc^2 response at its own sideband; the added generator
+    TRNOISE first-order-hold (sinc^4) response at its own sideband; the added generator
     delivers S_add B at the IF. Plain arithmetic on purpose: the oracle the
     stamped M6 estimator is checked against must not be M6.
     """
-    n_wanted = K_B * t_wanted_k * bandwidth_hz * gain_wanted * sinc2(runner.F_RF, step_s)
-    n_image = K_B * t_image_k * bandwidth_hz * gain_image * sinc2(F_IMAGE, step_s)
-    n_added = s_add_v2_hz / runner.R_LOAD * bandwidth_hz * sinc2(runner.F_IF, step_s)
+    n_wanted = K_B * t_wanted_k * bandwidth_hz * gain_wanted * hold_response(runner.F_RF, step_s)
+    n_image = K_B * t_image_k * bandwidth_hz * gain_image * hold_response(F_IMAGE, step_s)
+    n_added = s_add_v2_hz / runner.R_LOAD * bandwidth_hz * hold_response(runner.F_IF, step_s)
     n_out = n_wanted + n_image + n_added
     available = K_B * t0 * bandwidth_hz
     return {
@@ -411,9 +425,9 @@ def evaluate(legs, case, step_s):
         sigma = convergence.welch_sigma_db(powers)
         n_out = math.fsum(powers) / len(powers)
         # The measured total is apportioned over the accounted parts with the
-        # stated injection: k T B G sinc^2 per sideband, S_add B for the generator.
-        shares = {"source_wanted": g_w * T0_R6 * sinc2(runner.F_RF, step_s),
-                  "source_image": g_i * T0_R6 * sinc2(F_IMAGE, step_s),
+        # stated injection: k T B G sinc^4 per sideband, S_add B for the generator.
+        shares = {"source_wanted": g_w * T0_R6 * hold_response(runner.F_RF, step_s),
+                  "source_image": g_i * T0_R6 * hold_response(F_IMAGE, step_s),
                   "dut": added_share}
         share_sum = sum(shares.values())
         contributions = {key: n_out * value / share_sum for key, value in shares.items()}
@@ -438,6 +452,7 @@ def evaluate(legs, case, step_s):
             "expected_ssb_db": expected_db["ssb"], "expected_dsb_db": expected_db["dsb"],
             "figure_under_test": figure, "nf_under_test_db": forward[figure],
             "honest_ssb_error_db": honest_error, "error_db": error,
+            "error_sigmas": error / max(sigma, 1e-12),
             "sigma_1sigma_db": sigma, "n_independent": len(powers),
             "known_answer_tolerance_db": tolerance,
         }
@@ -454,6 +469,17 @@ def evaluate(legs, case, step_s):
                 f"expected {expected_db['ssb']:.4f} dB, error {error:+.4f} dB >= "
                 f"tolerance {tolerance:.4f} dB")
     s1, s2 = measured["legs"]["s1"], measured["legs"]["s2"]
+    # The two legs are independent noise records: a same-sign miss beyond
+    # BIAS_GUARD_SIGMAS on both is a bias, not scatter, whatever the tolerance.
+    guard = [abs(leg["error_db"]) / max(leg["sigma_1sigma_db"], 1e-12) for leg in (s1, s2)]
+    deltas["known_answer_sigmas"] = guard
+    deltas["known_answer_bias_db"] = (s1["error_db"] + s2["error_db"]) / 2.0
+    if (not control and s1["error_db"] * s2["error_db"] > 0.0
+            and min(guard) > BIAS_GUARD_SIGMAS):
+        failures.append(
+            "bias guard: both legs miss the known answer on the same side by more than "
+            f"{BIAS_GUARD_SIGMAS:g} sigma ({guard[0]:.2f} and {guard[1]:.2f}): a systematic "
+            f"bias of {deltas['known_answer_bias_db']:+.4f} dB is suspected, not scatter")
     # F_DSB is F_SSB times a fixed gain ratio, so one band power carries both.
     deltas["nf_step_halving_db"] = abs(s1["nf_ssb_db"] - s2["nf_ssb_db"])
     deltas["nf_step_halving_sigma_db"] = math.hypot(sigmas["s1"], sigmas["s2"])
@@ -536,9 +562,12 @@ def replay(path, windows=None):
 
     An accounting control (a dropped image term, a DSB figure put forward as
     SSB) changes how measured numbers are accounted, not how they are
-    measured, so it re-evaluates a nominal record. ``windows`` keeps only the
+    measured, so it re-evaluates a measured record. ``windows`` keeps only the
     first that many windows of each leg: the under-averaged control on
-    measured data. Returns the noise step, the independent-average count, the
+    measured data. A control requires a measurement whose honest figure is
+    already inside the known-answer tolerance (``control is not clean``
+    otherwise), so a record that failed is still usable, for a re-evaluation
+    under a corrected oracle as well as for controls. Returns the noise step, the independent-average count, the
     source record and the measurement bundle ``main`` builds from a
     simulation.
     """
@@ -546,9 +575,6 @@ def replay(path, windows=None):
         source = json.load(fh)
     if source.get("bench") != "ka3-ideal-multiplier-noise" or "legs" not in source.get("measured", {}):
         raise SystemExit(f"KA3: {path} is not a KA3 evidence record")
-    if source.get("pass") is not True:
-        raise SystemExit(
-            f"KA3: {path} is not a passing record; a control re-evaluates a valid measurement")
     step_s = check_step(source["protocol"]["noise_step_ps"])
     legs, noise_walls = {}, {}
     for leg in runner.leg_steps():
@@ -596,8 +622,8 @@ def parse_args(argv=None):
                     help="TRNOISE step TS in ps, a whole multiple of the protocol "
                          "time step; fixed when the time step is halved")
     ap.add_argument("--from-record", metavar="PATH",
-                    help="re-evaluate the measurements of this passing record "
-                         "(for the accounting controls) instead of simulating")
+                    help="re-evaluate the measurements of this record "
+                         "(accounting controls, corrected oracle) instead of simulating")
     runner.add_bench_args(ap, os.path.join(ROOT, ".tools", "ka3-work"),
                           record_help="output path (default: new UTC-stamped v4 evidence record)")
     return ap.parse_args(argv)
@@ -735,10 +761,10 @@ def main(argv=None):
             "noise_source": {
                 "model": "ngspice TRNOISE(NA TS): linear interpolation of Gaussian values of rms NA at knots TS apart",
                 "amplitude": "NA = sqrt(2 k_B T R / TS) per port, R = 50 ohm",
-                "one_sided_psd": "2 NA^2 TS sinc^2(pi f TS) V^2/Hz = 4 k_B T R at low f",
-                "sinc2_at_wanted": sinc2(runner.F_RF, step_s),
-                "sinc2_at_image": sinc2(F_IMAGE, step_s),
-                "sinc2_db_at_wanted": runner.db10(sinc2(runner.F_RF, step_s)),
+                "one_sided_psd": "2 NA^2 TS sinc^4(pi f TS) V^2/Hz (first-order hold) = 4 k_B T R at low f",
+                "response_at_wanted": hold_response(runner.F_RF, step_s),
+                "response_at_image": hold_response(F_IMAGE, step_s),
+                "response_db_at_wanted": runner.db10(hold_response(runner.F_RF, step_s)),
                 "fixed_under_step_halving": True,
                 "seed": "none: ngspice-46 trnoise is not seed-reproducible (setseed and set rndseed tested; runs differ)",
             },
@@ -762,7 +788,7 @@ def main(argv=None):
             "sideband": "SSB noise figure graded (row R6); DSB reported beside it, labelled",
         },
         "expected": {
-            "formula": ("N_out = k_B T B G_w sinc^2(pi f_w TS) + k_B T B G_i sinc^2(pi f_i TS) "
+            "formula": ("N_out = k_B T B G_w sinc^4(pi f_w TS) + k_B T B G_i sinc^4(pi f_i TS) "
                         "+ S_add B for a source at T; F_SSB = N_out / (k_B 290 B G_w); "
                         "F_DSB = N_out / (k_B 290 B (G_w + G_i)), gains measured"),
             "figure_under_test": figure,
@@ -802,6 +828,10 @@ def main(argv=None):
                 "sigma_multiple": KNOWN_ANSWER_SIGMAS,
                 "max_db": convergence.STAT_ERROR_MAX_DB,
             },
+            "bias_guard": {
+                "rule": "both legs beyond this many sigma on the same side: fail (a bias, not scatter)",
+                "sigma_multiple": BIAS_GUARD_SIGMAS,
+            },
             **runner.protocol_tolerances(),
         },
         "statistical_gate": {
@@ -838,6 +868,8 @@ def main(argv=None):
                      "record and only the evaluation is repeated"),
             "source_independent_averages": replayed["protocol"]["independent_averages"],
             "windows_kept_per_leg": averages,
+            "source_pass": replayed["pass"],
+            "source_failures": replayed.get("failures", []),
         }
     # The default record name carries whatever departs from the protocol run.
     suffix = f"v4-{args.case}"
