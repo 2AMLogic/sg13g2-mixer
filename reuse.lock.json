@@ -57,6 +57,20 @@
       "local_edits": "none",
       "divergence": "sha256(dest) == dest_sha256 (local tamper, offline); re-fetch src at commit and confirm sha256 == src_sha256, then re-extract symbols at the sibling's default-branch head and compare extract_sha256 (upstream drift, network)",
       "notes": "M5 of spec/decision-records/0002: IM3/IIP3 slope fit over a contiguous >= 3-point 1:3 region (slopes 1 +/- 0.1 and 3 +/- 0.3, floor margin, compression bound, residuals). Taken from mixfeas.py rather than linearity.py because its closure is only _finite and _linfit with no LNA DUT operating-limit policy. Header adds only `from __future__ import annotations` and `import math` (stdlib only, no numpy). The fixed/free intercept cross-check lives in the separate local wrapper sim/bench/lib/iip3_crosscheck.py."
+    },
+    {
+      "sibling": "2AMLogic/sg13g2-sat-rx",
+      "commit": "6e5ebaf57ee8ec2288f5bd3048fbfee9b7d41947",
+      "src": "sim/mixer-nf-method/nfmethod.py",
+      "symbols": ["NoiseBudget", "_validate_budget", "n_out_at_t0", "ssb_noise_factor", "dsb_noise_factor", "db", "attenuator_ideal_mixer_f_ssb", "y_factor_f_ssb"],
+      "dest": "sim/bench/lib/noisefactor.py",
+      "src_sha256": "b52223ed42a5f1519c6014eafdcf6d16a4e87072a380166eb21ec1b3621a094a",
+      "extract_sha256": "3b65dfc763f9c20c061338bdbe608568387b0ab163041fe346403df7fbf5f299",
+      "dest_sha256": "9c99a4cd34abb5be03a17b72cbaaf9c86f2a63f3f3e06c4fcd6a7450a302b81f",
+      "license": "Apache-2.0",
+      "local_edits": "none",
+      "divergence": "sha256(dest) == dest_sha256 (local tamper, offline); re-fetch src at commit and confirm sha256 == src_sha256, then re-extract symbols at the sibling's default-branch head and compare extract_sha256 (upstream drift, network)",
+      "notes": "M6 of spec/decision-records/0002: SSB/DSB noise-factor definitions (IEEE; wanted and image gains declared, gain_image=None rejected) and two closed-form known answers (matched attenuator ahead of a noiseless mixer; Y-factor conversion), the oracle family of known-answer check 3. Header adds only `from __future__ import annotations`, `dataclasses`, `math`, `Mapping` from typing and the preamble names K_B, T0_K, MethodError, NormalizationError, ImageAccountingError from .nfcommon (stdlib only, no numpy). T0_K is upstream's 300.15 K; this repo's R6 reference is 290 K, so every B-NF call site passes t0=290.0 explicitly. M7 (1-sigma Welch statistical error) is written here, not stamped: sim/bench/lib/convergence.py."
     }
   ]
 }

@@ -1,0 +1,155 @@
+# ka3-ideal-multiplier-noise
+
+Known-answer bench, spec check 3 (validation step V4): validates the **B-NF
+measurement method** against the ideal behavioural multiplier
+(`v_if = k * v_rf * v_lo`) fed from a 290 K 50 Ω source, before the bench
+touches transistor-level design. It is the primary measurement-feasibility
+gate for row R6 (`spec/target-spec.md`, "B-NF" and "Known-answer validation"
+case 3).
+
+**Scope:** this bench validates B-NF's measurement method only (explicit
+transient-noise injection, Welch band power, statistical error, SSB/DSB noise
+factors at 290 K). It uses behavioural elements only (no semiconductor
+models, no PDK), single corner, and makes no transistor-level claim and no
+tier award. It is not an R6 result.
+
+## Circuit, conventions and independent closed-form reference
+
+- **RF port:** one 50 Ω Thevenin source at 290 K: an explicit transient-noise
+  voltage source (`vnois … TRNOISE(NA TS)`) in series with `rs = 50 Ω`, open
+  circuit at the ideal multiplier's input. The source is broadband, so its
+  noise around the wanted band (bin `16000`, 2.44140625 GHz) and around the
+  image band (bin `15872`, f_LO − f_IF = 2.421875 GHz) both convert to the
+  IF: that folding *is* the SSB definition (R6: "image-frequency port
+  terminated by the same 50 Ω source at 290 K").
+- **TRNOISE calibration:** ngspice interpolates Gaussian values of rms `NA`
+  linearly between knots `TS` apart, a one-sided PSD of
+  `2 NA² TS sinc²(π f TS)` V²/Hz. The bench sets `NA = sqrt(2 k_B T R / TS)`,
+  i.e. `4 k_B T R` per port at low frequency, and carries the `sinc²` response
+  into the oracle exactly.
+- **LO:** ideal sinusoid, 0.2236 V peak (row-R3 per-side equivalent) at
+  f_LO = 2.431640625 GHz (bin `15936`).
+- **DUT:** ideal multiplier `v(if) = k · V(rw) · V(lo)`, k = 1.0, into the R9
+  load (1 kΩ ∥ 2 pF, single-ended). The load is noiseless: an ideal voltage
+  source has no load-noise contribution.
+- **Conversion gains** `G_w`, `G_i` (wanted and image band to the IF load,
+  power gain over RF available power) are measured in two noise-free coherent
+  legs (tone at bin `16000`, tone at bin `15872`) with the M1 two-half
+  agreement (< 0.05 dB) and the M4 following-window / step-halving gates
+  (< 0.1 dB). The closed form is `4 R (k A_LO / 2)² / R_L` on both bands.
+- **Delivered IF noise:** the IF record of each leg is cut into
+  `--averages` non-overlapping protocol windows (6.5536 µs); each window is a
+  periodic-Hann one-sided PSD (`psd.one_sided_psd`, M3) with its own Parseval
+  check and band integration (`psd.band_power`) over f_IF ± 1 MHz. The band
+  power in V² across the 1 kΩ load is delivered power in W. The reported
+  `N_out` is the mean of the per-window band powers: a measured total, never
+  a sum of expected parts. Its accounted parts (`source_wanted`,
+  `source_image`, `dut`, `load`) apportion that total by the stated
+  injection; they label it and do not change the figure.
+- **Noise factors** are the stamped M6 `ssb_noise_factor` / `dsb_noise_factor`
+  with `t0 = 290.0` at every call (row R6; the stamp's default is upstream's
+  300.15 K).
+- **Independent oracle** (plain arithmetic, not M6): each sideband delivers
+  `k_B T B G sinc²(π f TS)` through its measured gain, the added generator
+  `S_add B`; `F_SSB = N_out / (k_B 290 B G_w)` and
+  `F_DSB = N_out / (k_B 290 B (G_w + G_i))`. At a zero noise step the lossless
+  case is exactly `F_SSB = 2` (3.0103 dB, `attenuator_ideal_mixer_f_ssb(1, …)`)
+  and `F_DSB = 1` (0 dB).
+- **Case B** adds `vnadd`, a TRNOISE source of known PSD in series with the
+  ideal IF source: `S_add = R_LOAD · k_B · 290 · G_ideal`, one wanted-band
+  `k T0 B G` at the output, so the closed form is `F_SSB = 3` (4.7712 dB) and
+  `F_DSB = 3/2` (1.7609 dB) at a zero noise step.
+
+## Statistics and gates
+
+- **M7** (`convergence.welch_sigma_db`, `stat_failures`): the 1-σ statistical
+  error of the band-power mean is `10 log10(e) · s / (mean · √n)` with `s` the
+  sample standard deviation of the `n` independent window powers. A reported
+  figure needs `n ≥ 256` independent averages and `σ ≤ 0.3 dB`. Windows never
+  overlap, so the count is the window count; at 256 averages over the 13-bin
+  band (8.7 ENBW) σ ≈ 0.09 dB.
+- **Known-answer gate:** `|put forward − expected| < min(3σ, 0.3 dB)`, the
+  tighter of the estimate's own 3-σ bound and the protocol's 0.3 dB
+  statistical-error ceiling, on both legs.
+- **Convergence of a random figure:** the conversion gains keep the fixed M4
+  bounds. The noise figure is a random estimate (two 0.09 dB estimates differ
+  by ~0.13 dB with nothing wrong), so its following-window delta (first half
+  against second half of each leg's windows) and its step-halving delta are
+  gated with `convergence.stat_delta_failures`: within 3σ of their own
+  statistical error. The deltas are reported either way.
+- **Negative controls** (each must exit 1 with a failed record naming its
+  gate, and nothing else):
+  - `image-dropped` — accounting: the image band's accounted share is removed
+    from the measured output noise before the SSB factor is formed (image
+    noise folding omitted from `N_out`). The honest figure is 3.01 dB; the
+    figure put forward is 0 dB.
+  - `dsb-as-ssb` — accounting: the DSB figure is put forward as the SSB answer.
+  - `--averages 64` — simulation: a quarter of the protocol minimum, which
+    must fail the M7 count gate whatever the figures read.
+
+## The noise-source step and runtime
+
+`--noise-step PS` is the TRNOISE knot spacing `TS`, a whole multiple of the
+12.5 ps protocol time step, held fixed when the time step is halved (the
+stimulus does not change with the discretisation). It is **not** the protocol
+time step; the record states it and the oracle carries its `sinc²` response,
+so the known answer is exact at every step:
+
+| `TS` | `sinc²(π f TS)` at 2.44 GHz | lossless `F_SSB` / `F_DSB` | measured cost per case (256 averages, two legs) |
+|---|---|---|---|
+| 12.5 ps (default, the protocol step) | −0.013 dB | 2.997 dB / −0.013 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
+| 100 ps | −0.862 dB | 2.148 dB / −0.862 dB | ≈ 40 min (measured, below) |
+
+The default is white to 0.013 dB across the RF band and costs about 5× more
+because ngspice restarts its integration at every knot (about five internal
+steps per 12.5 ps). **The committed evidence below was recorded at
+`--noise-step 100`** to bound the session's compute; the record's `command`
+and `protocol.noise_step_ps` say so. The `sinc²` term is not a small
+correction at that step (0.86 dB), so those runs test the bench's knowledge
+of its own stimulus as well as the noise accounting. A default-step run is
+the same command without the option.
+
+Other facts measured on the way:
+
+- ngspice-46 `trnoise` is **not seed-reproducible**: `setseed N` and
+  `set rndseed=N` in the control block were both tried and two runs differ
+  from the first sample on. Every record is therefore an independent
+  realization and the record says `"seed": "none"`.
+- Each noise leg is one transient of `--averages` × 6.5536 µs after the
+  3.2768 µs settling discard, written by `linearize` as a binary raw file
+  (2.1 GB for 256 averages at 12.5 ps, 4.3 GB at 6.25 ps), read back with
+  numpy and deleted. The deck keeps the shared runner's `tran`/`linearize`
+  recipe; the samples stay on the 12.5 ps / 6.25 ps grids.
+
+## Cold start (from a clean checkout)
+
+No PDK needed (behavioural deck). Build the pinned ngspice 46
+(`sim/toolchain.json`) worktree-locally as documented in
+`sim/smoke-hbt/README.md` step 2, then run:
+
+```bash
+# Case A: lossless 290 K source (exits 0 on pass)
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --noise-step 100
+
+# Case B: added output noise of known PSD (exits 0 on pass)
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case case-b-added-noise --noise-step 100
+
+# Negative controls (each exits 1 and writes a failed record)
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case image-dropped --noise-step 100
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case dsb-as-ssb --noise-step 100
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --averages 64 --noise-step 100
+```
+
+`run.sh` creates the numpy venv worktree-locally (`sim/bench/mkenv.sh`,
+never a host-wide install). The pinned ngspice major (46) is checked before
+any simulation runs. Scratch lands in `.tools/ka3-work/` (gitignored) and
+append-only JSON evidence records in `records/`; a non-default
+`--averages` or `--noise-step` is part of the record name.
+
+To inspect the 12.5 ps noise deck without running ngspice:
+`python3 sim/ka3-ideal-multiplier-noise/bench.py --dump-deck` (optionally
+`--case …`, `--averages N`, `--noise-step PS`).
+
+## Recorded runs (simulated, pinned ngspice-46, behavioural single corner)
+
+<!-- RUNS_TABLE -->

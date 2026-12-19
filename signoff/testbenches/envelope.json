@@ -55,7 +55,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/lib/convergence.py",
         "passed": true,
-        "content_hash": "sha256:16383b442f8f245313ebf4da9a703ea76e179e739669954d27d333951abd9ed1"
+        "content_hash": "sha256:a731269d485bf7e4bdd095f670294a21ddb53ae775c4f4430c7d7baba868acd4"
       },
       {
         "check": "present",
@@ -111,7 +111,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/lib/convergence.py",
         "passed": true,
-        "content_hash": "sha256:16383b442f8f245313ebf4da9a703ea76e179e739669954d27d333951abd9ed1"
+        "content_hash": "sha256:a731269d485bf7e4bdd095f670294a21ddb53ae775c4f4430c7d7baba868acd4"
       },
       {
         "check": "present",
@@ -167,7 +167,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/lib/convergence.py",
         "passed": true,
-        "content_hash": "sha256:16383b442f8f245313ebf4da9a703ea76e179e739669954d27d333951abd9ed1"
+        "content_hash": "sha256:a731269d485bf7e4bdd095f670294a21ddb53ae775c4f4430c7d7baba868acd4"
       },
       {
         "check": "present",
