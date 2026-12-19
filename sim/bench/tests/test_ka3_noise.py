@@ -327,5 +327,91 @@ class TestMain(unittest.TestCase):
         self.assertIn("vnois nw 0 DC 0 TRNOISE(", out.write.call_args[0][0])
 
 
+def passing_record():
+    """A passing Case A record as ``replay`` reads it, from synthetic band powers."""
+    legs, measured = two_legs(256, step_s=100e-12), {}
+    for leg in ("s1", "s2"):
+        measured[leg] = dict(legs[leg], band_bins=13, psd={"enbw_bins": 1.5},
+                             band_psd_mean_v2_per_hz=[0.0] * 13, parseval_ratio=[0.99, 1.01],
+                             wall_clock_s={"noise_samples": 256 * 2 ** 19,
+                                           "time_grid_max_error_steps": 1e-10})
+    gdb = runner.db10(G)
+    reading = {"deck_fft_v": gdb, "python_dft_v": gdb}
+    gains = {port: {"s1": {"w1": reading, "w2": reading},
+                    "s2": {"w1": reading, "w2": reading},
+                    "wall_s": {"s1": 1.0, "s2": 2.0}} for port in ("wanted", "image")}
+    return {
+        "bench": "ka3-ideal-multiplier-noise", "case": "case-a-lossless", "pass": True,
+        "date": "2026-12-19", "command": "sim/ka3-ideal-multiplier-noise/run.sh --case case-a-lossless --noise-step 100",
+        "protocol": {"noise_step_ps": 100.0, "independent_averages": 256},
+        "toolchain": {"ngspice": "ngspice-46 fake"},
+        "measured": {"legs": measured, "gains_db": gains, "gain_tone_amplitudes_v": {}},
+        "deltas": {"m1_deck_vs_python_db": 0.0, "following_window_db": 0.0,
+                   "step_halving_db": 0.0},
+    }
+
+
+class TestReplay(unittest.TestCase):
+    def _replay(self, record, argv):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "case-a.json")
+            Path(source).write_text(json.dumps(record), encoding="utf-8")
+            out = os.path.join(tmp, "out.json")
+            with mock.patch.object(ka3, "measure_gains") as gains, \
+                    mock.patch.object(runner, "run_ngspice") as ngspice, \
+                    mock.patch.object(runner, "require_pinned_ngspice") as pinned, \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = ka3.main(argv + ["--from-record", source, "--record", out,
+                                        "--workdir", os.path.join(tmp, "work")])
+            gains.assert_not_called()
+            ngspice.assert_not_called()
+            pinned.assert_not_called()
+            written = (json.loads(Path(out).read_text(encoding="utf-8"))
+                       if os.path.exists(out) else None)
+            return code, written, source
+
+    def test_accounting_controls_re_evaluate_a_passing_record(self):
+        for case, token in (("image-dropped", "SSB known answer"), ("dsb-as-ssb", "DSB known answer")):
+            with self.subTest(case=case):
+                code, record, source = self._replay(passing_record(), ["--case", case])
+                self.assertEqual(code, 1)
+                self.assertFalse(record["pass"])
+                self.assertEqual(len(record["failures"]), 2, record["failures"])
+                self.assertTrue(all(token in line for line in record["failures"]), record["failures"])
+                self.assertEqual(record["replay"]["source_record"], "case-a.json")
+                self.assertEqual(record["replay"]["source_case"], "case-a-lossless")
+                self.assertEqual(record["protocol"]["independent_averages"], 256)
+                self.assertEqual(record["protocol"]["noise_step_ps"], 100.0)
+                self.assertEqual(record["measured"]["legs"]["s1"]["n_independent"], 256)
+                self.assertIsNone(record["wall_clock_s"]["per_leg"]["s1"]["ngspice_s"])
+                self.assertIsNone(record["wall_clock_s"]["per_leg"]["s2"]["gain_wanted_ngspice_s"])
+                self.assertEqual(record["wall_clock_s"]["per_leg"]["s1"]["noise_samples"], 256 * 2 ** 19)
+                self.assertEqual(record["toolchain"]["ngspice"], "ngspice-46 fake")
+                self.assertTrue(record["command"].endswith(
+                    f" --case {case} --from-record {source} --noise-step 100"),
+                    record["command"])
+
+    def test_only_a_passing_well_formed_record_is_replayed(self):
+        def failing(r):
+            r["pass"] = False
+
+        def foreign(r):
+            r["bench"] = "ka1-ideal-multiplier"
+
+        def miscounted(r):
+            r["protocol"]["independent_averages"] = 128
+
+        for mutate in (failing, foreign, miscounted):
+            record = passing_record()
+            mutate(record)
+            with self.assertRaises(SystemExit):
+                self._replay(record, ["--case", "dsb-as-ssb"])
+
+    def test_contradicting_options_are_refused(self):
+        for extra in (["--noise-step", "50"], ["--averages", "64"]):
+            with self.assertRaises(SystemExit):
+                self._replay(passing_record(), ["--case", "dsb-as-ssb"] + extra)
+
+
 if __name__ == "__main__":
     unittest.main()

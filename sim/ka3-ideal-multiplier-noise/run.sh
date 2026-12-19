@@ -14,6 +14,10 @@
 # protocol step) a case takes about 1.8 h on one core; --noise-step 100
 # (a whole multiple of the time step, stated in the record and corrected in
 # the oracle by sinc^2) cuts that to about 40 min.
+# Pass `--case image-dropped` or `--case dsb-as-ssb` for the accounting
+# negative controls (exits 1, failed record); with --from-record PASSING_RECORD
+# they re-evaluate that record's measurements and run no simulator.
+# `--averages 64` is the under-averaged control (exits 1).
 # Scratch (decks, raw records, logs) lands in .tools/ka3-work/ (gitignored).
 # See README.md for the from-scratch clone recipe.
 set -euo pipefail

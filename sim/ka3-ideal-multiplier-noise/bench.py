@@ -63,6 +63,11 @@ because ngspice restarts its integration at every knot.
 Usage: bench.py [--case CASE] [--averages N] [--noise-step PS] [--ngspice PATH]
                 [--record PATH] [--workdir DIR]
        bench.py --dump-deck [--case CASE] [--averages N] [--noise-step PS]
+       bench.py --case CONTROL --from-record PASSING_RECORD [--record PATH]
+
+``--from-record`` runs no simulator: it re-reads the band powers and gains a
+passing record measured and repeats only the evaluation, which is all an
+accounting control needs.
 
 Needs numpy (stamped M3); sim/bench/mkenv.sh creates the venv.
 """
@@ -70,6 +75,7 @@ Needs numpy (stamped M3); sim/bench/mkenv.sh creates the venv.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import platform
@@ -489,6 +495,50 @@ def closed_form_gain_checks(gains):
     return expected, worst, failures
 
 
+def replay(path):
+    """The measurements of one passing KA3 record, without a simulator.
+
+    An accounting control (a dropped image term, a DSB figure put forward as
+    SSB) changes how measured numbers are accounted, not how they are
+    measured, so it re-evaluates a nominal record. Returns the noise step,
+    the independent-average count, the source record and the measurement
+    bundle ``main`` builds from a simulation.
+    """
+    with open(path, encoding="utf-8") as fh:
+        source = json.load(fh)
+    if source.get("bench") != "ka3-ideal-multiplier-noise" or "legs" not in source.get("measured", {}):
+        raise SystemExit(f"KA3: {path} is not a KA3 evidence record")
+    if source.get("pass") is not True:
+        raise SystemExit(
+            f"KA3: {path} is not a passing record; a control re-evaluates a valid measurement")
+    step_s = check_step(source["protocol"]["noise_step_ps"])
+    legs, noise_walls = {}, {}
+    for leg in runner.leg_steps():
+        data = source["measured"]["legs"][leg]
+        clock = data["wall_clock_s"]
+        legs[leg] = {
+            "band_powers_w": data["band_powers_w"], "bandwidth_hz": data["bandwidth_hz"],
+            "gain_wanted": data["gain_wanted"], "gain_image": data["gain_image"],
+            "band_bins": data["band_bins"], "meta": data["psd"],
+            "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"],
+            "parseval_ratio": data["parseval_ratio"], "parseval_failures": [],
+        }
+        noise_walls[leg] = {"ngspice_s": None, "read_welch_s": None,
+                            "noise_samples": clock["noise_samples"],
+                            "time_grid_max_error_steps": clock["time_grid_max_error_steps"]}
+    gains = {port: dict(source["measured"]["gains_db"][port]) for port in ("wanted", "image")}
+    for port in gains:
+        gains[port]["wall_s"] = {leg: None for leg in runner.leg_steps()}
+    gain_deltas = {key: source["deltas"][key] for key in (
+        "m1_deck_vs_python_db", "following_window_db", "step_halving_db")}
+    averages = len(legs["s1"]["band_powers_w"])
+    if averages != source["protocol"]["independent_averages"]:
+        raise SystemExit(f"KA3: {path} carries {averages} band powers per leg, not the "
+                         f"{source['protocol']['independent_averages']} it declares")
+    return (step_s, averages, source, gains, source["measured"]["gain_tone_amplitudes_v"],
+            gain_deltas, legs, noise_walls)
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", choices=CASES, default="case-a-lossless",
@@ -500,6 +550,9 @@ def parse_args(argv=None):
     ap.add_argument("--noise-step", type=float, default=NOISE_STEP_DEFAULT_PS,
                     help="TRNOISE step TS in ps, a whole multiple of the protocol "
                          "time step; fixed when the time step is halved")
+    ap.add_argument("--from-record", metavar="PATH",
+                    help="re-evaluate the measurements of this passing record "
+                         "(for the accounting controls) instead of simulating")
     runner.add_bench_args(ap, os.path.join(ROOT, ".tools", "ka3-work"),
                           record_help="output path (default: new UTC-stamped v4 evidence record)")
     return ap.parse_args(argv)
@@ -525,35 +578,50 @@ def main(argv=None):
                                     "ka3-noise-s1.raw"))
         return 0
 
-    if not runner.coherence_gate("KA3", coherence_tones_hz()):
-        return 1
-    version = runner.require_pinned_ngspice(args.ngspice, "KA3")
+    failures, replayed = [], None
+    if args.from_record:
+        (source_step, averages, replayed, gains, gain_readings, gain_deltas, legs,
+         noise_walls) = replay(args.from_record)
+        noise_step_ps = replayed["protocol"]["noise_step_ps"]
+        if args.noise_step != NOISE_STEP_DEFAULT_PS and args.noise_step != noise_step_ps:
+            raise SystemExit(f"KA3: --noise-step {args.noise_step:g} ps contradicts the "
+                             f"{noise_step_ps:g} ps of {args.from_record}")
+        if args.averages != DEFAULT_AVERAGES and args.averages != averages:
+            raise SystemExit(f"KA3: --averages {args.averages} contradicts the {averages} of "
+                             f"{args.from_record}")
+        step_s, version = source_step, replayed["toolchain"]["ngspice"]
+    else:
+        averages, noise_step_ps = args.averages, args.noise_step
+        if not runner.coherence_gate("KA3", coherence_tones_hz()):
+            return 1
+        version = runner.require_pinned_ngspice(args.ngspice, "KA3")
 
-    os.makedirs(args.workdir, exist_ok=True)
-    gains, gain_readings, gain_deltas, failures = measure_gains(args.ngspice, args.workdir)
+        os.makedirs(args.workdir, exist_ok=True)
+        gains, gain_readings, gain_deltas, gain_failures = measure_gains(args.ngspice, args.workdir)
+        failures.extend(gain_failures)
+
+        legs, noise_walls = {}, {}
+        for leg, dt in runner.leg_steps().items():
+            n_window, n_full, _ = leg_plan(dt, args.averages)
+            raw = f"ka3-noise-{leg}.raw"
+            deck = noise_deck(args.case, step_s, dt, args.averages, raw)
+            workdir = os.path.join(args.workdir, f"noise-{leg}")
+            os.makedirs(workdir, exist_ok=True)
+            t0 = time.monotonic()
+            _, wall = runner.run_ngspice(args.ngspice, deck, workdir, f"noise-{leg}")
+            raw_path = os.path.join(workdir, raw)
+            samples, grid_error = read_raw(raw_path, n_full, dt, runner.DISCARD_S)
+            os.remove(raw_path)
+            legs[leg] = welch_band_powers(samples, n_window, dt, runner.F_IF - BAND_HZ,
+                                          runner.F_IF + BAND_HZ)
+            del samples
+            legs[leg]["gain_wanted"] = db_to_lin(gains["wanted"][leg]["w1"]["python_dft_v"])
+            legs[leg]["gain_image"] = db_to_lin(gains["image"][leg]["w1"]["python_dft_v"])
+            noise_walls[leg] = {"ngspice_s": wall,
+                                "read_welch_s": time.monotonic() - t0 - wall,
+                                "noise_samples": n_full, "time_grid_max_error_steps": grid_error}
     expected_gain_db, gain_error_db, gain_failures = closed_form_gain_checks(gains)
     failures.extend(gain_failures)
-
-    legs, noise_walls = {}, {}
-    for leg, dt in runner.leg_steps().items():
-        n_window, n_full, _ = leg_plan(dt, args.averages)
-        raw = f"ka3-noise-{leg}.raw"
-        deck = noise_deck(args.case, step_s, dt, args.averages, raw)
-        workdir = os.path.join(args.workdir, f"noise-{leg}")
-        os.makedirs(workdir, exist_ok=True)
-        t0 = time.monotonic()
-        _, wall = runner.run_ngspice(args.ngspice, deck, workdir, f"noise-{leg}")
-        raw_path = os.path.join(workdir, raw)
-        samples, grid_error = read_raw(raw_path, n_full, dt, runner.DISCARD_S)
-        os.remove(raw_path)
-        legs[leg] = welch_band_powers(samples, n_window, dt, runner.F_IF - BAND_HZ,
-                                      runner.F_IF + BAND_HZ)
-        del samples
-        legs[leg]["gain_wanted"] = db_to_lin(gains["wanted"][leg]["w1"]["python_dft_v"])
-        legs[leg]["gain_image"] = db_to_lin(gains["image"][leg]["w1"]["python_dft_v"])
-        noise_walls[leg] = {"ngspice_s": wall,
-                            "read_welch_s": time.monotonic() - t0 - wall,
-                            "noise_samples": n_full, "time_grid_max_error_steps": grid_error}
 
     t_post = time.monotonic()
     measured, deltas, eval_failures = evaluate(legs, args.case, step_s)
@@ -605,8 +673,8 @@ def main(argv=None):
             "tones_hz": coherence_tones_hz(),
             "nf_band_hz": [runner.F_IF - BAND_HZ, runner.F_IF + BAND_HZ],
             "psd_window": "periodic Hann (M3 one_sided_psd), per-window Parseval check",
-            "independent_averages": args.averages,
-            "noise_step_ps": args.noise_step,
+            "independent_averages": averages,
+            "noise_step_ps": noise_step_ps,
             "noise_source": {
                 "model": "ngspice TRNOISE(NA TS): linear interpolation of Gaussian values of rms NA at knots TS apart",
                 "amplitude": "NA = sqrt(2 k_B T R / TS) per port, R = 50 ohm",
@@ -695,22 +763,34 @@ def main(argv=None):
             "total": total_s,
         },
         "command": (f"sim/ka3-ideal-multiplier-noise/run.sh --case {args.case}"
-                    + (f" --averages {args.averages}" if args.averages != DEFAULT_AVERAGES else "")
-                    + (f" --noise-step {args.noise_step:g}"
-                       if args.noise_step != NOISE_STEP_DEFAULT_PS else "")),
+                    + (f" --from-record {args.from_record}" if replayed else "")
+                    + (f" --averages {averages}" if averages != DEFAULT_AVERAGES else "")
+                    + (f" --noise-step {noise_step_ps:g}"
+                       if noise_step_ps != NOISE_STEP_DEFAULT_PS else "")),
         "date": runner.record_date(),
         "pass": not failures,
         "failures": failures,
     }
+    if replayed:
+        record["replay"] = {
+            "source_record": os.path.basename(args.from_record),
+            "source_case": replayed["case"],
+            "source_date": replayed["date"],
+            "source_command": replayed["command"],
+            "note": ("no simulator ran: band powers and gains are re-read from the source "
+                     "record and only the evaluation is repeated"),
+        }
     # The default record name carries whatever departs from the protocol run.
     suffix = f"v4-{args.case}"
-    if args.averages != DEFAULT_AVERAGES:
-        suffix += f"-avg{args.averages}"
-    if args.noise_step != NOISE_STEP_DEFAULT_PS:
-        suffix += f"-ts{args.noise_step:g}ps"
+    if replayed:
+        suffix += "-replay"
+    if averages != DEFAULT_AVERAGES:
+        suffix += f"-avg{averages}"
+    if noise_step_ps != NOISE_STEP_DEFAULT_PS:
+        suffix += f"-ts{noise_step_ps:g}ps"
     path = runner.save_bench_record(HERE, args.record, record, suffix=suffix)
-    headline = (f"KA3 ({args.case}, {args.averages} averages, noise step "
-                f"{args.noise_step:g} ps) expected SSB NF "
+    headline = (f"KA3 ({args.case}, {averages} averages, noise step "
+                f"{noise_step_ps:g} ps) expected SSB NF "
                 f"{headline_leg['expected_ssb_db']:.4f} dB, {figure} put forward "
                 f"{headline_leg['nf_under_test_db']:.4f} dB "
                 f"(SSB {headline_leg['nf_ssb_db']:.4f}, DSB {headline_leg['nf_dsb_db']:.4f}; "
