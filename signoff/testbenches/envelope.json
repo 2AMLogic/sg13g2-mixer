@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 36/36 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 48/48 attestation checks passed (klt signoff --attest)",
   "source": "signoff/testbenches/inventory.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 36,
-    "passed_count": 36,
+    "check_count": 48,
+    "passed_count": 48,
     "checks": [
       {
         "check": "present",
@@ -25,6 +25,13 @@
         "path": "sim/ka2-switch-mixer/testbench/tb.json",
         "passed": true,
         "content_hash": "sha256:f28075e7c121e4d995e121abc3d679b807c90759cf012bcb4733de23be61a521"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "passed": true,
+        "content_hash": "sha256:d40154616c61bb59bd3056241b7cea6b7c65f32193ee14b2eeca12c054eb1fde"
       },
       {
         "check": "present",
@@ -141,6 +148,78 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
+        "path": "sim/toolchain.json",
+        "passed": true,
+        "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/coherence.py",
+        "passed": true,
+        "content_hash": "sha256:31cba32bb32ff9d72b766290e50d7936e9b55fb4887dcd76f0d2701ea1a571bf"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/coherent.py",
+        "passed": true,
+        "content_hash": "sha256:c34dfd31e0e5a2453c3db4e875342fb62fc3f56696ca062fc0a7bb9e6e76d1a7"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/convergence.py",
+        "passed": true,
+        "content_hash": "sha256:16383b442f8f245313ebf4da9a703ea76e179e739669954d27d333951abd9ed1"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/iip3.py",
+        "passed": true,
+        "content_hash": "sha256:c7ff369cdb3a2756dcdb6841d3c38ca1bacf5ba0e26da3b4c3dab5b795ae0195"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/iip3_crosscheck.py",
+        "passed": true,
+        "content_hash": "sha256:55af15147a8a630c768d518b3a2ad3ff35d43664265090af7158766b8bf0bf22"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/runner.py",
+        "passed": true,
+        "content_hash": "sha256:c56a377fa5f560b097c1fb595cd243799521d05e263c0ee50c717a950a6d8140"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/ka4-polynomial-iip3/bench.py",
+        "passed": true,
+        "content_hash": "sha256:465d56cea60185818dd5a06b699438cc73afd5cff4c2dbdbe6ab7eea3daa2589"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/ka4-polynomial-iip3/run.sh",
+        "passed": true,
+        "content_hash": "sha256:12200628d93d96d983fa20af4118d98049be5c4a92e775e0df7150ecef0a86e4"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
         "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
@@ -268,6 +347,22 @@
       {
         "check": "command",
         "role": "cold_start",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "argv": [
+          "env",
+          "NGSPICE=.tools/ngspice-46/bin/ngspice",
+          "sim/ka4-polynomial-iip3/run.sh",
+          "--record",
+          ".tools/attest-ka4-record.json"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "cold_start",
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "argv": [
           "env",
@@ -298,6 +393,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "declared": 9,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "declared": 11,
         "passed": true
@@ -308,7 +410,7 @@
         "passed": true,
         "value": {
           "none": true,
-          "reason": "The V3 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
+          "reason": "The V3 and V4 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
         }
       },
       {
@@ -331,7 +433,7 @@
         }
       }
     ],
-    "description": "T1 item 9 (Testbenches shipped), V3 scope: the three known-answer benches of validation step V3 (spec/target-spec.md 'Known-answer validation' checks 1, 2 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 benches (noise, IIP3) and the first PDK-consuming design bench (V5) extend this inventory."
+    "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 noise bench (check 3) and the first PDK-consuming design bench (V5) extend this inventory."
   },
   "provenance": {
     "klt_version": "0.9.3.dev2575+g6bd18bbc8637",
@@ -343,7 +445,7 @@
         "path": "signoff/testbenches/inventory.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:7bcd3b2993e487a11e34a8551e7e9f61861863e62f46489b74061179f8a37908"
+      "content_hash": "sha256:06b55ede3d1d6420989998b45f3e5ca383977e6e7b9b856129e46e95a963ac02"
     }
   }
 }
