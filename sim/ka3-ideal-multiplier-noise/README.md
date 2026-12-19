@@ -125,11 +125,17 @@ Other facts measured on the way:
   `set rndseed=N` in the control block were both tried and two runs differ
   from the first sample on. Every record is therefore an independent
   realization and the record says `"seed": "none"`.
-- Each noise leg is one transient of `--averages` × 6.5536 µs after the
-  3.2768 µs settling discard, written by `linearize` as a binary raw file
-  (2.1 GB for 256 averages at 12.5 ps, 4.3 GB at 6.25 ps), read back with
-  numpy and deleted. The deck keeps the shared runner's `tran`/`linearize`
-  recipe; the samples stay on the 12.5 ps / 6.25 ps grids.
+- Each noise leg is `--averages` × 6.5536 µs of simulated time, simulated as
+  consecutive runs of at most 64 windows (four runs for 256 averages), each
+  after the 3.2768 µs settling discard. One run cannot be longer: a 256-window
+  6.25 ps linearized record is exactly 2³¹ bytes and ngspice-46 stops with
+  "memory required … is more than memory available … Setting the output
+  memory is not possible". Each run's record is written by `linearize` as a
+  binary raw file (537 MB at 12.5 ps, 1.07 GB at 6.25 ps), read back with
+  numpy and deleted; the deck keeps the shared runner's `tran`/`linearize`
+  recipe and the samples stay on the 12.5 ps / 6.25 ps grids. Runs of one leg
+  are independent noise records, so the merged Welch average still has
+  `--averages` independent averages.
 
 ## Cold start (from a clean checkout)
 
