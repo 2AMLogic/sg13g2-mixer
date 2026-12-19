@@ -101,6 +101,12 @@ BAND_HZ = 1.0e6             # B-NF band: f_IF +/- 1 MHz
 DEFAULT_AVERAGES = convergence.MIN_INDEPENDENT_AVERAGES
 KNOWN_ANSWER_SIGMAS = 3.0   # known-answer gate: min(3 sigma, STAT_ERROR_MAX_DB)
 NOISE_STEP_DEFAULT_PS = runner.DT_S * 1e12        # the protocol time step
+# Windows per ngspice run. One vector of the linearized record may not reach
+# 2^31 bytes: 256 windows at 6.25 ps are 256 x 2^20 x 8 B = exactly that, and
+# ngspice stops with "Setting the output memory is not possible". A leg is
+# simulated as consecutive runs of at most this many windows; each repeats the
+# settling discard (0.4 % of a 64-window run) and is an independent record.
+CHUNK_WINDOWS = 64
 IDEAL_GAIN = 4.0 * runner.RS_RF * (K_MULT * A_LO / 2.0) ** 2 / runner.R_LOAD
 # Case B adds, at the output, one wanted-band k T0 B G of noise:
 # S_add [V^2/Hz across R_LOAD] = R_LOAD k T0 G -> F_SSB = 3, F_DSB = 3/2 exactly.
@@ -312,6 +318,36 @@ def welch_band_powers(x, n_window, dt_s, f_lo, f_hi):
                  "window": meta["window"], "window_points": meta["n"]},
         "parseval_ratio": [float(min(ratios)), float(max(ratios))] if ratios else None,
         "parseval_failures": parseval_failures,
+    }
+
+
+def merge_welch(chunks):
+    """One Welch result from the per-run results of one leg, in run order."""
+    first, rest = chunks[0], chunks[1:]
+    weights = [len(chunk["band_powers_w"]) for chunk in chunks]
+    for chunk in rest:
+        for key in ("bandwidth_hz", "band_bins", "meta"):
+            if chunk[key] != first[key]:
+                raise ValueError(f"runs of one leg disagree on {key}")
+    offset = len(first["band_powers_w"])
+    failures = list(first["parseval_failures"])
+    ratios = list(first["parseval_ratio"])
+    for chunk in rest:
+        failures.extend(f"window {offset + int(msg.split(':', 1)[0].split()[1])}:"
+                        f"{msg.split(':', 1)[1]}" for msg in chunk["parseval_failures"])
+        offset += len(chunk["band_powers_w"])
+        ratios.extend(chunk["parseval_ratio"])
+    psd_sum = [0.0] * len(first["band_psd_mean_v2_per_hz"])
+    for chunk, weight in zip(chunks, weights):
+        psd_sum = [total + weight * value
+                   for total, value in zip(psd_sum, chunk["band_psd_mean_v2_per_hz"])]
+    return {
+        "band_powers_w": [power for chunk in chunks for power in chunk["band_powers_w"]],
+        "bandwidth_hz": first["bandwidth_hz"], "band_bins": first["band_bins"],
+        "band_psd_mean_v2_per_hz": [value / sum(weights) for value in psd_sum],
+        "meta": first["meta"],
+        "parseval_ratio": [min(ratios), max(ratios)] if ratios else None,
+        "parseval_failures": failures,
     }
 
 
@@ -602,24 +638,33 @@ def main(argv=None):
 
         legs, noise_walls = {}, {}
         for leg, dt in runner.leg_steps().items():
-            n_window, n_full, _ = leg_plan(dt, args.averages)
-            raw = f"ka3-noise-{leg}.raw"
-            deck = noise_deck(args.case, step_s, dt, args.averages, raw)
+            n_window = runner.N_WINDOW * int(round(runner.DT_S / dt))
             workdir = os.path.join(args.workdir, f"noise-{leg}")
             os.makedirs(workdir, exist_ok=True)
             t0 = time.monotonic()
-            _, wall = runner.run_ngspice(args.ngspice, deck, workdir, f"noise-{leg}")
-            raw_path = os.path.join(workdir, raw)
-            samples, grid_error = read_raw(raw_path, n_full, dt, runner.DISCARD_S)
-            os.remove(raw_path)
-            legs[leg] = welch_band_powers(samples, n_window, dt, runner.F_IF - BAND_HZ,
-                                          runner.F_IF + BAND_HZ)
-            del samples
+            chunks, walls, grid_error = [], [], 0.0
+            for first in range(0, averages, CHUNK_WINDOWS):
+                count = min(CHUNK_WINDOWS, averages - first)
+                run = f"noise-{leg}-{len(chunks)}"
+                raw = f"ka3-{run}.raw"
+                deck = noise_deck(args.case, step_s, dt, count, raw)
+                _, wall = runner.run_ngspice(args.ngspice, deck, workdir, run)
+                raw_path = os.path.join(workdir, raw)
+                samples, error = read_raw(raw_path, count * n_window, dt, runner.DISCARD_S)
+                os.remove(raw_path)
+                chunks.append(welch_band_powers(samples, n_window, dt,
+                                                runner.F_IF - BAND_HZ, runner.F_IF + BAND_HZ))
+                del samples
+                walls.append(wall)
+                grid_error = max(grid_error, error)
+            legs[leg] = merge_welch(chunks)
             legs[leg]["gain_wanted"] = db_to_lin(gains["wanted"][leg]["w1"]["python_dft_v"])
             legs[leg]["gain_image"] = db_to_lin(gains["image"][leg]["w1"]["python_dft_v"])
-            noise_walls[leg] = {"ngspice_s": wall,
-                                "read_welch_s": time.monotonic() - t0 - wall,
-                                "noise_samples": n_full, "time_grid_max_error_steps": grid_error}
+            noise_walls[leg] = {"ngspice_s": math.fsum(walls),
+                                "read_welch_s": time.monotonic() - t0 - math.fsum(walls),
+                                "noise_samples": averages * n_window,
+                                "ngspice_runs": len(chunks),
+                                "time_grid_max_error_steps": grid_error}
     expected_gain_db, gain_error_db, gain_failures = closed_form_gain_checks(gains)
     failures.extend(gain_failures)
 
@@ -664,8 +709,10 @@ def main(argv=None):
                       "numpy": np.__version__},
         "protocol": {
             **runner.protocol_common(),
-            "noise_windows": ("each noise leg is one record of --averages non-overlapping "
-                              "protocol windows after the settling discard; w1/w2 are its "
+            "noise_windows": ("each noise leg is --averages non-overlapping protocol windows, "
+                              "simulated as consecutive runs of at most "
+                              f"{CHUNK_WINDOWS} windows (an ngspice vector cannot hold all "
+                              "256 at once), each after the settling discard; w1/w2 are the "
                               "first and second half; the gain legs use the two protocol "
                               "windows w1 (analysis) and w2 (following)"),
             "bins": {"if": runner.BIN_IF, "wanted": runner.BIN_RF, "image": BIN_IMAGE,

@@ -317,6 +317,47 @@ class TestMain(unittest.TestCase):
         self.assertEqual(record["wall_clock_s"]["per_leg"]["s2"]["noise_samples"], 4 * 2 ** 20)
         self.assertAlmostEqual(record["measured"]["legs"]["s1"]["gain_wanted"], G, places=12)
 
+    def test_leg_is_simulated_in_runs_of_at_most_chunk_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = os.path.join(tmp, "work")
+            os.makedirs(os.path.join(tmp, "records"))
+            with mock.patch.object(ka3, "CHUNK_WINDOWS", 3):
+                _synthetic_main(tmp, ["--averages", "8", "--workdir", workdir])
+            record = json.loads(next(Path(tmp, "records").glob("*.json")).read_text())
+        legs = record["measured"]["legs"]
+        for leg, samples in (("s1", 8 * 2 ** 19), ("s2", 8 * 2 ** 20)):
+            self.assertEqual(legs[leg]["n_independent"], 8)
+            self.assertEqual(len(legs[leg]["band_powers_w"]), 8)
+            self.assertEqual(legs[leg]["wall_clock_s"]["ngspice_runs"], 3)
+            self.assertEqual(legs[leg]["wall_clock_s"]["noise_samples"], samples)
+            self.assertEqual(record["wall_clock_s"]["per_leg"][leg]["ngspice_runs"], 3)
+        self.assertTrue(record["command"].endswith("--case case-a-lossless --averages 8"))
+
+    def test_merge_welch_concatenates_runs_in_order(self):
+        n_window = 2 ** 14
+        dt = 1e-9
+        x = np.random.default_rng(5).normal(size=4 * n_window) * 1e-3
+        one = ka3.welch_band_powers(x[:3 * n_window], n_window, dt, 0.8e6, 1.2e6)
+        two = ka3.welch_band_powers(x[3 * n_window:], n_window, dt, 0.8e6, 1.2e6)
+        merged = ka3.merge_welch([one, two])
+        whole = ka3.welch_band_powers(x, n_window, dt, 0.8e6, 1.2e6)
+        self.assertEqual(merged["band_powers_w"], whole["band_powers_w"])
+        np.testing.assert_array_equal(merged["band_psd_mean_v2_per_hz"], whole["band_psd_mean_v2_per_hz"])
+        self.assertEqual(merged["parseval_ratio"], whole["parseval_ratio"])
+        one["parseval_failures"].append("window 2: PSD integral / variance = 1.5")
+        two["parseval_failures"].append("window 0: PSD integral / variance = 1.5")
+        self.assertEqual(ka3.merge_welch([one, two])["parseval_failures"],
+                         ["window 2: PSD integral / variance = 1.5",
+                          "window 3: PSD integral / variance = 1.5"])
+        two["bandwidth_hz"] = 0.0
+        with self.assertRaises(ValueError):
+            ka3.merge_welch([one, two])
+
+    def test_chunk_windows_keeps_a_run_under_the_ngspice_vector_limit(self):
+        # 2^31 bytes of doubles is ngspice's ceiling for one linearized vector.
+        self.assertLess(ka3.CHUNK_WINDOWS * 2 ** 20 * 8, 2 ** 31)
+        self.assertGreaterEqual(4 * ka3.CHUNK_WINDOWS * 2 ** 20 * 8, 2 ** 31)
+
     def test_dump_deck_needs_no_simulator(self):
         with tempfile.TemporaryDirectory():
             with mock.patch.object(runner, "require_pinned_ngspice") as pinned, \
