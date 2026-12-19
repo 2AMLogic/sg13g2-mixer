@@ -105,11 +105,12 @@ they are measured, so `--from-record PASSING_RECORD` re-evaluates a nominal
 record's band powers and gains without running a simulator (`--averages N`
 with `--from-record` keeps only the first N windows of each leg); the
 control record says which record it was derived from under `replay` and has
-no simulator wall clock. A record that does not pass, or that is not a KA3
-record, is refused: a control must start from a valid measurement, and the
-evaluation also fails a control whose honest figure already misses the
-answer (`control is not clean`). Run without `--from-record` the controls
-simulate their own record.
+no simulator wall clock. Any KA3 record can be re-evaluated (so a corrected
+oracle never needs a re-simulation; the derived record carries the source's
+own verdict under `replay`), but a control must start from a valid
+measurement: the evaluation fails a control whose honest figure already
+misses the answer (`control is not clean`). Run without `--from-record` the
+controls simulate their own record.
 
 ## The noise-source step and runtime
 
