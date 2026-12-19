@@ -8,6 +8,11 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-19
+
+- **PR #217**: feat(signoff): add the KA4 IIP3 bench to the T1 item-9 envelope
+- **Issue #215** (closed): Bind KA4 polynomial IIP3 bench into T1 item-9 testbench inventory, envelope and manifest
+
 ### 2026-12-17
 
 - **PR #213**: refactor(sim): build default record names in the shared bench writer
