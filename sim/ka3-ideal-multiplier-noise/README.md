@@ -84,12 +84,13 @@ tier award. It is not an R6 result.
     noise folding omitted from `N_out`). The honest figure is 3.01 dB; the
     figure put forward is 0 dB.
   - `dsb-as-ssb` — accounting: the DSB figure is put forward as the SSB answer.
-  - `--averages 64` — simulation: a quarter of the protocol minimum, which
+  - `--averages 64` — statistics: a quarter of the protocol minimum, which
     must fail the M7 count gate whatever the figures read.
 
-The two accounting controls change how measured numbers are accounted, not
-how they are measured, so `--from-record PASSING_RECORD` re-evaluates a
-nominal record's band powers and gains without running a simulator; the
+The controls change how measured numbers are accounted or averaged, not how
+they are measured, so `--from-record PASSING_RECORD` re-evaluates a nominal
+record's band powers and gains without running a simulator (`--averages N`
+with `--from-record` keeps only the first N windows of each leg); the
 control record says which record it was derived from under `replay` and has
 no simulator wall clock. A record that does not pass, or that is not a KA3
 record, is refused: a control must start from a valid measurement, and the
@@ -150,16 +151,15 @@ NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.
 # Case B: added output noise of known PSD (exits 0 on pass)
 NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case case-b-added-noise --noise-step 100
 
-# Negative controls (each exits 1 and writes a failed record)
-#   accounting controls: re-evaluate the Case A record, no simulator (seconds)
+# Negative controls (each exits 1 and writes a failed record); all re-evaluate
+# the Case A record, no simulator (seconds)
 NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case image-dropped --from-record sim/ka3-ideal-multiplier-noise/records/<case-a-record>.json
 NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case dsb-as-ssb --from-record sim/ka3-ideal-multiplier-noise/records/<case-a-record>.json
-#   simulated: a quarter of the protocol minimum (about 12 min at --noise-step 100)
-NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --averages 64 --noise-step 100
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --averages 64 --from-record sim/ka3-ideal-multiplier-noise/records/<case-a-record>.json
 ```
 
-A control run without `--from-record` simulates its own record with the same
-case name.
+Without `--from-record` the same commands simulate their own record with the
+same case names (`--averages 64 --noise-step 100` takes about 12 min).
 
 `run.sh` creates the numpy venv worktree-locally (`sim/bench/mkenv.sh`,
 never a host-wide install). The pinned ngspice major (46) is checked before
