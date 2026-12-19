@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "t1-attestation-inventory",
   "t1_item": 9,
-  "description": "T1 item 9 (Testbenches shipped), V3 scope: the three known-answer benches of validation step V3 (spec/target-spec.md 'Known-answer validation' checks 1, 2 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 benches (noise, IIP3) and the first PDK-consuming design bench (V5) extend this inventory.",
+  "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 noise bench (check 3) and the first PDK-consuming design bench (V5) extend this inventory.",
   "testbenches": [
     {
       "path": "sim/ka1-ideal-multiplier/testbench/tb.json",
@@ -41,6 +41,26 @@
       ]
     },
     {
+      "path": "sim/ka4-polynomial-iip3/testbench/tb.json",
+      "cold_start": {
+        "argv": ["env", "NGSPICE=.tools/ngspice-46/bin/ngspice",
+                 "sim/ka4-polynomial-iip3/run.sh",
+                 "--record", ".tools/attest-ka4-record.json"],
+        "local_only": true
+      },
+      "depends_on": [
+        "sim/ka4-polynomial-iip3/bench.py",
+        "sim/ka4-polynomial-iip3/run.sh",
+        "sim/bench/runner.py",
+        "sim/bench/lib/coherent.py",
+        "sim/bench/lib/coherence.py",
+        "sim/bench/lib/convergence.py",
+        "sim/bench/lib/iip3.py",
+        "sim/bench/lib/iip3_crosscheck.py",
+        "sim/toolchain.json"
+      ]
+    },
+    {
       "path": "sim/ka5-window-coherence/testbench/tb.json",
       "cold_start": {
         "argv": ["env", "NGSPICE=.tools/ngspice-46/bin/ngspice",
@@ -66,7 +86,7 @@
   "pins": {
     "pdk": {
       "none": true,
-      "reason": "The V3 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
+      "reason": "The V3 and V4 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
     },
     "tools": {
       "ngspice": {"from": "sim/toolchain.json", "key": "ngspice.version"},

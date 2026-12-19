@@ -14,7 +14,7 @@ pin" below.
 - `repo-hygiene/envelope.json` — the item-10 evidence envelope produced from
   that inventory. Its `provenance.input.content_hash` pins the inventory's
   raw-byte sha256.
-- `testbenches/inventory.json` — the item-9 attestation inventory: the three
+- `testbenches/inventory.json` — the item-9 attestation inventory: the four
   `sim/*/testbench/tb.json` manifests, each bench's `depends_on` closure and
   the pins.
 - `testbenches/envelope.json` — the item-9 evidence envelope produced from
@@ -100,7 +100,7 @@ non-empty path strings`) because its `testbenches` entries are objects, not
 paths. So the two signoff jobs stay on separate pins, and a re-attested item-9
 envelope is produced with the item-9 pin: the same command with `--check …`
 replaced by `-o signoff/testbenches/envelope.json`, which, unlike `--check`,
-runs the three cold starts and needs the pinned ngspice.
+runs the four cold starts and needs the pinned ngspice.
 
 When the item-9 inventory itself is edited, finish in the same change or the
 binding step fails: re-attest the envelope with the item-9 pin (the `-o` form
