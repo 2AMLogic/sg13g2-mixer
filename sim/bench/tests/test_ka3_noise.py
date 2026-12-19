@@ -448,8 +448,26 @@ class TestReplay(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self._replay(record, ["--case", "dsb-as-ssb"])
 
+    def test_under_averaged_control_keeps_the_first_windows_of_a_record(self):
+        code, record, _ = self._replay(passing_record(), ["--case", "case-a-lossless",
+                                                          "--averages", "64"])
+        self.assertEqual(code, 1)
+        self.assertFalse(record["pass"])
+        count_failures = [line for line in record["failures"]
+                          if "independent averages < 256" in line]
+        self.assertEqual([line.split(":")[0] for line in count_failures],
+                         ["s1 band power", "s2 band power"], record["failures"])
+        self.assertEqual(record["protocol"]["independent_averages"], 64)
+        self.assertEqual(record["replay"]["windows_kept_per_leg"], 64)
+        self.assertEqual(record["replay"]["source_independent_averages"], 256)
+        self.assertEqual(len(record["measured"]["legs"]["s2"]["band_powers_w"]), 64)
+        self.assertEqual(record["measured"]["following_window"]["s1"]["n_independent"], 32)
+        self.assertIn("--case case-a-lossless --from-record ", record["command"])
+        self.assertTrue(record["command"].endswith(" --averages 64 --noise-step 100"))
+
     def test_contradicting_options_are_refused(self):
-        for extra in (["--noise-step", "50"], ["--averages", "64"]):
+        for extra in (["--noise-step", "50"], ["--averages", "512"], ["--averages", "63"],
+                      ["--averages", "2"]):
             with self.assertRaises(SystemExit):
                 self._replay(passing_record(), ["--case", "dsb-as-ssb"] + extra)
 

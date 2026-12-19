@@ -531,14 +531,16 @@ def closed_form_gain_checks(gains):
     return expected, worst, failures
 
 
-def replay(path):
+def replay(path, windows=None):
     """The measurements of one passing KA3 record, without a simulator.
 
     An accounting control (a dropped image term, a DSB figure put forward as
     SSB) changes how measured numbers are accounted, not how they are
-    measured, so it re-evaluates a nominal record. Returns the noise step,
-    the independent-average count, the source record and the measurement
-    bundle ``main`` builds from a simulation.
+    measured, so it re-evaluates a nominal record. ``windows`` keeps only the
+    first that many windows of each leg: the under-averaged control on
+    measured data. Returns the noise step, the independent-average count, the
+    source record and the measurement bundle ``main`` builds from a
+    simulation.
     """
     with open(path, encoding="utf-8") as fh:
         source = json.load(fh)
@@ -571,6 +573,13 @@ def replay(path):
     if averages != source["protocol"]["independent_averages"]:
         raise SystemExit(f"KA3: {path} carries {averages} band powers per leg, not the "
                          f"{source['protocol']['independent_averages']} it declares")
+    if windows is not None:
+        if not (4 <= windows <= averages and windows % 2 == 0):
+            raise SystemExit(f"KA3: --averages {windows} with --from-record keeps that many "
+                             f"windows per leg: an even count from 4 to the record's {averages}")
+        for leg in legs:
+            legs[leg]["band_powers_w"] = legs[leg]["band_powers_w"][:windows]
+        averages = windows
     return (step_s, averages, source, gains, source["measured"]["gain_tone_amplitudes_v"],
             gain_deltas, legs, noise_walls)
 
@@ -617,7 +626,8 @@ def main(argv=None):
     failures, replayed = [], None
     if args.from_record:
         (source_step, averages, replayed, gains, gain_readings, gain_deltas, legs,
-         noise_walls) = replay(args.from_record)
+         noise_walls) = replay(args.from_record,
+                               args.averages if args.averages != DEFAULT_AVERAGES else None)
         noise_step_ps = replayed["protocol"]["noise_step_ps"]
         if args.noise_step != NOISE_STEP_DEFAULT_PS and args.noise_step != noise_step_ps:
             raise SystemExit(f"KA3: --noise-step {args.noise_step:g} ps contradicts the "
@@ -826,6 +836,8 @@ def main(argv=None):
             "source_command": replayed["command"],
             "note": ("no simulator ran: band powers and gains are re-read from the source "
                      "record and only the evaluation is repeated"),
+            "source_independent_averages": replayed["protocol"]["independent_averages"],
+            "windows_kept_per_leg": averages,
         }
     # The default record name carries whatever departs from the protocol run.
     suffix = f"v4-{args.case}"
