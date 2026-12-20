@@ -282,6 +282,13 @@ class TestDecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             ka3.gain_deck("both")
 
+    def test_source_probe_observes_the_same_transient(self):
+        deck = ka3.noise_deck("case-a-lossless", 12.5e-12, runner.DT_S, 4,
+                              "if.raw", rf_out_name="rf.raw")
+        self.assertIn("save v(if) v(rw)", deck)
+        self.assertIn("write rf.raw v(rw)", deck)
+        self.assertEqual(deck.count("\ntran "), 1)
+
     def test_noise_deck_amplitudes_and_leg_plan(self):
         deck = ka3.noise_deck("case-b-added-noise", 100e-12, runner.DT_S, 4, "x.raw")
         amps = ka3.gain_noise_amplitudes("case-b-added-noise", 100e-12)
@@ -297,6 +304,44 @@ class TestDecks(unittest.TestCase):
         n_window, n_full, tstop = ka3.leg_plan(6.25e-12, 256)
         self.assertEqual((n_window, n_full), (2 ** 20, 256 * 2 ** 20))
         self.assertAlmostEqual(tstop - runner.DISCARD_S, 256 * 2 ** 19 * runner.DT_S, places=18)
+
+
+class TestSourceCalibration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "ka3_calibration", Path(ka3.__file__).with_name("source_calibration.py"))
+        cls.probe = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"bench": ka3}):
+            spec.loader.exec_module(cls.probe)
+
+    def test_observed_rf_and_if_localise_source_drift(self):
+        dt = runner.DT_S
+        na = ka3.noise_amplitude(ka3.T0_R6, dt, runner.RS_RF)
+        x = np.random.default_rng(216).normal(0, na, 4 * runner.N_WINDOW)
+        phase = 2 * np.pi * runner.F_LO * (runner.DISCARD_S + np.arange(len(x)) * dt)
+        y = ka3.K_MULT * ka3.A_LO * np.sin(phase) * x
+        measured, failures = self.probe.analyse(x, y, dt, dt)
+        self.assertEqual(failures, [])
+        self.assertEqual(measured["bands"]["if_bnf"]["bins"], 13)
+        self.assertAlmostEqual(measured["if_vs_sampled_product_db"], 0, places=7)
+        x[len(x) // 2:] *= 1.2
+        y[len(y) // 2:] *= 1.2
+        measured, failures = self.probe.analyse(x, y, dt, dt)
+        self.assertTrue(any("RF knot mean-square changed" in f for f in failures))
+        self.assertAlmostEqual(measured["knot_power"]["last_over_first_db"],
+                               20 * math.log10(1.2), delta=0.03)
+        measured, failures = self.probe.analyse(x * 2, y, dt, dt)
+        self.assertTrue(any("RF neighbourhood PSD" in f for f in failures))
+        self.assertTrue(any("measured IF versus sampled RF" in f for f in failures))
+
+    def test_hold_prediction_at_knot_and_half_knot_sampling(self):
+        f = np.array([runner.F_RF, ka3.F_IMAGE])
+        dt = runner.DT_S
+        np.testing.assert_array_equal(self.probe.sampled_hold(f, dt, dt), np.ones(2))
+        # For two samples per knot the impulse response is [1/2, 1, 1/2].
+        expected = np.cos(np.pi * f * dt / 2) ** 4
+        np.testing.assert_allclose(self.probe.sampled_hold(f, dt, dt / 2), expected)
 
 
 def write_raw(path, values, dt_s, tstart):
@@ -319,6 +364,17 @@ class TestRawRecord(unittest.TestCase):
         np.testing.assert_array_equal(back, values)
         self.assertLess(grid_error, 1e-9)
         self.assertNotEqual(values[0], 0.0)
+
+    def test_calibration_rejects_a_nonfinite_time_grid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "rf.raw")
+            write_raw(path, np.ones(40), runner.DT_S, runner.DISCARD_S)
+            header, data = path.read_bytes().split(b"Binary:\n", 1)
+            points = np.frombuffer(data, dtype="<f8").copy().reshape(-1, 2)
+            points[5, 0] = np.nan
+            path.write_bytes(header.replace(b"v(if)", b"v(rw)") + b"Binary:\n" + points.tobytes())
+            with self.assertRaisesRegex(ValueError, "time grid"):
+                ka3.read_raw(path, 40, runner.DT_S, runner.DISCARD_S, vector="v(rw)")
 
     def test_wrong_length_grid_and_flags_are_refused(self):
         values = np.zeros(40)

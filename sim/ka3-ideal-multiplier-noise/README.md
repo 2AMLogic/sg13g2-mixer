@@ -13,11 +13,10 @@ factors at 290 K). It uses behavioural elements only (no semiconductor
 models, no PDK), single corner, and makes no transistor-level claim and no
 tier award. It is not an R6 result.
 
-**Check 3 remains open.** On the pinned ngspice-46 measurements at a
-100 ps noise step, the RF source is about 1.7 dB low at both sidebands.
-Case A and Case B both fail the 290 K known answers and NF convergence.
-Their records are diagnostic. The measured results and the original
-simulation times are under “Recorded runs”.
+**B-NF shortfall.** The pinned ngspice 46 source changes power over a transient.
+The lossless and added-noise cases both require a calibrated 290 K RF source.
+The proposed decision records the V4 stop and the evidence required to resume.
+[Decision record 0005](../../spec/decision-records/0005-b-nf-source-calibration.md)
 
 ## Circuit, conventions and independent closed-form reference
 
@@ -73,9 +72,10 @@ simulation times are under “Recorded runs”.
 - **M7** (`convergence.welch_sigma_db`, `stat_failures`): the 1-σ statistical
   error of the band-power mean is `10 log10(e) · s / (mean · √n)` with `s` the
   sample standard deviation of the `n` independent window powers. A reported
-  figure needs `n ≥ 256` independent averages and `σ ≤ 0.3 dB`. Windows never
-  overlap, so the count is the window count; at 256 averages over the 13-bin
-  band (8.7 ENBW) σ ≈ 0.09 dB.
+  figure needs `n ≥ 256` independent averages and `σ ≤ 0.3 dB`. The bench
+  counts disjoint windows. Interpreting that count as independent averages
+  requires a stationary source. The reported σ near 0.1 dB describes scatter
+  under that assumption and omits the source drift examined below.
 - **Known-answer and source calibration gates.** Each nominal SSB and DSB
   measurement must be within `min(1σ, 0.3 dB)` of its 290 K target.
   Attenuation from the source hold at either input sideband must also fit
@@ -131,9 +131,9 @@ figures for a lossless mixer:
 | 12.5 ps (default, the protocol step) | 0.9939 (−0.027 dB) | 2.984 dB / −0.026 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
 | 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.724 dB | ≈ 40 min (measured: 2386 s and 2417 s) |
 
-The default is white to 0.03 dB across the RF band and costs about 5× more
-because ngspice restarts its integration at every knot (about five internal
-steps per 12.5 ps). **The committed evidence below was recorded at
+The predicted hold loss is below 0.03 dB at both RF sidebands at the default
+step. The finer step costs more because ngspice restarts its integration at
+every knot (about five internal steps per 12.5 ps). **The original NF measurements below were recorded at
 `--noise-step 100`** to bound the session's compute; the record's `command`
 and `protocol.noise_step_ps` say so. At that step the `sinc⁴` term is not a
 small correction (1.74 dB), so those runs characterise an underpowered
@@ -154,9 +154,8 @@ Other facts measured on the way:
   memory is not possible". Each run's record is written by `linearize` as a
   binary raw file (537 MB at 12.5 ps, 1.07 GB at 6.25 ps), read back with
   numpy and deleted; the deck keeps the shared runner's `tran`/`linearize`
-  recipe and the samples stay on the 12.5 ps / 6.25 ps grids. Runs of one leg
-  are independent noise records, so the merged Welch average still has
-  `--averages` independent averages.
+  recipe and the samples stay on the 12.5 ps / 6.25 ps grids. The merged
+  Welch average uses all disjoint windows from these runs.
 
 ## Cold start (from a clean checkout)
 
@@ -194,7 +193,7 @@ To inspect the 12.5 ps noise deck without running ngspice:
 
 ## Recorded runs
 
-The five current evaluations reuse the two 100 ps measurements. All five
+The five December 20 evaluations at 01:11 UTC reuse the two 100 ps measurements. All five
 exit 1 and write `pass=false`. The table gives the s1 readings in dB.
 Each JSON record includes the replay command, the s2 readings and the
 separate SSB and DSB settling deltas. For these measurements, the two
@@ -211,9 +210,8 @@ deltas agree to four decimal places on each leg.
 At 256 windows the s1 standard error is 0.1033 dB for Case A and 0.0998 dB
 for Case B. Against the hold prediction, Case A reads about 0.28 dB high
 on average. A 16-window wideband probe agreed with that prediction to
-+1.9 % ± 1.2 % over 1–100 MHz. The residual near IF remains undiagnosed.
-Passing nominal measurements with calibrated sidebands and converged NF
-remain open on [issue #216](https://github.com/2AMLogic/sg13g2-mixer/issues/216).
++1.9 % ± 1.2 % over 1–100 MHz. The source calibration diagnostic below
+measures both nodes during the same realization.
 
 ### Historical measurements and evaluations
 
@@ -223,7 +221,7 @@ evaluation, in which Case B's replay passed against a step-dependent target.
 The five records from 00:36 UTC on December 20 used the fixed 290 K targets
 with a 3σ known-answer interval and compared halves of each whole leg for
 settling. The 00:57 UTC replays used restart-aligned intervals and the
-1σ known-answer gate, but used w1 gains for both intervals. The current
+1σ known-answer gate, but used w1 gains for both intervals. The 01:11 UTC
 evaluations use the measured gains from each tone window.
 
 | Case | Invocation (`NGSPICE=<pinned ngspice-46> sim/ka3-ideal-multiplier-noise/`) | Exit / `pass` | Independent averages | SSB NF meas / expected (dB) | DSB NF meas / expected (dB) | 1-σ (dB) | Gate result | Wall clock (s) | Evidence record |
@@ -235,3 +233,55 @@ evaluations use the measured gains from each tone window.
 | `image-dropped` | `run.sh --case image-dropped --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 SSB known answer: put forward -1.4452 dB vs expected 1.2865 dB, error -2.7317 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward -1.4771 dB vs expected 1.2865 dB, error -2.7636 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json](records/2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json) |
 | `dsb-as-ssb` | `run.sh --case dsb-as-ssb --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 DSB known answer: put forward -1.4310 dB vs expected 1.2865 dB, error -2.7175 dB >= tolerance 0.3000 dB; s2 DSB known answer: put forward -1.4629 dB vs expected 1.2865 dB, error -2.7494 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json](records/2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json) |
 | `case-a-lossless --averages 64` | `run.sh --averages 64 --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 64 | 1.8029 / 1.2865 | -1.2074 / -1.7238 | 0.2091 | FAIL: s1 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count); s1 SSB known answer: put forward 1.8029 dB vs expected 1.2865 dB, error +0.5164 dB >= tolerance 0.3000 dB; s2 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count) | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json](records/2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
+
+## Source calibration diagnostic
+
+The diagnostic saves the RF input `v(rw)` and the delivered IF output `v(if)` from one
+uninterrupted lossless transient. It uses ngspice’s `set interp` to store the two voltages
+on the requested output grid during integration, then checks the linearized sample count
+and spacing. It measures the RF knot mean-square before windowing, the Hann PSD at the
+wanted and image bands, and the IF PSD over both 1–100 MHz and the check-3 band. The
+records also give the IF-band power obtained by multiplying the observed RF samples by the
+ideal LO. Each diagnostic record describes one integration step and includes the number of
+samples, the deck digest, ENBW, Parseval and runtime.
+
+For knot interval `TS` equal to an integer number of uniform output steps `dt`, the
+sampled triangular hold has amplitude response `[sinc(f TS) / sinc(f dt)]²`, with `sinc(x)
+= sin(πx)/(πx)`. The diagnostic averages its squared magnitude over the actual frequency
+bins. At one sample per knot the expected discrete source PSD is flat. The nominal 290 K
+targets in the NF bench use the independent physical reference.
+
+The calibration exit status tests the RF power change between halves against the larger of
+0.1 dB and five standard deviations under the independent Gaussian knot model. It also
+checks the mean PSD across the 200 MHz RF neighbourhood against its predicted level with
+the same dB floor and a five-standard-error allowance, compares the observed and
+reconstructed IF band powers to 0.1 dB, and records Parseval failures. These are source
+diagnostics. The 256-window NF, statistical-error and convergence gates remain in the
+nominal bench.
+
+After the cold-start setup, run the three captures separately. Each invocation writes a
+new record and exits 1 on a calibration failure.
+
+```bash
+export NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
+sim/bench/mkenv.sh
+probe=sim/ka3-ideal-multiplier-noise/source_calibration.py
+.tools/bench-venv/bin/python "$probe" --noise-step 12.5 --leg s1 --windows 32
+.tools/bench-venv/bin/python "$probe" --noise-step 100 --leg s1 --windows 64
+.tools/bench-venv/bin/python "$probe" --noise-step 12.5 --leg s2 --windows 32
+```
+
+An independent source-level probe prints the mean-square of the unit-amplitude variates
+consumed by the pinned `TRNOISE` implementation. It consumes 256 contiguous protocol
+window lengths after the settling discard and prints one mean per 32 windows. It requires
+the configured, checksum-verified ngspice 46 source tree from the cold start. On Linux
+with GCC or Clang and GNU ld, build and run it from the repository root.
+
+```bash
+src=.tools/src/ngspice-46/src
+cc -std=gnu11 -O2 -DHAVE_CONFIG_H -ffunction-sections -fdata-sections \
+  -I"$src/include" sim/ka3-ideal-multiplier-noise/source_moments.c \
+  "$src/frontend/trannoise/wallace.c" "$src/maths/misc/randnumb.c" \
+  "$src/misc/alloc.c" -Wl,--gc-sections -lm -o .tools/source_moments
+.tools/source_moments
+```

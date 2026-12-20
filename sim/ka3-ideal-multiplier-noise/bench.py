@@ -59,9 +59,9 @@ as a source-calibration diagnostic.
 The bias guard additionally flags a suspected systematic bias when both
 independent legs miss the known answer by more than 2 sigma on the same side.
 The step is held fixed when the time step is halved (the stimulus does not
-change with the discretisation). The default is the protocol time step, white
-to 0.03 dB at 2.44 GHz; it costs about 5x the runtime of a longer step
-because ngspice restarts its integration at every knot.
+change with the discretisation). The default is the protocol time step. Its
+predicted hold loss is below 0.03 dB at 2.44 GHz. See decision record 0005
+for the measured source calibration at this step.
 
 Usage: bench.py [--case CASE] [--averages N] [--noise-step PS] [--ngspice PATH]
                 [--record PATH] [--workdir DIR]
@@ -207,7 +207,7 @@ def gain_noise_amplitudes(case, step_s):
     }
 
 
-def noise_deck(case, step_s, dt_s, n_windows, out_name):
+def noise_deck(case, step_s, dt_s, n_windows, out_name, *, rf_out_name=None):
     """Transient-noise deck of one leg: ``n_windows`` protocol windows after
     the settling discard, the uniform record written as a binary raw file."""
     setup = case_setup(case)
@@ -220,6 +220,10 @@ def noise_deck(case, step_s, dt_s, n_windows, out_name):
     if setup["added"]:
         source = f"bif nif 0 V = {K_MULT:g} * V(rw) * V(lo)"
         added = (f"vnadd nif if DC 0 TRNOISE({amps['added']!r} {step_s:.12g})\n")
+    probes = "v(if) v(rw)" if rf_out_name else "v(if)"
+    # Store the two-probe diagnostic on the requested grid during integration.
+    output_options = "set interp\n" if rf_out_name else ""
+    rf_write = f"write {rf_out_name} v(rw)\n" if rf_out_name else ""
     return f"""* KA3: ideal-multiplier noise known answer -- spec check 3 (V4, behavioural, case={case}).
 * RF port: one explicit TRNOISE voltage source behind {runner.RS_RF:g} ohm at
 *     {setup['t_source_k']:g} K, broadband: the wanted (bin {runner.BIN_RF}) and image
@@ -236,12 +240,12 @@ vlo lo 0 SIN(0 {A_LO} {_LO_GHZ}g)
 rl if 0 {runner.R_LOAD / 1e3:g}k
 cl if 0 {runner.C_LOAD * 1e12:g}p
 .control
-save v(if)
+{output_options}save {probes}
 tran {runner.step_token(dt_s)} {tstop:.12g} {runner.DISCARD_S:.12g} {runner.step_token(dt_s)}
-linearize np={n_full} v(if)
+linearize np={n_full} {probes}
 set filetype=binary
 write {out_name} v(if)
-.endc
+{rf_write}.endc
 .end
 """
 
@@ -254,11 +258,11 @@ def leg_plan(dt_s, n_windows):
     return n_window, n_full, runner.DISCARD_S + n_full * dt_s
 
 
-def read_raw(path, n_points, dt_s, tstart):
-    """``v(if)`` of a binary raw file written by ``linearize``, as a 1-D array.
+def read_raw(path, n_points, dt_s, tstart, *, vector="v(if)"):
+    """Voltage trace of a binary raw file written by ``linearize``, as a 1-D array.
 
     Refuses a file that is not the expected real plot of exactly
-    ``n_points`` samples of [time, v(if)] starting at ``tstart`` with every
+    ``n_points`` samples of [time, voltage] starting at ``tstart`` with every
     spacing equal to ``dt_s`` to better than a millionth of a step, and
     returns the grid error in steps for the record.
     """
@@ -281,16 +285,16 @@ def read_raw(path, n_points, dt_s, tstart):
     if header.get("Flags") != "real":
         raise ValueError(f"{path}: not a real-valued ngspice binary raw file")
     if (int(header["No. Variables"]), int(header["No. Points"]), names) != (
-            2, n_points, ["time", "v(if)"]):
+            2, n_points, ["time", vector]):
         raise ValueError(
-            f"{path}: expected {n_points} points of [time, v(if)], got "
+            f"{path}: expected {n_points} points of [time, {vector}], got "
             f"{header['No. Points']} points of {names}")
     if data.size != 2 * n_points:
         raise ValueError(f"{path}: truncated data block ({data.size} of {2 * n_points} values)")
     data = data.reshape(n_points, 2)
     times = data[:, 0]
     grid_error = float(np.max(np.abs(np.diff(times) - dt_s)) / dt_s)
-    if grid_error > 1e-6 or abs(times[0] - tstart) > dt_s * 1e-6:
+    if not math.isfinite(grid_error) or grid_error > 1e-6 or abs(times[0] - tstart) > dt_s * 1e-6:
         raise ValueError(
             f"{path}: time grid is not {dt_s} s from {tstart} s "
             f"(max spacing error {grid_error:g} steps, starts at {times[0]!r})")

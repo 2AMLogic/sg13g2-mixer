@@ -1,0 +1,547 @@
+{
+  "bench": "ka3-ideal-multiplier-noise",
+  "case": "source-calibration",
+  "date": "2026-12-20",
+  "failures": [
+    "RF knot mean-square changed -0.1560 dB between halves (repeatability 0.1 dB, independent-knot null sigma 0.0030 dB)"
+  ],
+  "kind": "simulated",
+  "measured": {
+    "bands": {
+      "if_bnf": {
+        "bins": 13,
+        "effective_bandwidth_hz": 1983642.578125,
+        "expected_mean_v2_per_hz": 1.9927098128591997e-20,
+        "limits_hz": [
+          8765625.0,
+          10765625.0
+        ]
+      },
+      "if_wide": {
+        "bins": 649,
+        "effective_bandwidth_hz": 99029541.015625,
+        "expected_mean_v2_per_hz": 1.9927048191611104e-20,
+        "limits_hz": [
+          1000000.0,
+          100000000.0
+        ]
+      },
+      "rf_image": {
+        "bins": 13,
+        "effective_bandwidth_hz": 1983642.578125,
+        "expected_mean_v2_per_hz": 7.971616040412267e-19,
+        "limits_hz": [
+          2420875000.0,
+          2422875000.0
+        ]
+      },
+      "rf_low": {
+        "bins": 649,
+        "effective_bandwidth_hz": 99029541.015625,
+        "expected_mean_v2_per_hz": 8.007743403425022e-19,
+        "limits_hz": [
+          1000000.0,
+          100000000.0
+        ]
+      },
+      "rf_near_lo": {
+        "bins": 1311,
+        "effective_bandwidth_hz": 200042724.609375,
+        "expected_mean_v2_per_hz": 7.971304135780139e-19,
+        "limits_hz": [
+          2331640625.0,
+          2531640625.0
+        ]
+      },
+      "rf_wanted": {
+        "bins": 13,
+        "effective_bandwidth_hz": 1983642.578125,
+        "expected_mean_v2_per_hz": 7.971031775448534e-19,
+        "limits_hz": [
+          2440406250.0,
+          2442406250.0
+        ]
+      }
+    },
+    "if_vs_sampled_product_db": 0.0018695126805252625,
+    "knot_power": {
+      "first_half_over_na2": 1.0078846864260802,
+      "knots_per_half": 8388608,
+      "last_half_over_na2": 0.9723272264281593,
+      "last_over_first_db": -0.1559839994633674,
+      "null_sigma_delta_db": 0.0029989509100164812
+    },
+    "knot_spacing_in_samples": 2,
+    "psd": {
+      "df_hz": 152587.890625,
+      "enbw_bins": 1.5,
+      "enbw_hz": 228881.8359375,
+      "window": "periodic Hann"
+    },
+    "rf_near_lo_error_db": -0.018359824959009723,
+    "rf_near_lo_nominal_sigma_db": 0.040812816360591045,
+    "source_low_frequency_psd_v2_per_hz": 8.007764199999998e-19,
+    "source_na_v_rms": 0.00017897222354320793,
+    "windows": [
+      {
+        "if_bnf_v2_per_hz": 1.0888340454342738e-20,
+        "if_parseval": 1.0006773787638858,
+        "if_wide_v2_per_hz": 2.0801690232079257e-20,
+        "knot_mean_square_over_na2": 1.0171444419096474,
+        "product_bnf_v2_per_hz": 1.0882965330776713e-20,
+        "product_parseval": 1.0006797025955685,
+        "rf_image_v2_per_hz": 5.182244662810523e-19,
+        "rf_low_v2_per_hz": 8.419429151294899e-19,
+        "rf_near_lo_v2_per_hz": 8.625796421292216e-19,
+        "rf_parseval": 1.003382427584536,
+        "rf_wanted_v2_per_hz": 6.322615108995262e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 2.8318336602444176e-20,
+        "if_parseval": 1.0011913124960108,
+        "if_wide_v2_per_hz": 2.2472700921738053e-20,
+        "knot_mean_square_over_na2": 1.0171214180957084,
+        "product_bnf_v2_per_hz": 2.8304739146015715e-20,
+        "product_parseval": 1.00119186244691,
+        "rf_image_v2_per_hz": 1.410131723328958e-18,
+        "rf_low_v2_per_hz": 8.370652391769072e-19,
+        "rf_near_lo_v2_per_hz": 8.539336475379261e-19,
+        "rf_parseval": 1.001997489632378,
+        "rf_wanted_v2_per_hz": 5.094615130446853e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.517686660488339e-20,
+        "if_parseval": 1.0034766216878523,
+        "if_wide_v2_per_hz": 2.0438172603526932e-20,
+        "knot_mean_square_over_na2": 1.0323863982202883,
+        "product_bnf_v2_per_hz": 1.5169589798223746e-20,
+        "product_parseval": 1.0034797864656353,
+        "rf_image_v2_per_hz": 8.618737944837814e-19,
+        "rf_low_v2_per_hz": 7.757146849423919e-19,
+        "rf_near_lo_v2_per_hz": 8.37255187332916e-19,
+        "rf_parseval": 1.0052259626767726,
+        "rf_wanted_v2_per_hz": 4.2074373612926796e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 3.6767375101882497e-20,
+        "if_parseval": 1.0029322622529133,
+        "if_wide_v2_per_hz": 2.0398254981631528e-20,
+        "knot_mean_square_over_na2": 1.029180337234501,
+        "product_bnf_v2_per_hz": 3.674992774984183e-20,
+        "product_parseval": 1.002931246042612,
+        "rf_image_v2_per_hz": 1.1397109709567661e-18,
+        "rf_low_v2_per_hz": 7.445833471650883e-19,
+        "rf_near_lo_v2_per_hz": 8.15980473669845e-19,
+        "rf_parseval": 1.0020121010696261,
+        "rf_wanted_v2_per_hz": 1.3773025380003033e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.2913118985142987e-20,
+        "if_parseval": 1.0004632061373442,
+        "if_wide_v2_per_hz": 1.922154237781692e-20,
+        "knot_mean_square_over_na2": 1.0241798200698016,
+        "product_bnf_v2_per_hz": 1.2907572574022642e-20,
+        "product_parseval": 1.0004629099051467,
+        "rf_image_v2_per_hz": 6.646509223292927e-19,
+        "rf_low_v2_per_hz": 8.1180641297001715e-19,
+        "rf_near_lo_v2_per_hz": 7.927628377871007e-19,
+        "rf_parseval": 1.0008371957594402,
+        "rf_wanted_v2_per_hz": 1.0280900257359798e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 3.4413310837161216e-20,
+        "if_parseval": 1.0079695557842518,
+        "if_wide_v2_per_hz": 2.181187667262633e-20,
+        "knot_mean_square_over_na2": 1.0207779993945196,
+        "product_bnf_v2_per_hz": 3.4396786903329745e-20,
+        "product_parseval": 1.0079676192912863,
+        "rf_image_v2_per_hz": 9.786911400862537e-19,
+        "rf_low_v2_per_hz": 7.56157662465396e-19,
+        "rf_near_lo_v2_per_hz": 8.423606016786325e-19,
+        "rf_parseval": 1.0059964060799962,
+        "rf_wanted_v2_per_hz": 1.054946908325488e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 2.767083873391129e-20,
+        "if_parseval": 0.9924107144355784,
+        "if_wide_v2_per_hz": 2.184266217325223e-20,
+        "knot_mean_square_over_na2": 1.0149174735022528,
+        "product_bnf_v2_per_hz": 2.765620808886558e-20,
+        "product_parseval": 0.992413859927575,
+        "rf_image_v2_per_hz": 6.102472141796395e-19,
+        "rf_low_v2_per_hz": 8.696274455122772e-19,
+        "rf_near_lo_v2_per_hz": 8.714064767443643e-19,
+        "rf_parseval": 0.9949532937528268,
+        "rf_wanted_v2_per_hz": 1.3749686765460234e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 2.992356232423793e-20,
+        "if_parseval": 0.9955688191156024,
+        "if_wide_v2_per_hz": 1.916428219683935e-20,
+        "knot_mean_square_over_na2": 1.0203360125690735,
+        "product_bnf_v2_per_hz": 2.9910163772255866e-20,
+        "product_parseval": 0.9955688299563566,
+        "rf_image_v2_per_hz": 1.4984154773574614e-18,
+        "rf_low_v2_per_hz": 8.967467025504117e-19,
+        "rf_near_lo_v2_per_hz": 7.8134914522440165e-19,
+        "rf_parseval": 0.9965339759574338,
+        "rf_wanted_v2_per_hz": 9.610027520665008e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 2.9636631087549427e-20,
+        "if_parseval": 0.9981858901753832,
+        "if_wide_v2_per_hz": 1.9313615549715295e-20,
+        "knot_mean_square_over_na2": 0.9905597703498146,
+        "product_bnf_v2_per_hz": 2.9622416239310716e-20,
+        "product_parseval": 0.9981870337648469,
+        "rf_image_v2_per_hz": 9.305737582030069e-19,
+        "rf_low_v2_per_hz": 8.929194373366684e-19,
+        "rf_near_lo_v2_per_hz": 8.074142275062791e-19,
+        "rf_parseval": 1.0001113563731283,
+        "rf_wanted_v2_per_hz": 1.678245429218955e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 2.518264462259434e-20,
+        "if_parseval": 1.0015890038999318,
+        "if_wide_v2_per_hz": 1.887914388272199e-20,
+        "knot_mean_square_over_na2": 0.9783587895872614,
+        "product_bnf_v2_per_hz": 2.5172175523349527e-20,
+        "product_parseval": 1.001585089600052,
+        "rf_image_v2_per_hz": 1.2777859273501028e-18,
+        "rf_low_v2_per_hz": 8.24034206456066e-19,
+        "rf_near_lo_v2_per_hz": 7.638447729592009e-19,
+        "rf_parseval": 0.9981896969723112,
+        "rf_wanted_v2_per_hz": 1.0258088394670473e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.2871349034013395e-20,
+        "if_parseval": 0.9957896399173874,
+        "if_wide_v2_per_hz": 1.8537511184697154e-20,
+        "knot_mean_square_over_na2": 0.9902971843054342,
+        "product_bnf_v2_per_hz": 1.2865365402758016e-20,
+        "product_parseval": 0.9957884007735615,
+        "rf_image_v2_per_hz": 8.299393248569441e-19,
+        "rf_low_v2_per_hz": 8.027173811622962e-19,
+        "rf_near_lo_v2_per_hz": 7.89713152845501e-19,
+        "rf_parseval": 0.995408691448349,
+        "rf_wanted_v2_per_hz": 1.6605767825238706e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.0230565662514776e-20,
+        "if_parseval": 1.0004438922815861,
+        "if_wide_v2_per_hz": 1.9800210565419438e-20,
+        "knot_mean_square_over_na2": 1.007012278526571,
+        "product_bnf_v2_per_hz": 1.022643021780432e-20,
+        "product_parseval": 1.000443218123951,
+        "rf_image_v2_per_hz": 7.909081364055998e-19,
+        "rf_low_v2_per_hz": 8.785682707107193e-19,
+        "rf_near_lo_v2_per_hz": 8.1655440020295545e-19,
+        "rf_parseval": 0.9988435434621483,
+        "rf_wanted_v2_per_hz": 7.101512958034733e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.4510204656757018e-20,
+        "if_parseval": 0.998334642860617,
+        "if_wide_v2_per_hz": 1.900606570873221e-20,
+        "knot_mean_square_over_na2": 0.9920689935718505,
+        "product_bnf_v2_per_hz": 1.4507091508627958e-20,
+        "product_parseval": 0.9983349767391865,
+        "rf_image_v2_per_hz": 5.9981350904215455e-19,
+        "rf_low_v2_per_hz": 8.654313698025269e-19,
+        "rf_near_lo_v2_per_hz": 7.555346522129373e-19,
+        "rf_parseval": 0.9987308418197711,
+        "rf_wanted_v2_per_hz": 6.440528846625106e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.908624850046793e-20,
+        "if_parseval": 0.9982761704699797,
+        "if_wide_v2_per_hz": 1.8739336993237565e-20,
+        "knot_mean_square_over_na2": 0.9880590041098214,
+        "product_bnf_v2_per_hz": 1.9077744950931235e-20,
+        "product_parseval": 0.9982754010343171,
+        "rf_image_v2_per_hz": 6.755407112177509e-19,
+        "rf_low_v2_per_hz": 8.630071386844983e-19,
+        "rf_near_lo_v2_per_hz": 7.478670183390138e-19,
+        "rf_parseval": 0.9983176898474561,
+        "rf_wanted_v2_per_hz": 7.91246030349606e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.536984412967332e-20,
+        "if_parseval": 0.9998179166745439,
+        "if_wide_v2_per_hz": 2.1206405760083333e-20,
+        "knot_mean_square_over_na2": 0.9978212943972993,
+        "product_bnf_v2_per_hz": 1.5362859947325746e-20,
+        "product_parseval": 0.9998178192692929,
+        "rf_image_v2_per_hz": 6.459839395140496e-19,
+        "rf_low_v2_per_hz": 8.42309855999464e-19,
+        "rf_near_lo_v2_per_hz": 8.029043885385159e-19,
+        "rf_parseval": 0.9989549323700302,
+        "rf_wanted_v2_per_hz": 2.749983188983039e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.633499939736109e-20,
+        "if_parseval": 1.0039595280982487,
+        "if_wide_v2_per_hz": 1.7407412968140354e-20,
+        "knot_mean_square_over_na2": 1.0059337669734376,
+        "product_bnf_v2_per_hz": 1.6324300838394684e-20,
+        "product_parseval": 1.0039575366406774,
+        "rf_image_v2_per_hz": 4.988192876303157e-19,
+        "rf_low_v2_per_hz": 8.386304048364975e-19,
+        "rf_near_lo_v2_per_hz": 7.602979525644211e-19,
+        "rf_parseval": 1.0019953553417449,
+        "rf_wanted_v2_per_hz": 5.693950880180066e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.8853168440316574e-20,
+        "if_parseval": 1.0032077700733604,
+        "if_wide_v2_per_hz": 1.9246736156109643e-20,
+        "knot_mean_square_over_na2": 1.0136383856767903,
+        "product_bnf_v2_per_hz": 1.884778807451554e-20,
+        "product_parseval": 1.0032080376936512,
+        "rf_image_v2_per_hz": 7.805725695476964e-19,
+        "rf_low_v2_per_hz": 8.001360589512045e-19,
+        "rf_near_lo_v2_per_hz": 7.787453174945738e-19,
+        "rf_parseval": 1.0015620232470406,
+        "rf_wanted_v2_per_hz": 8.297756636494282e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.7214893221418757e-20,
+        "if_parseval": 0.9988418063215162,
+        "if_wide_v2_per_hz": 1.9585922690673883e-20,
+        "knot_mean_square_over_na2": 1.01970907907885,
+        "product_bnf_v2_per_hz": 1.7202293541483786e-20,
+        "product_parseval": 0.9988446553638672,
+        "rf_image_v2_per_hz": 5.809412434171509e-19,
+        "rf_low_v2_per_hz": 8.1286132481330535e-19,
+        "rf_near_lo_v2_per_hz": 8.240848257344344e-19,
+        "rf_parseval": 1.0009419553389158,
+        "rf_wanted_v2_per_hz": 1.0928324337340793e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 7.681838161464115e-21,
+        "if_parseval": 1.0036525305873274,
+        "if_wide_v2_per_hz": 2.0324634471836525e-20,
+        "knot_mean_square_over_na2": 1.0077944765619675,
+        "product_bnf_v2_per_hz": 7.675603758807848e-21,
+        "product_parseval": 1.0036511546753675,
+        "rf_image_v2_per_hz": 5.312995348960424e-19,
+        "rf_low_v2_per_hz": 7.961084221846317e-19,
+        "rf_near_lo_v2_per_hz": 8.120523874211396e-19,
+        "rf_parseval": 1.0019139527823482,
+        "rf_wanted_v2_per_hz": 3.006402044051085e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 2.193025426979912e-20,
+        "if_parseval": 0.9961624053088026,
+        "if_wide_v2_per_hz": 1.8902645562211146e-20,
+        "knot_mean_square_over_na2": 0.9930619917880228,
+        "product_bnf_v2_per_hz": 2.1926216755595796e-20,
+        "product_parseval": 0.9961641481824356,
+        "rf_image_v2_per_hz": 8.864342882718898e-19,
+        "rf_low_v2_per_hz": 7.727391107005628e-19,
+        "rf_near_lo_v2_per_hz": 7.894027227794081e-19,
+        "rf_parseval": 0.9970104551580721,
+        "rf_wanted_v2_per_hz": 7.247643218171029e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 3.400822644405582e-20,
+        "if_parseval": 1.0053881914509124,
+        "if_wide_v2_per_hz": 2.0036058329875395e-20,
+        "knot_mean_square_over_na2": 0.9947496737194399,
+        "product_bnf_v2_per_hz": 3.3989426402437315e-20,
+        "product_parseval": 1.0053874847674318,
+        "rf_image_v2_per_hz": 1.6342732078759303e-18,
+        "rf_low_v2_per_hz": 7.618181907770273e-19,
+        "rf_near_lo_v2_per_hz": 8.020416811867908e-19,
+        "rf_parseval": 1.003619526536193,
+        "rf_wanted_v2_per_hz": 3.9015409893998987e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.654870468929251e-20,
+        "if_parseval": 0.997528637061859,
+        "if_wide_v2_per_hz": 1.8712211878719864e-20,
+        "knot_mean_square_over_na2": 0.9769209653285296,
+        "product_bnf_v2_per_hz": 1.6537331486091632e-20,
+        "product_parseval": 0.9975280989899522,
+        "rf_image_v2_per_hz": 1.1219074699960317e-18,
+        "rf_low_v2_per_hz": 8.473074685265144e-19,
+        "rf_near_lo_v2_per_hz": 7.941802212389384e-19,
+        "rf_parseval": 0.9957827931839831,
+        "rf_wanted_v2_per_hz": 9.310185646157999e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.660847136054887e-20,
+        "if_parseval": 0.9976402758075736,
+        "if_wide_v2_per_hz": 1.970401912327875e-20,
+        "knot_mean_square_over_na2": 0.9796661136445397,
+        "product_bnf_v2_per_hz": 1.659508686904133e-20,
+        "product_parseval": 0.997641344811164,
+        "rf_image_v2_per_hz": 9.182506886421449e-19,
+        "rf_low_v2_per_hz": 8.548821582471396e-19,
+        "rf_near_lo_v2_per_hz": 7.963442437430971e-19,
+        "rf_parseval": 0.9993210006007299,
+        "rf_wanted_v2_per_hz": 9.486185772988765e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 3.126028999831633e-20,
+        "if_parseval": 1.0035385148113278,
+        "if_wide_v2_per_hz": 2.0195830284642312e-20,
+        "knot_mean_square_over_na2": 0.9706205591779822,
+        "product_bnf_v2_per_hz": 3.1238722088866904e-20,
+        "product_parseval": 1.0035387020922422,
+        "rf_image_v2_per_hz": 1.1124435214970217e-18,
+        "rf_low_v2_per_hz": 8.05769774189826e-19,
+        "rf_near_lo_v2_per_hz": 7.96083703293406e-19,
+        "rf_parseval": 1.0040824280537428,
+        "rf_wanted_v2_per_hz": 1.0421590801100266e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.2470521459448858e-20,
+        "if_parseval": 0.9961472286062522,
+        "if_wide_v2_per_hz": 1.9932977437176064e-20,
+        "knot_mean_square_over_na2": 0.9626331412607945,
+        "product_bnf_v2_per_hz": 1.2470908518535741e-20,
+        "product_parseval": 0.996145183847679,
+        "rf_image_v2_per_hz": 3.783043243819985e-19,
+        "rf_low_v2_per_hz": 7.192399403853396e-19,
+        "rf_near_lo_v2_per_hz": 8.115764022176096e-19,
+        "rf_parseval": 0.9941951738905237,
+        "rf_wanted_v2_per_hz": 6.213473050207559e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.806659806611188e-20,
+        "if_parseval": 1.0104816299604689,
+        "if_wide_v2_per_hz": 1.9791939147902094e-20,
+        "knot_mean_square_over_na2": 0.9790932073288584,
+        "product_bnf_v2_per_hz": 1.8060053400868763e-20,
+        "product_parseval": 1.0104805112879363,
+        "rf_image_v2_per_hz": 5.6018916571902655e-19,
+        "rf_low_v2_per_hz": 8.273792233932792e-19,
+        "rf_near_lo_v2_per_hz": 7.952528907524973e-19,
+        "rf_parseval": 1.006909291067389,
+        "rf_wanted_v2_per_hz": 1.2179855401459106e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.8774340089368204e-20,
+        "if_parseval": 1.0002073686858017,
+        "if_wide_v2_per_hz": 1.9497087245807873e-20,
+        "knot_mean_square_over_na2": 0.9604586889399167,
+        "product_bnf_v2_per_hz": 1.8762150190056605e-20,
+        "product_parseval": 1.0002089613093867,
+        "rf_image_v2_per_hz": 8.391036045015977e-19,
+        "rf_low_v2_per_hz": 8.209110665253388e-19,
+        "rf_near_lo_v2_per_hz": 7.49319117446868e-19,
+        "rf_parseval": 1.000687896397601,
+        "rf_wanted_v2_per_hz": 4.810403015127733e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 1.2433331510964918e-20,
+        "if_parseval": 1.001978000211145,
+        "if_wide_v2_per_hz": 1.716377238194037e-20,
+        "knot_mean_square_over_na2": 0.9501776302463998,
+        "product_bnf_v2_per_hz": 1.2424172372422286e-20,
+        "product_parseval": 1.0019750100509206,
+        "rf_image_v2_per_hz": 4.538721582920156e-19,
+        "rf_low_v2_per_hz": 8.459012893376642e-19,
+        "rf_near_lo_v2_per_hz": 7.002637602749199e-19,
+        "rf_parseval": 1.002266583857062,
+        "rf_wanted_v2_per_hz": 7.059085384242058e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 2.8689670612231737e-20,
+        "if_parseval": 1.0035058432026227,
+        "if_wide_v2_per_hz": 2.103682382329396e-20,
+        "knot_mean_square_over_na2": 0.9502353767688964,
+        "product_bnf_v2_per_hz": 2.8701242252380394e-20,
+        "product_parseval": 1.0034997847481573,
+        "rf_image_v2_per_hz": 1.1785560571401895e-18,
+        "rf_low_v2_per_hz": 7.498415033495102e-19,
+        "rf_near_lo_v2_per_hz": 8.394852866867689e-19,
+        "rf_parseval": 1.0016169941274515,
+        "rf_wanted_v2_per_hz": 1.0495727109527825e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.99386812077023e-20,
+        "if_parseval": 0.9960218779212251,
+        "if_wide_v2_per_hz": 1.7017013210030958e-20,
+        "knot_mean_square_over_na2": 0.9319147295258224,
+        "product_bnf_v2_per_hz": 1.9934958058394263e-20,
+        "product_parseval": 0.9960244670903845,
+        "rf_image_v2_per_hz": 2.7830582139322336e-19,
+        "rf_low_v2_per_hz": 7.559101058566475e-19,
+        "rf_near_lo_v2_per_hz": 6.949944126296792e-19,
+        "rf_parseval": 0.9966995045976758,
+        "rf_wanted_v2_per_hz": 1.4421401303472614e-18
+      },
+      {
+        "if_bnf_v2_per_hz": 1.8971327737091995e-20,
+        "if_parseval": 0.9988180417454654,
+        "if_wide_v2_per_hz": 1.9128460749713984e-20,
+        "knot_mean_square_over_na2": 0.9334432667960502,
+        "product_bnf_v2_per_hz": 1.8964465593193253e-20,
+        "product_parseval": 0.9988152263508293,
+        "rf_image_v2_per_hz": 9.386817008386611e-19,
+        "rf_low_v2_per_hz": 6.978684097926311e-19,
+        "rf_near_lo_v2_per_hz": 7.923405867986771e-19,
+        "rf_parseval": 1.0003001812562444,
+        "rf_wanted_v2_per_hz": 6.21278283398806e-19
+      },
+      {
+        "if_bnf_v2_per_hz": 2.3381748522300584e-20,
+        "if_parseval": 0.9971150491352653,
+        "if_wide_v2_per_hz": 1.7698901231245873e-20,
+        "knot_mean_square_over_na2": 0.9331183370076888,
+        "product_bnf_v2_per_hz": 2.3377162475289752e-20,
+        "product_parseval": 0.9971125541262491,
+        "rf_image_v2_per_hz": 5.206791778037078e-19,
+        "rf_low_v2_per_hz": 7.220626116877437e-19,
+        "rf_near_lo_v2_per_hz": 7.226387617141775e-19,
+        "rf_parseval": 0.9974811618527267,
+        "rf_wanted_v2_per_hz": 9.507075070937555e-19
+      }
+    ]
+  },
+  "pass": false,
+  "protocol": {
+    "contiguous_samples_per_node": 33554432,
+    "deck_sha256": "a91978fafc3ec7b9af131a657d2833e6dafed66e45bdc3943e5057aedbd2c453",
+    "discard_s": 3.2768e-06,
+    "lo_peak_v": 0.2236,
+    "load_f": 2e-12,
+    "load_ohm": 1000.0,
+    "noise_step_ps": 12.5,
+    "points_per_window": 1048576,
+    "source_k": 290.0,
+    "source_ohm": 50.0,
+    "time_grid_max_error_steps": {
+      "if": 3.410058537598392e-10,
+      "rf": 3.410058537598392e-10
+    },
+    "timestep_s": 6.25e-12,
+    "tones_hz": {
+      "if": 9765625.0,
+      "image": 2421875000.0,
+      "lo": 2431640625.0,
+      "wanted": 2441406250.0
+    },
+    "windows": 32
+  },
+  "reproduce": ".tools/bench-venv/bin/python sim/ka3-ideal-multiplier-noise/source_calibration.py --noise-step 12.5 --leg s2 --windows 32",
+  "schema": 1,
+  "scope": "RF source calibration diagnostic on the lossless KA3 deck",
+  "tolerances": {
+    "repeatability_db": 0.1,
+    "source_sigma_multiple": 5,
+    "transfer_db": 0.1
+  },
+  "toolchain": {
+    "ngspice": "** ngspice-46 : Circuit level simulation program",
+    "numpy": "2.5.5",
+    "python": "3.12.3"
+  },
+  "wall_clock_s": {
+    "ngspice": 209.70306647196412,
+    "read_and_analysis": 5.218752685002983,
+    "total": 214.9218191569671
+  }
+}
