@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 1,
+  "summary": "T1 item 1 (Design sources): 3/3 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/design-sources/inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 3,
+    "passed_count": 3,
+    "checks": [
+      {
+        "check": "present",
+        "role": "source",
+        "path": "design/generate.py",
+        "passed": true,
+        "content_hash": "sha256:76bd6a62833d3f6b30d43924079c8e193ab9548395a4b96c8533426e61abeccc"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "design/mixer.spice",
+        "passed": true,
+        "content_hash": "sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69"
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "design/mixer.spice",
+        "generator": "python3 -I design/generate.py",
+        "argv": [
+          "python3",
+          "-I",
+          "design/generate.py",
+          "--check"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.9.3.dev2575+g6bd18bbc8637",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "paths": [
+        {
+          "path": {
+            "path": "design/generate.py",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:76bd6a62833d3f6b30d43924079c8e193ab9548395a4b96c8533426e61abeccc"
+        },
+        {
+          "path": {
+            "path": "design/mixer.spice",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69"
+        },
+        {
+          "path": {
+            "path": "signoff/design-sources/inventory.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:a6fc31125c9307fcebb4a940463375f919709f9c02e261fa474a77785306e58f"
+        }
+      ],
+      "content_hash": "sha256:0e798761b3760ede806dc3947e75d2d70e3957ad1d900ff6fe045e5c1fad57ee"
+    }
+  }
+}

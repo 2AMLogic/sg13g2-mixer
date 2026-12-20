@@ -66,10 +66,15 @@ def closure(top, install_root):
     return seen
 
 
-def verify(pdk_root, artifact):
+def verify(pdk_root, artifact, profile=None):
     errors = []
     install = os.path.join(pdk_root, artifact["install_subtree"])
     pinned = {os.path.normpath(k): v for k, v in artifact["files"].items()}
+    roots = [artifact["model_lib"]]
+    if profile is not None:
+        extra = artifact["profiles"][profile]
+        roots.extend(extra["model_libs"])
+        pinned.update(extra["files"])
     marker = os.path.join(install, artifact["install_marker"]["file"])
     if os.path.isfile(marker):
         with open(marker) as f:
@@ -78,7 +83,9 @@ def verify(pdk_root, artifact):
             print(f"note: install marker {got!r} != {artifact['install_marker']['value']!r} (provenance only)")
     else:
         print("note: install marker missing (provenance unknown; hashes decide)")
-    derived = closure(artifact["model_lib"], install)
+    derived = {}
+    for root in roots:
+        derived.update(closure(root, install))
     for rel in sorted(set(derived) - set(pinned)):
         errors.append(f"unlisted include in closure: {rel}")
     for rel in sorted(set(pinned) - set(derived)):
@@ -112,10 +119,11 @@ def main(argv=None):
     ap.add_argument("--artifact", default=os.path.join(SIM, "pdk-artifact.json"))
     ap.add_argument("--toolchain", default=os.path.join(SIM, "toolchain.json"))
     ap.add_argument("--ngspice", help="also report this binary's version against toolchain.json")
+    ap.add_argument("--profile", choices=["mixer"], help="verify additional device libraries")
     a = ap.parse_args(argv)
     with open(a.artifact) as f:
         artifact = json.load(f)
-    errors = verify(a.pdk_root, artifact)
+    errors = verify(a.pdk_root, artifact, a.profile)
     if a.ngspice:
         with open(a.toolchain) as f:
             print(ngspice_note(a.ngspice, json.load(f)))
@@ -124,7 +132,10 @@ def main(argv=None):
             print("FAIL:", e, file=sys.stderr)
         print("PDK integrity gate FAILED; refusing to run.", file=sys.stderr)
         return 1
-    print(f"PDK integrity OK ({len(artifact['files'])} files, commit {artifact['upstream']['commit'][:12]})")
+    count = len(artifact["files"])
+    if a.profile:
+        count += len(artifact["profiles"][a.profile]["files"])
+    print(f"PDK integrity OK ({count} files, commit {artifact['upstream']['commit'][:12]})")
     return 0
 
 

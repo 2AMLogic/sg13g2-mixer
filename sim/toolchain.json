@@ -10,5 +10,16 @@
   "python": {
     "min_version": "3.10",
     "note": "tools/verify_pdk.py uses the standard library only."
+  },
+  "mixer_osdi": {
+    "platform": "Linux x86_64, generic CPU",
+    "compiler_archive": "https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/v24.0.1mob/openvaf-r-v24.0.1mob-linux-x86_64.tar.gz",
+    "compiler_sha256": "3297e32f68becf5e0d4709d7f731d7d26f87f88dc136041334677d3ab36279e3",
+    "llvm_deb": "https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-21/libllvm21_21.1.8~++20251221032922+2078da43e25a-1~exp1~20251221153059.70_amd64.deb",
+    "llvm_sha256": "f1f058fff19f9d711c32b9efe5cd473dd2f0e7d5338d082fa5a25858322048cd",
+    "files": {
+      "psp103.osdi": "8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317",
+      "r3_cmc.osdi": "746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+    }
   }
 }

@@ -6,8 +6,8 @@ spec is owned by `spec/` (issue #2).
 | Path | What |
 |---|---|
 | `pdk.json` | What this block uses from the PDK: fetch method, install layout, devices exercised so far. Carries no pin — it is mutable and no gate reads it |
-| `pdk-artifact.json` | The enforced pin, and the only copy of it: upstream release tag + commit, install subtree, per-file sha256 of the `cornerHBT.lib` closure |
-| `toolchain.json` | ngspice 46 source tarball + sha256, Python floor (3.10) |
+| `pdk-artifact.json` | Upstream release, commit, install subtree and hashes of the HBT library closure. The mixer profile adds the LV MOS, resistor and capacitor closures. |
+| `toolchain.json` | ngspice 46 source tarball and hash, Python floor (3.10), mixer OSDI build and artifact hashes |
 | `tools/verify_pdk.py` | Integrity gate: refuses on any mismatch before a simulator starts |
 | `tools/tests/` | Negative control: tampered / missing / unlisted model files are rejected |
 | `smoke-hbt/` | One `npn13G2` DC op + short transient; cold-start steps in its README |
