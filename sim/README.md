@@ -17,6 +17,7 @@ spec is owned by `spec/` (issue #2).
 | `ka5-window-coherence/` | V3 check 5: one coherent tone, rectangular FFT / Hann FFT / independent DFT within 0.05 dB |
 | `ka3-ideal-multiplier-noise/` | V4 check 3: ideal multiplier from a 290 K 50 Ω source, SSB NF 3.01 dB / DSB NF 0 dB within the stated statistical error; added output noise of known PSD returns the closed-form NF |
 | `ka4-polynomial-iip3/` | V4 check 4: ideal multiplier behind a cubic, IIP3 within 0.5 dB with the 3:1 slope |
+| `v5-design-cg/` | V5 first design cell: B-CG of `design/mixer.spice` at the typ corner (−40 and −46 dBm, 12.5 and 6.25 ps legs) with the per-HBT model-validity report, the LO-on tail margin and the DC power; a reading of R5 at one corner, no row claimed; each `ngspice -b` leg under a wall-clock cap its README states |
 
 Pins are the reproducibility contract: any recorded result must trace to
 `pdk-artifact.json` and `toolchain.json` at the commit it was produced from.

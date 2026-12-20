@@ -1,0 +1,13 @@
+{
+  "name": "v5-design-cg",
+  "kind": "design-cell",
+  "check": "spec/target-spec.md validation plan V5: B-CG conversion gain of design/mixer.spice at the typ corner, with the per-HBT peak vce/vbe/ic-Nx model-validity report; a reading of R5, no row claimed",
+  "validation_step": "V5",
+  "dut": "design/mixer.spice sg13g2_mixer (2 x npn13G2 Nx=2 RF pair, 4 x npn13G2 Nx=1 switching quad, sg13_lv_nmos tail sink, rppd, cap_cmim); PDK models hbt_typ / mos_tt / res_typ / cap_typ",
+  "corner": "single corner: hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V, one mid-band RF point",
+  "cold_start": "PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/v5-design-cg/run.sh",
+  "entrypoint": "sim/v5-design-cg/bench.py",
+  "deck_dump": "python3 sim/v5-design-cg/bench.py --dump-deck",
+  "records_dir": "sim/v5-design-cg/records",
+  "wall_clock_cap": "20 min per ngspice leg (sim/v5-design-cg/README.md, stated before the first launch)"
+}

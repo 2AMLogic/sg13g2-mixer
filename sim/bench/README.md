@@ -51,6 +51,12 @@ library only.
 | [`../ka2-switch-mixer/`](../ka2-switch-mixer/) | 2 | double-balanced ideal-switch mixer: IF voltage = 2/π × RF voltage within 0.1 dB |
 | [`../ka5-window-coherence/`](../ka5-window-coherence/) | 5 | one coherent tone reads the same power on rectangular FFT, Hann FFT and independent DFT within 0.05 dB |
 
+## Bench (V5: the first design cell)
+
+| Bench | Validation step | What it measures |
+|---|---|---|
+| [`../v5-design-cg/`](../v5-design-cg/) | V5 | B-CG of `design/mixer.spice` at the typ corner on the same mechanics (M1, M2, M4), with the per-HBT model-validity report. A reading, not a known answer: nothing in it is graded against a row |
+
 Each bench README documents its cold-start command; results land
 append-only in `sim/<bench>/records/`. The benches are behavioural
 (no HBT models, no PDK), single corner per run, per the V3 row of the

@@ -1,0 +1,348 @@
+"""Exercise the V5 entry point with small, coherent two-window legs (no PDK, no simulator)."""
+import contextlib
+import importlib.util
+import io
+import json
+import math
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SIM = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(SIM.parent))
+from sim.bench import runner
+
+spec = importlib.util.spec_from_file_location("v5-bench", SIM / "v5-design-cg" / "bench.py")
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+
+SMALL_BINS = {"BIN_IF": 2, "BIN_RF": 1000, "BIN_LO": 998}
+INSIDE = {name: dict(vce_min=0.8, vce_max=1.0, vbe_min=0.775, vbe_max=0.79, ic_max=1.4e-4)
+          for name in (hbt[0] for hbt in bench.HBTS)}
+INSIDE_TAIL = dict(tail_vds_min=0.153, tail_vds_max=0.157, tail_vdss_min=0.1378,
+                   tail_vdss_max=0.1378, tail_margin_min=0.0152)
+
+
+def tone(peak, index, n):
+    return [peak * math.cos(2 * math.pi * index * i / n) for i in range(n)]
+
+
+def extrema_prints(grid, hbts, tail):
+    prints = {}
+    for quantity, _, vector in bench.extrema_specs():
+        if vector.startswith(("vce_", "vbe_", "ic_")):
+            kind, agg = quantity.split("_")[:2]
+            name = vector.split("_", 1)[1]
+            prints[f"a_{grid}_{quantity}"] = hbts[name][f"{kind}_{agg}"]
+        else:
+            prints[f"a_{grid}_{quantity}"] = tail[quantity]
+    return prints
+
+
+def synthetic_leg(dbm, dt_s, *, if_peak, others=None, deck_error_db=0.0, lo_peak=0.42,
+                  isup=1.7425e-3, hbts=None, tail=None):
+    """One leg as ``run_cell`` hands it to ``evaluate``: coherent tones on a tiny plan."""
+    others = {"lofeed": 17.7e-6} if others is None else others
+    hbts = INSIDE if hbts is None else hbts
+    tail = INSIDE_TAIL if tail is None else tail
+    n = 2048 * round(runner.DT_S / dt_s)
+    samples, prints = [], dict(extrema_prints("raw", hbts, tail), **extrema_prints("uni", hbts, tail))
+    lo_samples = []
+    for window in ("w1", "w2"):
+        values = [0.0] * n
+        for name, index in bench.bins().items():
+            peak = if_peak if name == "if" else others.get(name, 0.0)
+            prints[f"a_{window}_{name}"] = peak * 10 ** (deck_error_db / 20)
+            for i, value in enumerate(tone(peak, index, n)):
+                values[i] += value
+        samples.extend(values)
+        prints[f"a_{window}_lo"] = lo_peak
+        lo_samples.extend(tone(lo_peak, runner.BIN_LO, n))
+    return {"dbm": dbm, "dt_s": dt_s, "n_window": n, "wall_s": 1.0, "prints": prints,
+            "samples": samples, "lo_samples": lo_samples, "isup": [isup] * (2 * n),
+            "deck_sha256": "sha256:0" * 64}
+
+
+def cell(if_peak=None, low_scale_db=0.0, **kwargs):
+    """The four legs; the -46 dBm drive carries the 6 dB lower RF amplitude."""
+    peak = math.sqrt(2 * runner.R_LOAD * 1e-7) if if_peak is None else if_peak
+    legs = {}
+    for dbm in bench.DRIVES_DBM:
+        scale = 10 ** (-6 / 20) * 10 ** (low_scale_db / 20) if dbm == -46.0 else 1.0
+        for leg, dt in runner.leg_steps().items():
+            legs[bench.leg_tag(dbm, leg)] = synthetic_leg(dbm, dt, if_peak=peak * scale, **kwargs)
+    return legs
+
+
+def evaluate(legs, **overrides):
+    record = bench.evaluate(legs, cap_s=1200.0, toolchain={"ngspice": "test"})
+    record.update(overrides)
+    return record
+
+
+def dump_deck(*argv):
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        status = bench.main(list(argv))
+    if status != 0:
+        raise AssertionError(f"--dump-deck exited {status}")
+    return out.getvalue()
+
+
+class DeckTests(unittest.TestCase):
+    def test_deck_states_the_cell_and_reads_the_protocol_bins(self):
+        deck = dump_deck("--dump-deck")
+        for line in ("Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer",
+                     "Rload IF_P IF_N 1k", "Cload IF_P IF_N 2p", "rsrf srcrf RF 50",
+                     "rlop lop LO_P 50", "rlon lon LO_N 50", "Vsupply VDD 0 1.8",
+                     "Venable VBIAS_EN 0 0.34", ".temp 27", ".include mixer.spice",
+                     ".lib models/cornerHBT.lib hbt_typ", ".lib models/cornerMOSlv.lib mos_tt",
+                     ".lib models/cornerRES.lib res_typ", ".lib models/cornerCAP.lib cap_typ",
+                     "vrf srcrf 0 SIN(0 6.32455532m 2.44140625g)",
+                     "vlop lop 0 SIN(1.74 0.4472136 2.431640625g)",
+                     "vlon lon 0 SIN(1.74 -0.4472136 2.431640625g)",
+                     "tran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11",
+                     "let a_w1_if = am[64]", "let a_w2_if = am[64]",
+                     "let a_w1_image = am[15872]", "let a_w1_lofeed = am[15936]",
+                     "let a_w1_rffeed = am[16000]", "let a_w2_lo = am[15936]",
+                     "pre_osdi osdi/psp103.osdi", "pre_osdi osdi/r3_cmc.osdi"):
+            self.assertTrue(line in deck, f"missing: {line}")
+        self.assertEqual(deck.count("tran "), 1)
+        self.assertNotIn(".options", deck)
+        self.assertNotIn("balun", deck.replace("No balun", ""))
+        for hbt in (hbt[0] for hbt in bench.HBTS):
+            for grid in bench.GRIDS:
+                for quantity, _, _ in bench.extrema_specs():
+                    if quantity.endswith(hbt):
+                        self.assertIn(f"print a_{grid}_{quantity}", deck)
+
+    def test_dump_deck_matches_retry_discard(self):
+        self.assertIn("tran 1.25e-11 2.62144e-05 1.31072e-05 1.25e-11",
+                      dump_deck("--dump-deck", "--discard-windows", "2"))
+        self.assertIn("tran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11", dump_deck("--dump-deck"))
+
+    def test_six_db_lower_drive_lowers_the_rf_amplitude_by_6_db(self):
+        low = bench.compose_deck(-46.0, runner.DT_S, "s.txt")
+        expected = f"vrf srcrf 0 SIN(0 {bench.rf_open_circuit_v(-46.0) * 1e3:.10g}m 2.44140625g)"
+        self.assertTrue(expected in low, f"missing: {expected}")
+        self.assertAlmostEqual(20 * math.log10(bench.rf_open_circuit_v(-46.0)
+                                               / bench.rf_open_circuit_v(-40.0)), -6.0, places=12)
+
+    def test_source_amplitudes_are_the_ratified_rows(self):
+        self.assertAlmostEqual(bench.rf_open_circuit_v(-40.0), math.sqrt(8 * 50 * 1e-7), places=12)
+        self.assertAlmostEqual(bench.rf_open_circuit_v(-46.0) / bench.rf_open_circuit_v(-40.0),
+                               10 ** (-6 / 20), places=12)
+        self.assertAlmostEqual(bench.LO_OC_SIDE_V ** 2 / 200, 1e-3, places=12)
+
+    def test_power_gain_is_power_into_the_r9_load(self):
+        self.assertAlmostEqual(bench.power_gain_db(math.sqrt(2 * 1000 * 1e-7), -40.0), 0.0, places=12)
+        self.assertAlmostEqual(bench.power_gain_db(1e-3, -40.0),
+                               10 * math.log10(1e-3 ** 2 / 2 / 1000 / 1e-7), places=12)
+
+
+class EvaluateTests(unittest.TestCase):
+    """``evaluate`` on synthetic legs; the plan shrinks to 2048-point windows
+    with three low bins so every tone lands on a bin centre and runs fast."""
+
+    def setUp(self):
+        patcher = mock.patch.multiple(runner, **SMALL_BINS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_linear_cell_passes_and_reports_the_reading(self):
+        record = evaluate(cell())
+        self.assertTrue(record["pass"], record["failures"])
+        self.assertEqual(record["failures"], [])
+        self.assertAlmostEqual(record["measured"]["cg_db_nominal"], 0.0, places=9)
+        self.assertAlmostEqual(record["measured"]["step_6db_delta_db"], 0.0, places=9)
+        self.assertAlmostEqual(record["measured"]["dc_power_w"]["-40"]["s1"]["w1"]["power_w"],
+                               1.8 * 1.7425e-3, places=12)
+        self.assertAlmostEqual(record["measured"]["lo_pin_diff_peak_v"]["-40"]["s2"]["w2"], 0.42, places=9)
+        self.assertTrue(record["model_validity"]["inside"])
+        self.assertEqual(record["model_validity"]["findings"], [])
+        self.assertEqual(record["row_claim"], "none: R5 is a typ-corner reading; no row is claimed met")
+        self.assertEqual(record["validation_step"], "V5")
+        self.assertEqual(record["measured"]["numerical_floor_bins"], ["image", "rffeed"])
+        self.assertEqual(set(record["deltas"]["by_tone"]), {"if", "lo", "lofeed"})
+        self.assertEqual(record["protocol"]["window_points_by_step"], {"s1": 2**19, "s2": 2**20})
+        self.assertEqual(record["wall_clock_cap_s_per_leg"], 1200.0)
+        self.assertEqual(record["protocol"]["bins"], {"if": 2, "image": 996, "lofeed": 998, "rffeed": 1000})
+        self.assertEqual(sorted(record["hbt_extrema"]), ["m40-s1", "m40-s2", "m46-s1", "m46-s2"])
+        self.assertIn("ngspice_m40-s1_12.5ps", record["wall_clock_s"])
+        json.dumps(record, allow_nan=False)
+
+    def test_compression_fails_the_six_db_step(self):
+        record = evaluate(cell(low_scale_db=0.3))
+        self.assertFalse(record["pass"])
+        self.assertAlmostEqual(record["measured"]["step_6db_delta_db"], 0.3, places=6)
+        self.assertTrue(any("6 dB step" in line and "compression" in line for line in record["failures"]))
+
+    def test_following_window_and_step_halving_gate_the_if_tone(self):
+        legs = cell()
+        tag = bench.leg_tag(-40.0, "s1")
+        n = legs[tag]["n_window"]
+        legs[tag]["samples"] = (legs[tag]["samples"][:n]
+                                + [v * 10 ** (0.2 / 20) for v in legs[tag]["samples"][n:]])
+        following = evaluate(legs)
+        self.assertFalse(following["pass"])
+        self.assertTrue(any("following-window delta" in line for line in following["failures"]))
+        legs = cell()
+        tag = bench.leg_tag(-40.0, "s2")
+        legs[tag]["samples"] = [v * 10 ** (-0.2 / 20) for v in legs[tag]["samples"]]
+        halving = evaluate(legs)
+        self.assertFalse(halving["pass"])
+        self.assertTrue(any("step-halving delta" in line for line in halving["failures"]))
+
+    def test_both_lo_tones_are_graded_at_each_window_and_step(self):
+        for name, channel in (("lo", "lo_samples"), ("lofeed", "samples")):
+            for metric in ("m1_deck_vs_python_db", "following_window_db", "step_halving_db"):
+                with self.subTest(tone=name, delta=metric):
+                    legs = cell()
+                    for step in ("s1", "s2"):
+                        run = legs[bench.leg_tag(-46, step)]
+                        n = run["n_window"]
+                        for index, window in enumerate(bench.WINDOWS):
+                            if metric == "following_window_db" and window == "w1":
+                                continue
+                            if metric == "step_halving_db" and step == "s1":
+                                continue
+                            key = f"a_{window}_{name}"
+                            peak = run["prints"][key]
+                            run["prints"][key] *= 2
+                            if metric != "m1_deck_vs_python_db":
+                                start = index * n
+                                for i, value in enumerate(tone(peak, runner.BIN_LO, n)):
+                                    run[channel][start + i] += value
+                    record = evaluate(legs)
+                    self.assertFalse(record["pass"])
+                    self.assertTrue(any(name in line for line in record["failures"]))
+                    deltas = record["deltas"]["by_tone"][name]
+                    for key, delta in deltas.items():
+                        expected = 20 * math.log10(2) if key == metric else 0
+                        self.assertAlmostEqual(delta, expected, places=6)
+
+    def test_zero_output_lo_fft_is_a_failed_gate(self):
+        legs = cell()
+        legs["m40-s2"]["prints"]["a_w2_lofeed"] = 0.0
+        record = evaluate(legs)
+        self.assertFalse(record["pass"])
+        self.assertTrue(any("lofeed" in line for line in record["failures"]))
+        json.dumps(record, allow_nan=False)
+
+    def test_deck_fft_disagreement_with_the_dft_fails_m1(self):
+        record = evaluate(cell(deck_error_db=0.1))
+        self.assertFalse(record["pass"])
+        self.assertTrue(any("deck FFT vs DFT" in line for line in record["failures"]))
+
+    def test_dc_power_is_gated_like_every_reported_figure(self):
+        legs = cell()
+        tag = bench.leg_tag(-40.0, "s2")
+        n = legs[tag]["n_window"]
+        legs[tag]["isup"] = [v * 10 ** (0.2 / 10) for v in legs[tag]["isup"]]
+        record = evaluate(legs)
+        self.assertFalse(record["pass"])
+        self.assertTrue(any("DC power" in line and "step-halving" in line for line in record["failures"]))
+
+    def test_model_window_faults_flag_the_cell_without_failing_the_measurement(self):
+        hbts = {name: dict(values) for name, values in INSIDE.items()}
+        hbts["sw_lp"].update(vbe_min=0.34, vbe_max=0.83)
+        record = evaluate(cell(hbts=hbts))
+        self.assertTrue(record["pass"])
+        self.assertFalse(record["model_validity"]["inside"])
+        self.assertEqual(sorted(record["model_validity"]["findings"]),
+                         sorted(f"{tag}/{grid} sw_lp: vbe outside 0.65-0.96 V"
+                                for tag in ("m40-s1", "m40-s2", "m46-s1", "m46-s2")
+                                for grid in ("raw", "uni")))
+        self.assertEqual(record["model_validity"]["vce_reliability_findings"], [])
+
+    def test_vce_above_the_reliability_limit_is_a_separate_finding(self):
+        hbts = {name: dict(values) for name, values in INSIDE.items()}
+        hbts["sw_rp"].update(vce_max=1.7)
+        record = evaluate(cell(hbts=hbts))
+        self.assertTrue(record["model_validity"]["inside"])
+        self.assertEqual(len(record["model_validity"]["vce_reliability_findings"]), 8)
+        hbts["sw_rp"].update(vce_min=0.3, ic_max=3.1e-3)
+        record = evaluate(cell(hbts=hbts))
+        self.assertFalse(record["model_validity"]["inside"])
+        findings = " ".join(record["model_validity"]["findings"])
+        self.assertIn("vce outside 0.4-2.0 V", findings)
+        self.assertIn("ic/Nx at or above 3 mA", findings)
+        self.assertTrue(record["pass"])
+
+    def test_peak_ic_is_reported_per_stripe(self):
+        hbts = {name: dict(values) for name, values in INSIDE.items()}
+        hbts["gm_p"].update(ic_max=2.8e-4)
+        record = evaluate(cell(hbts=hbts))
+        self.assertAlmostEqual(record["hbt_extrema"]["m40-s1"]["raw"]["hbt"]["gm_p"]["ic_nx_max_a"],
+                               1.4e-4, places=12)
+        self.assertTrue(record["model_validity"]["inside"])
+
+    def test_tail_sink_margin_is_reported(self):
+        tail = dict(INSIDE_TAIL, tail_margin_min=-0.002)
+        record = evaluate(cell(tail=tail))
+        self.assertFalse(record["hbt_extrema"]["m40-s1"]["raw"]["tail"]["saturated_throughout"])
+        self.assertEqual(len(record["model_validity"]["tail_sink_leaves_saturation"]), 8)
+        self.assertTrue(record["pass"])
+
+
+class CapTests(unittest.TestCase):
+    def test_a_leg_that_reaches_the_cap_is_killed_and_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "ngspice"
+            fake.write_text('#!/bin/sh\n[ "$OMP_THREAD_LIMIT" = 1 ] || exit 1\nexec sleep 30\n')
+            fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+            with self.assertRaises(bench.CapExceeded) as caught:
+                bench.run_leg(str(fake), "* deck\n.end\n", tmp, "m40-s1", 1.0)
+        self.assertIn("m40-s1: 1 s wall-clock cap reached", str(caught.exception))
+        self.assertEqual(caught.exception.tag, "m40-s1")
+        self.assertGreaterEqual(caught.exception.wall_s, 1.0)
+
+    def test_run_cell_stops_at_the_first_capped_leg(self):
+        with mock.patch.object(bench, "run_leg", side_effect=bench.CapExceeded("m40-s1", 1.0, 1.01)) as run_leg:
+            with self.assertRaises(bench.CapExceeded):
+                bench.run_cell("ngspice", ".", 1.0)
+        self.assertEqual(run_leg.call_count, 1)
+
+    def test_cell_clock_includes_evaluation(self):
+        now = 0.0
+
+        def run_cell(*args, **kwargs):
+            nonlocal now
+            now += 10
+            return {"m40-s1": {"wall_s": 10.0}}
+
+        def grade(legs, **kwargs):
+            nonlocal now
+            now += 5
+            return {"wall_clock_s": {"ngspice_m40-s1_12.5ps": legs["m40-s1"]["wall_s"]}}
+
+        with mock.patch.object(bench.time, "monotonic", side_effect=lambda: now), \
+             mock.patch.object(bench, "run_cell", side_effect=run_cell), \
+             mock.patch.object(bench, "evaluate", side_effect=grade):
+            record = bench.measure_cell("ngspice", ".", 1200.0, {})
+        self.assertEqual(record["cell_elapsed_s"], 15.0)
+        self.assertEqual(record["wall_clock_s"], {"ngspice_m40-s1_12.5ps": 10.0, "post_processing": 5.0})
+
+    def test_cell_clock_accounts_for_the_capped_leg_and_reports_no_cg(self):
+        cap = bench.CapExceeded("m40-s2", 20, 20.0)
+        with mock.patch.object(bench, "run_leg", side_effect=[("", 10.0), cap]) as run_leg, \
+             mock.patch.object(runner, "parse_samples", return_value=[]), \
+             mock.patch.object(bench.time, "monotonic", side_effect=[100.0, 131.5]):
+            record = bench.measure_cell("ngspice", ".", 20.0, {})
+        self.assertEqual(run_leg.call_count, 2)
+        self.assertEqual(record["status"], "stopped")
+        self.assertEqual(record["stopped"]["leg"], "m40-s2")
+        self.assertFalse(record["stopped"]["cg_reported"])
+        self.assertEqual(record["cell_elapsed_s"], 31.5)
+        self.assertEqual(record["wall_clock_s"], {"ngspice_m40-s1": 10, "ngspice_m40-s2": 20,
+                                                 "post_processing": 1.5})
+        self.assertNotIn("measured", record)
+        self.assertNotIn("hbt_extrema", record)
+        self.assertEqual((record["pass"], record["failures"]), (False, [str(cap)]))
+        json.dumps(record, allow_nan=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

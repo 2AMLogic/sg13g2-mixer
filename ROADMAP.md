@@ -23,20 +23,28 @@ and their evidence under `sim/<bench>/records/`.
    the B-NF shortfall and stops that bench, as the spec requires. The measured
    runtime per cell is recorded either way. Mechanics M5–M7 (record 0002:
    `iip3.py`, `noisefactor.py` stamps and their lock entries) land here.
-2. **Topology selection and first schematic.** A decision record choosing the
-   core and the active single-to-differential input stage (R2 target, no
-   inductors), then `design/` sources and a derived netlist (T1 item 1). The
-   LVS device-coverage probe it depends on is done
-   (`layout/lvs-device-coverage/`); the benches are item 1. If the topology
-   uses MOS devices, pinning the OSDI build in `sim/toolchain.json` comes
-   first.
-3. **V5: first design cell.** B-CG at the typ corner with the per-HBT peak
-   `vce`, `vbe`, `ic/Nx` report the spec's model-validity rule demands.
+2. **Topology selection and first schematic — done** (#222, PR #224). [Record
+   0006](spec/decision-records/0006-gilbert-mixer.md) chose the Gilbert core
+   with the single-ended RF differential pair; `design/` holds the generator,
+   the derived netlist and the nominal DC smoke (T1 item 1). The LVS
+   device-coverage probe it depended on is done (`layout/lvs-device-coverage/`).
+3. **V5: first design cell — done** (#226). B-CG at the typ corner with the
+   per-HBT peak `vce`, `vbe`, `ic/Nx` report the spec's model-validity rule
+   demands. The [V5 repeat run](sim/v5-design-cg/README.md#recorded-runs)
+   passed the measurement gates. **Reading**: CG −21.1 dB at −40 dBm (R5 target > 10 dB),
+   DC 3.14 mW, the switching quad outside the `vbe` window by construction, no
+   row claimed. The four-leg repeat took 570.78 s including processing.
 
 ## Later
 
-- **V6, the full PVT box** (T1 items 5 and 8). First question: what does one
-  cell cost, measured in V5, and is the box affordable?
+- **V6, the full PVT box** (T1 items 5 and 8). One B-CG cell includes both
+  RF powers at both timesteps. Using the original V5 simulator time of
+  999.05 s per cell, 27 PVT points at one RF frequency cost 7.49 core-hours
+  at nominal LO or 37.46 core-hours at five LO levels. All 11 RF frequencies
+  cost 82.4 or 412.1 core-hours respectively, before processing and retries.
+  The single-thread repeat projects to 47.1 or 235.4 core-hours for all 11
+  frequencies, including processing. The operator sets the budget from the
+  [measured costs and coverage](sim/v5-design-cg/README.md#recorded-runs).
 - **Mismatch row for R10–R12** (D8, T1 item 6). First question: sample count,
   percentile and confidence, set by a decision record; until then the
   isolation rows cannot be graded pass/fail.
