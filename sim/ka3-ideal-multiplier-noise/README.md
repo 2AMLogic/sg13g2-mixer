@@ -260,7 +260,9 @@ diagnostics. The 256-window NF, statistical-error and convergence gates remain i
 nominal bench.
 
 After the cold-start setup, run the three captures separately. Each invocation writes a
-new record and exits 1 on a calibration failure.
+new record and exits 1 on a calibration failure. Quiet traces retain their measured
+zero powers and Parseval failures in the record, with `null` for undefined dB ratios
+and Welch uncertainty.
 
 ```bash
 export NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"

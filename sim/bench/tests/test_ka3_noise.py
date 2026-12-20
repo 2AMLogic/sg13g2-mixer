@@ -343,11 +343,89 @@ class TestSourceCalibration(unittest.TestCase):
         expected = np.cos(np.pi * f * dt / 2) ** 4
         np.testing.assert_allclose(self.probe.sampled_hold(f, dt, dt / 2), expected)
 
+    def test_quiet_traces_write_failed_calibration_records(self):
+        dt = runner.DT_S
+        na = ka3.noise_amplitude(ka3.T0_R6, dt, runner.RS_RF)
+        rf = np.random.default_rng(216).normal(0, na, 2 * runner.N_WINDOW)
+        phase = 2 * np.pi * runner.F_LO * (runner.DISCARD_S + np.arange(len(rf)) * dt)
+        output = ka3.K_MULT * ka3.A_LO * np.sin(phase) * rf
+        quiet = np.zeros_like(rf)
 
-def write_raw(path, values, dt_s, tstart):
+        for rf_quiet, if_quiet in ((True, True), (True, False), (False, True)):
+            with self.subTest(rf_quiet=rf_quiet, if_quiet=if_quiet), tempfile.TemporaryDirectory() as tmp:
+                def fake_ngspice(_ngspice, deck, workdir, tag):
+                    directory = Path(workdir)
+                    (directory / f"deck-{tag}.cir").write_text(deck)
+                    write_raw(directory / "rf.raw", quiet if rf_quiet else rf, dt,
+                              runner.DISCARD_S, vector="v(rw)")
+                    write_raw(directory / "if.raw", quiet if if_quiet else output, dt, runner.DISCARD_S)
+                    return "", 0.5
+
+                record_path = Path(tmp, "calibration.json")
+                args = ["source_calibration.py", "--windows", "2", "--workdir", tmp,
+                        "--record", str(record_path)]
+                with mock.patch.object(sys, "argv", args), \
+                     mock.patch.object(runner, "require_pinned_ngspice", return_value="ngspice-46 fake"), \
+                     mock.patch.object(runner, "run_ngspice", side_effect=fake_ngspice), \
+                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(self.probe.main(), 1)
+
+                record = json.loads(record_path.read_text())
+                self.assertIs(record["pass"], False)
+                measured = record["measured"]
+                self.assertIsNone(measured["if_vs_sampled_product_db"])
+                self.assertEqual(len(measured["windows"]), 2)
+                if rf_quiet:
+                    for key in ("rf_near_lo_error_db", "rf_near_lo_nominal_sigma_db"):
+                        self.assertIsNone(measured[key])
+                    knot_power = measured["knot_power"]
+                    self.assertEqual(knot_power["first_half_over_na2"], 0.0)
+                    self.assertEqual(knot_power["last_half_over_na2"], 0.0)
+                    self.assertIsNone(knot_power["last_over_first_db"])
+                    self.assertTrue(any(msg.startswith("RF knot mean-square") for msg in record["failures"]))
+                else:
+                    self.assertIsNotNone(measured["rf_near_lo_error_db"])
+                    self.assertIsNotNone(measured["rf_near_lo_nominal_sigma_db"])
+                    self.assertIsNotNone(measured["knot_power"]["last_over_first_db"])
+                for node, key, is_quiet in (("rf", "rf_near_lo_v2_per_hz", rf_quiet),
+                                            ("if", "if_bnf_v2_per_hz", if_quiet),
+                                            ("product", "product_bnf_v2_per_hz", rf_quiet)):
+                    for index, row in enumerate(measured["windows"]):
+                        if is_quiet:
+                            self.assertEqual(row[key], 0.0)
+                            self.assertTrue(any(msg.startswith(f"{node} window {index} Parseval:")
+                                                for msg in record["failures"]))
+                        else:
+                            self.assertGreater(row[key], 0.0)
+                if if_quiet:
+                    self.assertTrue(any(msg.startswith("IF B-NF band") for msg in record["failures"]))
+                if rf_quiet:
+                    self.assertTrue(any(msg.startswith("RF-derived IF B-NF band") for msg in record["failures"]))
+
+    def test_zero_power_rf_window_makes_welch_uncertainty_unavailable(self):
+        dt = runner.DT_S
+        na = ka3.noise_amplitude(ka3.T0_R6, dt, runner.RS_RF)
+        rf = np.random.default_rng(216).normal(0, na, 2 * runner.N_WINDOW)
+        rf[:runner.N_WINDOW] = 0.0
+        phase = 2 * np.pi * runner.F_LO * (runner.DISCARD_S + np.arange(len(rf)) * dt)
+        output = ka3.K_MULT * ka3.A_LO * np.sin(phase) * rf
+
+        measured, failures = self.probe.analyse(rf, output, dt, dt)
+        self.assertEqual(measured["windows"][0]["rf_near_lo_v2_per_hz"], 0.0)
+        self.assertIsNone(measured["rf_near_lo_nominal_sigma_db"])
+        self.assertIsNotNone(measured["rf_near_lo_error_db"])
+        knot_power = measured["knot_power"]
+        self.assertEqual(knot_power["first_half_over_na2"], 0.0)
+        self.assertGreater(knot_power["last_half_over_na2"], 0.0)
+        self.assertIsNone(knot_power["last_over_first_db"])
+        self.assertAlmostEqual(measured["if_vs_sampled_product_db"], 0.0, places=7)
+        self.assertTrue(any(msg.startswith("RF neighbourhood PSD") for msg in failures))
+
+
+def write_raw(path, values, dt_s, tstart, *, vector="v(if)"):
     header = ("Title: t\nDate: d\nCommand: c\nPlotname: Transient Analysis (linearized)\n"
               "Flags: real\nNo. Variables: 2\nNo. Points: %d\nVariables:\n"
-              "\t0\ttime\ttime\n\t1\tv(if)\tvoltage\nBinary:\n" % len(values))
+              "\t0\ttime\ttime\n\t1\t%s\tvoltage\nBinary:\n" % (len(values), vector))
     times = tstart + np.arange(len(values)) * dt_s
     with open(path, "wb") as fh:
         fh.write(header.encode())
@@ -368,11 +446,11 @@ class TestRawRecord(unittest.TestCase):
     def test_calibration_rejects_a_nonfinite_time_grid(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "rf.raw")
-            write_raw(path, np.ones(40), runner.DT_S, runner.DISCARD_S)
+            write_raw(path, np.ones(40), runner.DT_S, runner.DISCARD_S, vector="v(rw)")
             header, data = path.read_bytes().split(b"Binary:\n", 1)
             points = np.frombuffer(data, dtype="<f8").copy().reshape(-1, 2)
             points[5, 0] = np.nan
-            path.write_bytes(header.replace(b"v(if)", b"v(rw)") + b"Binary:\n" + points.tobytes())
+            path.write_bytes(header + b"Binary:\n" + points.tobytes())
             with self.assertRaisesRegex(ValueError, "time grid"):
                 ka3.read_raw(path, 40, runner.DT_S, runner.DISCARD_S, vector="v(rw)")
 

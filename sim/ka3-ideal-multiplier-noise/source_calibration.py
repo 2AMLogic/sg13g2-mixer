@@ -82,23 +82,42 @@ def analyse(rf, output, dt, ts):
     first, last = np.mean(ratios[:half]), np.mean(ratios[half:])
     knots = half * (n // stride)
     sigma_delta = convergence.TEN_LOG10_E * math.sqrt(4 / knots)
-    delta = runner.db10(last / first)
-    if abs(delta) >= max(convergence.FOLLOWING_WINDOW_MAX_DB, 5 * sigma_delta):
-        failures.append(f"RF knot mean-square changed {delta:+.4f} dB between halves "
-                        f"(repeatability {convergence.FOLLOWING_WINDOW_MAX_DB:g} dB, "
-                        f"independent-knot null sigma {sigma_delta:.4f} dB)")
+    delta = None
+    if first > 0 and last > 0:
+        delta = runner.db10(last / first)
+        if abs(delta) >= max(convergence.FOLLOWING_WINDOW_MAX_DB, 5 * sigma_delta):
+            failures.append(f"RF knot mean-square changed {delta:+.4f} dB between halves "
+                            f"(repeatability {convergence.FOLLOWING_WINDOW_MAX_DB:g} dB, "
+                            f"independent-knot null sigma {sigma_delta:.4f} dB)")
+    else:
+        failures.append("RF knot mean-square is zero in at least one half")
     # A stationary source can also have the wrong absolute level. The broad band
     # samples the RF sidebands and has much lower sampling error than B-NF.
     values = [r["rf_near_lo_v2_per_hz"] for r in rows]
-    rf_error = runner.db10(np.mean(values) / metadata["rf_near_lo"]["expected_mean_v2_per_hz"])
-    rf_sigma = convergence.welch_sigma_db(values)
-    if abs(rf_error) >= max(convergence.FOLLOWING_WINDOW_MAX_DB, 5 * rf_sigma):
-        failures.append(f"RF neighbourhood PSD differs from calibrated prediction by "
-                        f"{rf_error:+.4f} dB (nominal sigma {rf_sigma:.4f} dB)")
-    transfer_error = runner.db10(np.mean([r["if_bnf_v2_per_hz"] for r in rows])
-                                 / np.mean([r["product_bnf_v2_per_hz"] for r in rows]))
-    if abs(transfer_error) >= convergence.FOLLOWING_WINDOW_MAX_DB:
-        failures.append(f"measured IF versus sampled RF times LO: {transfer_error:+.4f} dB")
+    rf_mean = np.mean(values)
+    rf_expected = metadata["rf_near_lo"]["expected_mean_v2_per_hz"]
+    rf_error = runner.db10(rf_mean / rf_expected) if rf_mean > 0 else None
+    rf_sigma = None
+    if all(value > 0 for value in values):
+        rf_sigma = convergence.welch_sigma_db(values)
+        if abs(rf_error) >= max(convergence.FOLLOWING_WINDOW_MAX_DB, 5 * rf_sigma):
+            failures.append(f"RF neighbourhood PSD differs from calibrated prediction by "
+                            f"{rf_error:+.4f} dB (nominal sigma {rf_sigma:.4f} dB)")
+    else:
+        failures.append("RF neighbourhood PSD is zero in at least one window (Welch uncertainty unavailable)")
+
+    if_mean = np.mean([r["if_bnf_v2_per_hz"] for r in rows])
+    product_mean = np.mean([r["product_bnf_v2_per_hz"] for r in rows])
+    transfer_error = None
+    if if_mean > 0 and product_mean > 0:
+        transfer_error = runner.db10(if_mean / product_mean)
+        if abs(transfer_error) >= convergence.FOLLOWING_WINDOW_MAX_DB:
+            failures.append(f"measured IF versus sampled RF times LO: {transfer_error:+.4f} dB")
+    else:
+        if if_mean == 0:
+            failures.append("IF B-NF band PSD is zero")
+        if product_mean == 0:
+            failures.append("RF-derived IF B-NF band PSD is zero")
     return {
         "rf_near_lo_error_db": rf_error, "rf_near_lo_nominal_sigma_db": rf_sigma,
         "if_vs_sampled_product_db": transfer_error,
