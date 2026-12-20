@@ -203,9 +203,11 @@ To inspect the 12.5 ps noise deck without running ngspice:
   record, the M3 Welch band power (Parseval 0.99–1.01 on every window, flat
   across the 13 bins), the M7 error (σ = 0.103 dB at 256 averages), M1/M4 on
   the gains (10⁻⁶ dB) and the stamped M6 factors all work on pinned
-  ngspice-46; both accounting controls and the under-averaged control fail on
-  exactly their own gate; the first-order-hold (`sinc⁴`) source response is
-  confirmed to 0.05 %.
+  ngspice-46; both accounting controls fail on exactly their own gate and the
+  under-averaged control fails the M7 count gate on both legs (its 64-window
+  s1 half also missed the answer by +0.52 dB, which is what 0.3 dB at
+  σ = 0.21 dB does about one time in ten); the first-order-hold (`sinc⁴`)
+  source response is confirmed to 0.05 %.
 - **Not established:** the lossless answer (Case B passes its gates
   at +1.2σ / +2.6σ, same sign again: +0.20 dB on average). Against the `sinc⁴` oracle each
   leg of Case A is inside the 0.30 dB tolerance (+0.29 and +0.26 dB) but on
