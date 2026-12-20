@@ -88,10 +88,11 @@ simulation times are under “Recorded runs”.
   discard, the first half of the window powers contributes to w1 and
   the next equal interval contributes to w2. Pooling these intervals across
   runs keeps both estimates aligned to the restart. An unpaired final
-  window contributes to the nominal mean only. SSB and DSB share a
-  following-window delta within a leg. For step halving the bench checks
-  both gain normalisations. It also compares each delta with three times
-  its statistical uncertainty.
+  window contributes to the nominal mean only. Each interval uses the
+  conversion gains from its corresponding tone window. SSB normalises by
+  the wanted gain and DSB by the sum of wanted and image gains. Each NF
+  must pass the settling and step-halving limits and the comparison with
+  three times the statistical uncertainty of the difference.
 - **Negative controls.** Each must exit 1 and record the gate that rejected it.
   - `image-dropped` — accounting: the image band's accounted share is removed
     from the measured output noise before the SSB factor is formed (image
@@ -194,15 +195,17 @@ To inspect the 12.5 ps noise deck without running ngspice:
 
 The five current evaluations reuse the two 100 ps measurements. All five
 exit 1 and write `pass=false`. The table gives the s1 readings in dB.
-Each JSON record includes the replay command and the s2 readings.
+Each JSON record includes the replay command, the s2 readings and the
+separate SSB and DSB settling deltas. For these measurements, the two
+deltas agree to four decimal places on each leg.
 
 | Evaluation | SSB measured / target | DSB measured / target | Additional observation | Record |
 |---|---:|---:|---|---|
-| `case-a-lossless` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Following-window deltas of 0.4306 dB (s1) and 0.2806 dB (s2) both fail. | [Replay](records/2026-12-20T005743742325Z-v4-case-a-lossless-replay-ts100ps.json) |
-| `case-b-added-noise` | 3.8191 / 4.7712 | 0.8088 / 1.7609 | Step halving fails at 0.1656 dB. Following-window deltas of 0.0772 dB (s1) and 0.0531 dB (s2) pass. | [Replay](records/2026-12-20T005743872635Z-v4-case-b-added-noise-replay-ts100ps.json) |
-| `image-dropped` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Dropping image noise puts −1.4452 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T005744010109Z-v4-image-dropped-replay-ts100ps.json) |
-| `dsb-as-ssb` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Substituting DSB puts −1.4310 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T005744143627Z-v4-dsb-as-ssb-replay-ts100ps.json) |
-| `case-a-lossless --averages 64` | 1.8029 / 3.0103 | -1.2074 / 0.0000 | Both legs fail the 256-average minimum. Each retains the first simulator run. | [Replay](records/2026-12-20T005744311576Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
+| `case-a-lossless` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Following-window deltas of 0.4306 dB (s1) and 0.2806 dB (s2) both fail. | [Replay](records/2026-12-20T011131245827Z-v4-case-a-lossless-replay-ts100ps.json) |
+| `case-b-added-noise` | 3.8191 / 4.7712 | 0.8088 / 1.7609 | Step halving fails at 0.1656 dB. Following-window deltas of 0.0772 dB (s1) and 0.0531 dB (s2) pass. | [Replay](records/2026-12-20T011131377349Z-v4-case-b-added-noise-replay-ts100ps.json) |
+| `image-dropped` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Dropping image noise puts −1.4452 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T011131541105Z-v4-image-dropped-replay-ts100ps.json) |
+| `dsb-as-ssb` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Substituting DSB puts −1.4310 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T011131706730Z-v4-dsb-as-ssb-replay-ts100ps.json) |
+| `case-a-lossless --averages 64` | 1.8029 / 3.0103 | -1.2074 / 0.0000 | Both legs fail the 256-average minimum. Each retains the first simulator run. | [Replay](records/2026-12-20T011131836069Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
 
 At 256 windows the s1 standard error is 0.1033 dB for Case A and 0.0998 dB
 for Case B. Against the hold prediction, Case A reads about 0.28 dB high
@@ -218,7 +221,9 @@ below retain the targets, exit codes and gate decisions of the original
 evaluation, in which Case B's replay passed against a step-dependent target.
 The five records from 00:36 UTC on December 20 used the fixed 290 K targets
 with a 3σ known-answer interval and compared halves of each whole leg for
-settling. The current evaluations above supersede both sets.
+settling. The 00:57 UTC replays used restart-aligned intervals and the
+1σ known-answer gate, but used w1 gains for both intervals. The current
+evaluations use the measured gains from each tone window.
 
 | Case | Invocation (`NGSPICE=<pinned ngspice-46> sim/ka3-ideal-multiplier-noise/`) | Exit / `pass` | Independent averages | SSB NF meas / expected (dB) | DSB NF meas / expected (dB) | 1-σ (dB) | Gate result | Wall clock (s) | Evidence record |
 |---|---|---|---|---|---|---|---|---|---|

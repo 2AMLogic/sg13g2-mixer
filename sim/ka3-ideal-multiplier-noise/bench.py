@@ -417,7 +417,8 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
     """Grade one case from the measured band powers and gains of both legs.
 
     ``legs[leg]`` carries ordered ``band_powers_w``, ``run_window_counts``,
-    ``bandwidth_hz`` and the linear ``gain_wanted`` / ``gain_image``.
+    ``bandwidth_hz`` and the linear ``gain_wanted`` / ``gain_image`` keyed by
+    tone window (w1, w2). The nominal NF uses w1 gains on each timestep.
     Returns (measured, deltas, failures).
     The honest SSB and DSB factors are always formed from the measured total
     with the stamped M6; a control then puts something else forward to the
@@ -432,7 +433,7 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
     for leg in runner.leg_steps():
         data = legs[leg]
         powers = data["band_powers_w"]
-        g_w, g_i = data["gain_wanted"], data["gain_image"]
+        g_w, g_i = data["gain_wanted"]["w1"], data["gain_image"]["w1"]
         bw = data["bandwidth_hz"]
         failures.extend(f"{leg} Parseval: {msg}" for msg in data.get("parseval_failures", []))
         n_out = math.fsum(powers) / len(powers)
@@ -514,15 +515,17 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
             "bias guard: both legs miss the known answer on the same side by more than "
             f"{BIAS_GUARD_SIGMAS:g} sigma ({guard[0]:.2f} and {guard[1]:.2f}): a systematic "
             f"bias of {deltas['known_answer_bias_db']:+.4f} dB is suspected, not scatter")
-    # F_DSB is F_SSB times a fixed gain ratio, so one band power carries both.
-    deltas["nf_step_halving_db"] = abs(s1["nf_ssb_db"] - s2["nf_ssb_db"])
-    deltas["nf_dsb_step_halving_db"] = abs(s1["nf_dsb_db"] - s2["nf_dsb_db"])
+    step_deltas = {band: abs(s1[f"nf_{band}_db"] - s2[f"nf_{band}_db"])
+                   for band in ("ssb", "dsb")}
+    deltas["nf_step_halving_db"] = step_deltas["ssb"]
+    deltas["nf_dsb_step_halving_db"] = step_deltas["dsb"]
     deltas["nf_step_halving_sigma_db"] = math.hypot(sigmas["s1"], sigmas["s2"])
-    step_delta = max(deltas["nf_step_halving_db"], deltas["nf_dsb_step_halving_db"])
+    step_delta = max(step_deltas.values())
     failures.extend(convergence.stat_delta_failures(
         step_delta, deltas["nf_step_halving_sigma_db"],
         name="NF step halving (s1/s2)"))
     deltas["nf_following_window_db"] = {}
+    deltas["nf_dsb_following_window_db"] = {}
     for leg in runner.leg_steps():
         data = legs[leg]
         powers = data["band_powers_w"]
@@ -536,31 +539,36 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
             w1.extend(powers[first:first + half])
             w2.extend(powers[first + half:first + 2 * half])
             first += count
-        step_check = step_delta if leg == "s1" else None
         if len(w1) < 2:
+            step_check = step_delta if leg == "s1" else None
             failures.extend(convergence.convergence_failures(None, step_check, name=f"{leg} NF"))
             continue
-        halves, sigma_halves = {}, {}
-        for name, part in (("w1", w1), ("w2", w2)):
+        window_nf = {"ssb": {}, "dsb": {}}
+        sigma_halves = {}
+        for window, part in (("w1", w1), ("w2", w2)):
             n_part = math.fsum(part) / len(part)
             factors = noise_factors({"source_wanted": n_part, "source_image": 0.0,
                                      "dut": 0.0, "load": 0.0},
-                                    data["bandwidth_hz"], data["gain_wanted"], data["gain_image"])
-            halves[name] = noisefactor.db(factors["ssb"])
-            sigma_halves[name] = convergence.welch_sigma_db(part)
-        delta = abs(halves["w1"] - halves["w2"])
+                                    data["bandwidth_hz"], data["gain_wanted"][window],
+                                    data["gain_image"][window])
+            for band, factor in factors.items():
+                window_nf[band][window] = noisefactor.db(factor)
+            sigma_halves[window] = convergence.welch_sigma_db(part)
         sigma_delta = math.hypot(*sigma_halves.values())
-        # Within one leg the SSB/DSB gain ratio is constant, so both figures
-        # have the same following-window delta. Across legs check the worse one.
-        failures.extend(convergence.convergence_failures(
-            delta, step_check, name=f"{leg} NF"))
-        deltas["nf_following_window_db"][leg] = delta
+        following = {band: abs(values["w1"] - values["w2"]) for band, values in window_nf.items()}
+        for band, delta in following.items():
+            name = f"{leg} {band.upper()} NF"
+            step_check = step_deltas[band] if leg == "s1" else None
+            failures.extend(convergence.convergence_failures(delta, step_check, name=name))
+            failures.extend(convergence.stat_delta_failures(
+                delta, sigma_delta, name=f"{name} following window (w1/w2)"))
+        deltas["nf_following_window_db"][leg] = following["ssb"]
+        deltas["nf_dsb_following_window_db"][leg] = following["dsb"]
         measured["following_window"][leg] = {
-            "nf_ssb_db": halves, "sigma_1sigma_db": sigma_halves,
-            "delta_db": delta, "sigma_delta_db": sigma_delta,
+            "nf_ssb_db": window_nf["ssb"], "nf_dsb_db": window_nf["dsb"],
+            "delta_db": following["ssb"], "dsb_delta_db": following["dsb"],
+            "sigma_1sigma_db": sigma_halves, "sigma_delta_db": sigma_delta,
             "n_independent": len(w1)}
-        failures.extend(convergence.stat_delta_failures(
-            delta, sigma_delta, name=f"{leg} NF following window (w1/w2)"))
     deltas["max_nf_error_db"] = max(
         abs(measured["legs"][leg]["error_db"]) for leg in runner.leg_steps())
     deltas["max_honest_ssb_error_db"] = max(
@@ -775,7 +783,9 @@ def main(argv=None):
     failures.extend(gain_failures)
     for leg in runner.leg_steps():
         for port in ("wanted", "image"):
-            legs[leg][f"gain_{port}"] = db_to_lin(gains[port][leg]["w1"]["python_dft_v"])
+            legs[leg][f"gain_{port}"] = {
+                window: db_to_lin(gains[port][leg][window]["python_dft_v"])
+                for window in ("w1", "w2")}
     expected_gain_db, gain_error_db, gain_failures = closed_form_gain_checks(gains)
     failures.extend(gain_failures)
 
@@ -838,7 +848,8 @@ def main(argv=None):
             **runner.protocol_common(),
             "noise_windows": ("each noise leg uses non-overlapping protocol windows. "
                               "For settling, w1 and w2 pool the first and following equal "
-                              "intervals within each run after its discard. "
+                              "intervals within each run after its discard. Each interval "
+                              "uses the corresponding tone window's wanted and image gains. "
                               "Measured run sizes are in run_window_counts."),
             "bins": {"if": runner.BIN_IF, "wanted": runner.BIN_RF, "image": BIN_IMAGE,
                      "lo": runner.BIN_LO},

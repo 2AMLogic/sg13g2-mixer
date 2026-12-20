@@ -49,7 +49,8 @@ def synthetic_leg(n, seed, *, added=False, step_s=0.0):
     z = np.random.default_rng(seed).normal(size=(n, dof))
     powers = oracle["n_out_w"] / dof * np.sum(z * z, axis=1)
     return {"band_powers_w": powers.tolist(), "bandwidth_hz": BW,
-            "gain_wanted": G, "gain_image": G, "parseval_failures": [],
+            "gain_wanted": {"w1": G, "w2": G}, "gain_image": {"w1": G, "w2": G},
+            "parseval_failures": [],
             "run_window_counts": [min(64, n - start) for start in range(0, n, 64)]}
 
 
@@ -197,7 +198,7 @@ class TestEvaluate(unittest.TestCase):
 
     def test_honest_dsb_is_graded_even_when_ssb_meets_its_target(self):
         legs = stable_legs(256)
-        legs["s2"]["gain_image"] = G * 2
+        legs["s2"]["gain_image"] = {"w1": G * 2, "w2": G * 2}
         measured, deltas, failures = ka3.evaluate(legs, "case-a-lossless", 0.0)
         self.assertAlmostEqual(measured["legs"]["s2"]["honest_ssb_error_db"], 0.0)
         self.assertAlmostEqual(deltas["nf_step_halving_db"], 0.0)
@@ -212,7 +213,7 @@ class TestEvaluate(unittest.TestCase):
         following = measured["following_window"]["s1"]
         self.assertGreater(following["delta_db"], 0.1)
         self.assertLess(following["delta_db"], 3 * following["sigma_delta_db"])
-        for gate in ("step-halving delta", "s1 NF: following-window delta"):
+        for gate in ("step-halving delta", "s1 SSB NF: following-window delta"):
             self.assertTrue(any(gate in msg for msg in failures), failures)
 
     def test_following_window_detects_a_transient_after_each_restart(self):
@@ -222,7 +223,7 @@ class TestEvaluate(unittest.TestCase):
         for leg in ("s1", "s2"):
             self.assertAlmostEqual(measured["legs"][leg]["error_db"], 0.0)
             self.assertAlmostEqual(deltas["nf_following_window_db"][leg], noisefactor.db(1.1 / 0.9))
-        self.assertEqual(sum("NF: following-window delta" in msg for msg in failures), 2, failures)
+        self.assertEqual(sum("NF: following-window delta" in msg for msg in failures), 4, failures)
 
     def test_nominal_sidebands_must_agree_within_one_sigma(self):
         step = 12.5e-12
@@ -488,7 +489,8 @@ def passing_record(n=256):
     legs, measured = stable_legs(n, step_s=12.5e-12), {}
     for leg, window_points in (("s1", 2 ** 19), ("s2", 2 ** 20)):
         density = np.mean(legs[leg]["band_powers_w"]) * runner.R_LOAD / BW
-        measured[leg] = dict(legs[leg], band_bins=13, psd={"enbw_bins": 1.5, "window_points": window_points},
+        measured[leg] = dict(legs[leg], gain_wanted=G, gain_image=G, band_bins=13,
+                             psd={"enbw_bins": 1.5, "window_points": window_points},
                              band_psd_mean_v2_per_hz=[density] * 13, parseval_ratio=[0.99, 1.01],
                              wall_clock_s={"noise_samples": n * window_points,
                                            "time_grid_max_error_steps": 1e-10})
@@ -616,6 +618,36 @@ class TestReplay(unittest.TestCase):
             self.assertEqual(record["measured"]["legs"][leg]["run_window_counts"], [64] * 4)
             self.assertAlmostEqual(record["deltas"]["nf_following_window_db"][leg],
                                    noisefactor.db(1.1 / 0.9))
+
+    def test_settling_uses_wanted_and_image_gains_from_each_window(self):
+        for ports, ssb_delta, dsb_delta in ((("wanted", "image"), 0.15, 0.15),
+                                            (("image",), 0.07, 0.11)):
+            with self.subTest(ports=ports):
+                source = passing_record()
+                for leg, data in source["measured"]["legs"].items():
+                    data["band_powers_w"] = [
+                        power * 10 ** ((-0.035 if i % 64 < 32 else 0.035) / 10)
+                        for i, power in enumerate(data["band_powers_w"])]
+                    for port in ports:
+                        tones = source["measured"]["gain_tone_amplitudes_v"][port][leg]
+                        for window, offset_db in (("w1", 0.04), ("w2", -0.04)):
+                            for reader in tones[window]["if"]:
+                                tones[window]["if"][reader] *= 10 ** (offset_db / 20)
+                code, record, _ = self._replay(source, [])
+                self.assertEqual(code, 1, record["failures"])
+                expected_failures = []
+                for leg in ("s1", "s2"):
+                    settling = record["measured"]["following_window"][leg]
+                    for band, delta, key in (("ssb", ssb_delta, "nf_following_window_db"),
+                                             ("dsb", dsb_delta, "nf_dsb_following_window_db")):
+                        windows = settling[f"nf_{band}_db"]
+                        self.assertAlmostEqual(windows["w2"] - windows["w1"], delta)
+                        self.assertAlmostEqual(record["deltas"][key][leg], delta)
+                        if delta >= 0.1:
+                            expected_failures.append(f"{leg} {band.upper()} NF")
+                self.assertCountEqual([msg.partition(":")[0] for msg in record["failures"]],
+                                      expected_failures)
+                self.assertTrue(all("following-window delta" in msg for msg in record["failures"]))
 
     def test_subset_replay_grades_only_retained_parseval_windows(self):
         for legacy in (False, True):
