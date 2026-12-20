@@ -10,6 +10,8 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-20
 
+- **PR #227**: feat: add the V5 design-cell B-CG bench and record its reading
+- **Issue #226** (closed): V5 first design cell: B-CG conversion gain of the Gilbert mixer at the typical corner with per-HBT model-validity report
 - **PR #224**: feat: add the SG13G2 Gilbert mixer and verify its DC bias
 - **Issue #222** (closed): Select SiGe HBT mixer and active input-balun topology and commit initial schematic sources and netlist (T1 item 1)
 - **PR #220**: test(sim): document the KA3 noise source calibration shortfall
