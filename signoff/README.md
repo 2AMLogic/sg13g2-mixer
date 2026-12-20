@@ -2,13 +2,27 @@
 
 Block-level attestation evidence for the T1 checklist
 (`docs/design-evidence-tiers.md`), produced and graded by `klt signoff` at the
-klt commit pinned for its job in `.github/workflows/ci.yml` (`--attest` is newer
+klt commits used by the jobs in `.github/workflows/ci.yml` (`--attest` is newer
 than the newest release wheel, so each pin is a commit, not a release). Items
 9 and 10 are pinned to different commits; see "Item 9: a separate producer
 pin" below.
 
 ## Files and what binds to what
 
+- `design-sources/inventory.json` and `design-sources/envelope.json` cover the
+  mixer generator and derived netlist. Item 1 uses the item-9 producer pin.
+  Its manifest anchor is the envelope's `provenance.input.content_hash`, the
+  combined digest of the generator, netlist and inventory. To reproduce the
+  attestation and run the netlist freshness check from the repository root:
+
+  ```sh
+  uvx --from "git+https://github.com/2AMLogic/klayout-tools@6bd18bbc8637f6d767b3c24e77bd5db7a39e4bbe" \
+    klt signoff --attest 1 --inventory signoff/design-sources/inventory.json \
+    --check signoff/design-sources/envelope.json
+  ```
+
+  After a design change, regenerate with `-o` in place of `--check`, then
+  copy the new set digest into `evidence."1".content_hash` in the manifest.
 - `repo-hygiene/inventory.json` — the item-10 attestation inventory: the files
   that must be present and the headless checks that must pass.
 - `repo-hygiene/envelope.json` — the item-10 evidence envelope produced from

@@ -2,6 +2,10 @@
   "block": "sg13g2-mixer",
   "kind": "analog",
   "evidence": {
+    "1": {
+      "file": "signoff/design-sources/envelope.json",
+      "content_hash": "sha256:0e798761b3760ede806dc3947e75d2d70e3957ad1d900ff6fe045e5c1fad57ee"
+    },
     "10": {
       "_comment": "content_hash is klt's binding anchor for this item: it pins signoff/repo-hygiene/inventory.json (the envelope's provenance.input), and is NOT the hash of the file named beside it.",
       "file": "signoff/repo-hygiene/envelope.json",

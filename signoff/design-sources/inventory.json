@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 1,
+  "sources": ["design/generate.py"],
+  "derived": [
+    {
+      "path": "design/mixer.spice",
+      "generator": "python3 -I design/generate.py",
+      "check": {"argv": ["python3", "-I", "design/generate.py", "--check"]}
+    }
+  ]
+}

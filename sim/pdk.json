@@ -3,6 +3,9 @@
   "fetch_method": "klayout-tools scripts/fetch-ihp-sg13g2.sh (2AMLogic/klayout-tools)",
   "pdk_root_layout": "PDK_ROOT/ihp-sg13g2 (open_pdks-shaped install, klt pdk find/list convention)",
   "devices_used_so_far": {
-    "npn13G2": "native ngspice VBIC (level=9) subckt in sg13g2_hbt_mod.lib, loaded through cornerHBT.lib sections; no OSDI. Used only by sim/smoke-hbt/."
+    "npn13G2": "Native ngspice VBIC in cornerHBT.lib, used by smoke-hbt and the mixer's RF pair and switching quad.",
+    "sg13_lv_nmos": "Mixer tail sink, quasi-static PSP103 through cornerMOSlv.lib.",
+    "rppd": "Mixer terminations, bias dividers and collector loads through cornerRES.lib and R3_CMC.",
+    "cap_cmim": "Mixer RF coupling and reference-base bypass through cornerCAP.lib."
   }
 }

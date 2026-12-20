@@ -94,7 +94,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
-        "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
+        "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
       },
       {
         "check": "present",
@@ -150,7 +150,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
-        "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
+        "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
       },
       {
         "check": "present",
@@ -222,7 +222,7 @@
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
-        "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
+        "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
       },
       {
         "check": "present",
@@ -310,7 +310,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
-        "content_hash": "sha256:a608563cef4a694e34c0bfe4e5dd5a1d407c4841ca5269123a1956ac3f3a6194"
+        "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
       },
       {
         "check": "command",

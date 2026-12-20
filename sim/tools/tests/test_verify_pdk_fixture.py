@@ -88,6 +88,21 @@ class FixtureGate(unittest.TestCase):
     def test_clean_tree_passes(self):
         self.assertEqual(verify_pdk.verify(self.root, self.load_artifact()), [])
 
+    def test_mixer_profile_extends_the_default_closure(self):
+        artifact = self.load_artifact()
+        extra = "models/passives.lib"
+        path = os.path.join(self.install, extra)
+        with open(path, "w") as f:
+            f.write(".include leaf_a.lib\n")
+        artifact["profiles"] = {"mixer": {"model_libs": [extra],
+                                          "files": {extra: verify_pdk.sha256(path)}}}
+        self.assertEqual(verify_pdk.verify(self.root, artifact, "mixer"), [])
+        with open(path, "a") as f:
+            f.write("* tampered\n")
+        self.assertEqual(verify_pdk.verify(self.root, artifact), [])
+        self.assertEqual(verify_pdk.verify(self.root, artifact, "mixer"),
+                         [f"sha256 mismatch: {extra}"])
+
     def test_cli_clean_run_exits_zero(self):
         r = self.cli()
         self.assertEqual(r.returncode, 0, r.stderr)
