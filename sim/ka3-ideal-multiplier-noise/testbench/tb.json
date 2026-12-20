@@ -1,0 +1,13 @@
+{
+  "name": "ka3-ideal-multiplier-noise",
+  "kind": "known-answer",
+  "check": "spec/target-spec.md 'Known-answer validation' case 3 (noise): ideal multiplier fed from the 290 K 50 ohm source has SSB NF 3.01 dB (image noise folds in) and DSB NF 0 dB within the stated statistical error; a second case adds an output noise generator of known PSD and returns the closed-form NF",
+  "validation_step": "V4",
+  "dut": "behavioural multiplier B-source (v(if) = k*V(rw)*V(lo)) fed from one 50 ohm Thevenin source whose explicit TRNOISE voltage source sits at 290 K, ideal sinusoidal LO 0.2236 V peak, R9 IF load; no semiconductor models, no PDK",
+  "corner": "single corner, nominal (behavioural elements carry no PVT)",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh",
+  "negative_case": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh --case image-dropped",
+  "entrypoint": "sim/ka3-ideal-multiplier-noise/bench.py",
+  "deck_dump": "python3 sim/ka3-ideal-multiplier-noise/bench.py --dump-deck",
+  "records_dir": "sim/ka3-ideal-multiplier-noise/records"
+}

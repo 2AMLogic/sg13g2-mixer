@@ -1,0 +1,573 @@
+{
+  "bench": "ka3-ideal-multiplier-noise",
+  "case": "case-a-lossless",
+  "check": "spec/target-spec.md 'Known-answer validation' case 3 (noise): ideal multiplier fed from the 290 K 50 ohm source has SSB NF 3.01 dB (image noise folds in) and DSB NF 0 dB within the stated statistical error; a second case adds an output noise generator of known PSD and returns the closed-form NF",
+  "command": "sim/ka3-ideal-multiplier-noise/run.sh --case case-a-lossless --from-record sim/ka3-ideal-multiplier-noise/records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json --averages 64 --noise-step 100",
+  "control": null,
+  "corner": "single corner, nominal (behavioural elements carry no PVT)",
+  "date": "2026-12-19",
+  "deltas": {
+    "following_window_db": 1.228408044786364e-06,
+    "gain_closed_form_db": 3.0140514688525855e-06,
+    "known_answer_bias_db": 0.40553607690251203,
+    "known_answer_sigmas": [
+      2.4700239725819855,
+      1.3337199531621122
+    ],
+    "m1_deck_vs_python_db": 6.027797960849236e-07,
+    "max_honest_ssb_error_db": 0.5163753240293325,
+    "max_nf_error_db": 0.5163753240293325,
+    "nf_following_window_db": {
+      "s1": 0.47289948463081144,
+      "s2": 0.26459220151342877
+    },
+    "nf_step_halving_db": 0.2216795655274293,
+    "nf_step_halving_sigma_db": 0.30418321806791415,
+    "step_halving_db": 3.6852236131061933e-06
+  },
+  "elements": "behavioural (multiplier B-source, TRNOISE voltage sources, resistors, capacitor; no semiconductor models, no PDK)",
+  "expected": {
+    "closed_form_gain_db": -26.0208639723521,
+    "control": null,
+    "figure_under_test": "ssb",
+    "formula": "N_out = k_B T B G_w sinc^4(pi f_w TS) + k_B T B G_i sinc^4(pi f_i TS) + S_add B for a source at T; F_SSB = N_out / (k_B 290 B G_w); F_DSB = N_out / (k_B 290 B (G_w + G_i)), gains measured",
+    "gate": "the 290 K SSB answer of known-answer check 3, compared with nf_under_test_db: the honest SSB figure, or a control's substitute",
+    "lossless_equal_sideband_ssb_db": 3.010299956639812,
+    "source_temperature_k": 290.0
+  },
+  "failures": [
+    "s1 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count)",
+    "s1 SSB known answer: put forward 1.8029 dB vs expected 1.2865 dB, error +0.5164 dB >= tolerance 0.3000 dB",
+    "s2 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count)"
+  ],
+  "kind": "simulated",
+  "measured": {
+    "following_window": {
+      "s1": {
+        "delta_db": 0.47289948463081144,
+        "n_independent": 32,
+        "nf_ssb_db": {
+          "w1": 1.5600138782313877,
+          "w2": 2.032913362862199
+        },
+        "sigma_1sigma_db": {
+          "w1": 0.3667632808914256,
+          "w2": 0.2198979748730063
+        },
+        "sigma_delta_db": 0.42763351548199785
+      },
+      "s2": {
+        "delta_db": 0.26459220151342877,
+        "n_independent": 32,
+        "nf_ssb_db": {
+          "w1": 1.7114989696491223,
+          "w2": 1.4469067681356935
+        },
+        "sigma_1sigma_db": {
+          "w1": 0.2948031977755413,
+          "w2": 0.3342615001388587
+        },
+        "sigma_delta_db": 0.44569011195422
+      }
+    },
+    "gain_tone_amplitudes_v": {
+      "image": {
+        "s1": {
+          "w1": {
+            "if": {
+              "deck_fft_v": 0.0007070852,
+              "python_dft_v": 0.0007070851921350481
+            }
+          },
+          "w2": {
+            "if": {
+              "deck_fft_v": 0.0007070853,
+              "python_dft_v": 0.0007070852821844409
+            }
+          }
+        },
+        "s2": {
+          "w1": {
+            "if": {
+              "deck_fft_v": 0.0007070852,
+              "python_dft_v": 0.0007070852490700096
+            }
+          },
+          "w2": {
+            "if": {
+              "deck_fft_v": 0.0007070853,
+              "python_dft_v": 0.0007070852602614768
+            }
+          }
+        }
+      },
+      "wanted": {
+        "s1": {
+          "w1": {
+            "if": {
+              "deck_fft_v": 0.000707085,
+              "python_dft_v": 0.0007070850394512096
+            }
+          },
+          "w2": {
+            "if": {
+              "deck_fft_v": 0.0007070851,
+              "python_dft_v": 0.0007070851300047505
+            }
+          }
+        },
+        "s2": {
+          "w1": {
+            "if": {
+              "deck_fft_v": 0.0007070853,
+              "python_dft_v": 0.000707085270237127
+            }
+          },
+          "w2": {
+            "if": {
+              "deck_fft_v": 0.0007070853,
+              "python_dft_v": 0.0007070852814913697
+            }
+          }
+        }
+      }
+    },
+    "gains_db": {
+      "image": {
+        "s1": {
+          "w1": {
+            "deck_fft_v": -26.02086501420951,
+            "python_dft_v": -26.02086511082319
+          },
+          "w2": {
+            "deck_fft_v": -26.020863785801815,
+            "python_dft_v": -26.0208640046495
+          }
+        },
+        "s2": {
+          "w1": {
+            "deck_fft_v": -26.02086501420951,
+            "python_dft_v": -26.020864411429713
+          },
+          "w2": {
+            "deck_fft_v": -26.020863785801815,
+            "python_dft_v": -26.020864273952867
+          }
+        },
+        "wall_s": {
+          "s1": null,
+          "s2": null
+        }
+      },
+      "wanted": {
+        "s1": {
+          "w1": {
+            "deck_fft_v": -26.020867471025426,
+            "python_dft_v": -26.02086698640357
+          },
+          "w2": {
+            "deck_fft_v": -26.02086624261738,
+            "python_dft_v": -26.020865874036645
+          }
+        },
+        "s2": {
+          "w1": {
+            "deck_fft_v": -26.020863785801815,
+            "python_dft_v": -26.020864151411217
+          },
+          "w2": {
+            "deck_fft_v": -26.020863785801815,
+            "python_dft_v": -26.020864013163237
+          }
+        },
+        "wall_s": {
+          "s1": null,
+          "s2": null
+        }
+      }
+    },
+    "legs": {
+      "s1": {
+        "band_bins": 13,
+        "band_powers_w": [
+          2.4140650415160352e-17,
+          4.65205558014569e-17,
+          3.077643283898832e-17,
+          3.719715356558427e-17,
+          3.3053788904387596e-17,
+          1.6532895756057462e-17,
+          1.5968075895648962e-17,
+          2.3662854379461575e-17,
+          2.884211028700731e-17,
+          2.8273790596138276e-17,
+          3.104069017145606e-17,
+          3.979501251870218e-17,
+          4.3334779325203885e-17,
+          2.1554991944641915e-17,
+          2.647884868752303e-17,
+          1.2124097075826982e-17,
+          1.523235062232611e-17,
+          4.378247358534884e-17,
+          2.68095802182746e-17,
+          1.5799663441086526e-17,
+          1.499174639394661e-17,
+          2.7545132622167786e-17,
+          1.1915220484188985e-17,
+          2.038666996591439e-17,
+          4.6290959770671845e-17,
+          1.2570460711309144e-17,
+          6.314645826642416e-17,
+          2.6343866096909394e-17,
+          6.308503475049811e-17,
+          2.4817905298868927e-17,
+          1.6522831476568448e-17,
+          2.1395822060901476e-17,
+          2.2452815911848386e-17,
+          2.596583559873467e-17,
+          2.0538893478724622e-17,
+          2.4271247366608365e-17,
+          2.896838740142251e-17,
+          3.4144947396270376e-17,
+          2.9697894071631186e-17,
+          2.450974536823679e-17,
+          3.3673779101795156e-17,
+          2.9924174746808555e-17,
+          2.9851153981622204e-17,
+          2.4252779939734966e-17,
+          4.015190055608025e-17,
+          4.9596575578949716e-17,
+          3.4609149041507643e-17,
+          2.995576465071989e-17,
+          3.524055409645886e-17,
+          3.799662704983702e-17,
+          4.1310416181159694e-17,
+          4.775298371720767e-17,
+          2.798273807129329e-17,
+          2.7282565536531554e-17,
+          2.933042968631042e-17,
+          2.6868228835354498e-17,
+          4.228637079582693e-17,
+          3.8246690980673183e-17,
+          2.0377694754377662e-17,
+          2.3092218300561248e-17,
+          2.0995227072791057e-17,
+          3.063935675980088e-17,
+          2.4035025379750725e-17,
+          5.860824868121726e-17
+        ],
+        "band_psd_mean_v2_per_hz": [
+          1.3863961352157402e-20,
+          1.3759962479790555e-20,
+          1.4588999520953808e-20,
+          1.5221336528250664e-20,
+          1.5156931244608916e-20,
+          1.47582747583484e-20,
+          1.5208078994187038e-20,
+          1.4176606839089407e-20,
+          1.436692737657012e-20,
+          1.3493356993339431e-20,
+          1.3838735823669715e-20,
+          1.5215341095799287e-20,
+          1.353480612997008e-20
+        ],
+        "bandwidth_hz": 1983642.578125,
+        "contributions_w": {
+          "dut": 0.0,
+          "load": 0.0,
+          "source_image": 1.5084418279209096e-17,
+          "source_wanted": 1.4986571158579932e-17
+        },
+        "error_db": 0.5163753240293325,
+        "error_sigmas": 2.4700239725819855,
+        "expected_dsb_db": -1.7237790736531418,
+        "expected_ssb_db": 1.2865218207769613,
+        "figure_under_test": "ssb",
+        "gain_image": 0.00249984734468329,
+        "gain_wanted": 0.0024998462650785945,
+        "honest_ssb_error_db": 0.5163753240293325,
+        "known_answer_tolerance_db": 0.3,
+        "n_independent": 64,
+        "n_out_w": 3.007098943778903e-17,
+        "nf_dsb_db": -1.2074037496238086,
+        "nf_ssb_db": 1.8028971448062938,
+        "nf_under_test_db": 1.8028971448062938,
+        "parseval_ratio": [
+          0.9838523301857742,
+          1.0172728872509806
+        ],
+        "psd": {
+          "df_hz": 152587.890625,
+          "enbw_bins": 1.5,
+          "enbw_hz": 228881.8359375,
+          "fs_hz": 80000000000.0,
+          "window": "hann",
+          "window_points": 524288
+        },
+        "sigma_1sigma_db": 0.2090568066388242,
+        "wall_clock_s": {
+          "ngspice_s": null,
+          "noise_samples": 134217728,
+          "read_welch_s": null,
+          "time_grid_max_error_steps": 1.8273984912111697e-09
+        }
+      },
+      "s2": {
+        "band_bins": 13,
+        "band_powers_w": [
+          2.2739003817026964e-17,
+          4.919872525427974e-17,
+          4.091840550680116e-17,
+          2.3464504846440912e-17,
+          1.668613973000874e-17,
+          2.74312062112901e-17,
+          3.767291494480197e-17,
+          3.1200961099648775e-17,
+          4.5944697802059604e-17,
+          3.005977830783167e-17,
+          1.5147154524768365e-17,
+          3.200298797539097e-17,
+          1.8113170243088547e-17,
+          4.708780878663023e-17,
+          2.5883880980676112e-17,
+          3.148550949191614e-17,
+          4.283347045605014e-17,
+          1.5325946226510098e-17,
+          3.3191292139847425e-17,
+          1.435599103790128e-17,
+          1.1352023032280985e-17,
+          1.1756994486637228e-17,
+          3.503549339317281e-17,
+          3.178746759800315e-17,
+          2.198809555347274e-17,
+          2.4519237268064723e-17,
+          2.345331032555837e-17,
+          2.338518471773852e-17,
+          4.009332230493018e-17,
+          4.596180020870748e-17,
+          4.7451768076707484e-17,
+          2.4704432250967764e-17,
+          4.661438070947217e-17,
+          3.8461556313828773e-17,
+          3.2052266808396076e-17,
+          2.4580039565502746e-17,
+          1.7994086072685046e-17,
+          2.8726821513983156e-17,
+          2.2085511323056433e-17,
+          1.497536747916254e-17,
+          2.4009248837480518e-17,
+          1.7816577400829586e-17,
+          4.669781933853132e-17,
+          1.9011776672810766e-17,
+          3.914773165384024e-17,
+          1.897646290509149e-17,
+          2.0965474354110368e-17,
+          2.4977922729298972e-17,
+          2.5045803240997666e-17,
+          1.667406743907002e-17,
+          2.96061204862743e-17,
+          4.076505531046953e-17,
+          4.31985841764504e-17,
+          1.2734605736922124e-17,
+          1.97298244707579e-17,
+          5.657308749670076e-17,
+          4.0140211283610666e-17,
+          2.543749697966654e-17,
+          1.4432556375595626e-17,
+          2.5189477497705297e-17,
+          4.9050384458963133e-17,
+          1.1561768518689115e-17,
+          2.5113028649435053e-17,
+          1.4196122968796546e-17
+        ],
+        "band_psd_mean_v2_per_hz": [
+          1.389403700092026e-20,
+          1.3694697470629182e-20,
+          1.326062265831363e-20,
+          1.3461808063126596e-20,
+          1.5413547976031312e-20,
+          1.4422487203454267e-20,
+          1.316520543722835e-20,
+          1.42225274178669e-20,
+          1.514903960527614e-20,
+          1.4788227429733836e-20,
+          1.4309677961247013e-20,
+          1.493949695987982e-20,
+          1.5091731656523765e-20
+        ],
+        "bandwidth_hz": 1983642.578125,
+        "contributions_w": {
+          "dut": 0.0,
+          "load": 0.0,
+          "source_image": 1.4333781735597364e-17,
+          "source_wanted": 1.4240810723268187e-17
+        },
+        "error_db": 0.29469682977569156,
+        "error_sigmas": 1.3337199531621122,
+        "expected_dsb_db": -1.7237790771273924,
+        "expected_ssb_db": 1.286520749503173,
+        "figure_under_test": "ssb",
+        "gain_image": 0.002499847747261987,
+        "gain_wanted": 0.002499847896931554,
+        "honest_ssb_error_db": 0.29469682977569156,
+        "known_answer_tolerance_db": 0.3,
+        "n_independent": 64,
+        "n_out_w": 2.857459245886555e-17,
+        "nf_dsb_db": -1.4290822473517009,
+        "nf_ssb_db": 1.5812175792788645,
+        "nf_under_test_db": 1.5812175792788645,
+        "parseval_ratio": [
+          0.9838872719118031,
+          1.01915101226824
+        ],
+        "psd": {
+          "df_hz": 152587.890625,
+          "enbw_bins": 1.5,
+          "enbw_hz": 228881.8359375,
+          "fs_hz": 160000000000.0,
+          "window": "hann",
+          "window_points": 1048576
+        },
+        "sigma_1sigma_db": 0.22095855211357965,
+        "wall_clock_s": {
+          "ngspice_s": null,
+          "noise_samples": 268435456,
+          "read_welch_s": null,
+          "time_grid_max_error_steps": 3.9958028361821785e-09
+        }
+      }
+    },
+    "summary": {
+      "error_db": 0.5163753240293325,
+      "expected_ssb_db": 1.2865218207769613,
+      "figure_under_test": "ssb",
+      "honest_ssb_error_db": 0.5163753240293325,
+      "n_independent": 64,
+      "nf_dsb_db": -1.2074037496238086,
+      "nf_ssb_db": 1.8028971448062938,
+      "nf_under_test_db": 1.8028971448062938,
+      "sigma_1sigma_db": 0.2090568066388242
+    }
+  },
+  "pass": false,
+  "protocol": {
+    "added_output_noise": {
+      "calibration": null,
+      "present": false,
+      "s_add_v2_per_hz": 0.0
+    },
+    "bins": {
+      "if": 64,
+      "image": 15872,
+      "lo": 15936,
+      "wanted": 16000
+    },
+    "independent_averages": 64,
+    "legs": {
+      "s1": "12.5 ps",
+      "s2": "6.25 ps"
+    },
+    "nf_band_hz": [
+      8765625.0,
+      10765625.0
+    ],
+    "noise_source": {
+      "amplitude": "NA = sqrt(2 k_B T R / TS) per port, R = 50 ohm",
+      "fixed_under_step_halving": true,
+      "model": "ngspice TRNOISE(NA TS): linear interpolation of Gaussian values of rms NA at knots TS apart",
+      "one_sided_psd": "2 NA^2 TS sinc^4(pi f TS) V^2/Hz (first-order hold) = 4 k_B T R at low f",
+      "response_at_image": 0.6745790399519281,
+      "response_at_wanted": 0.6702035811542663,
+      "response_db_at_wanted": -1.7379325589289674,
+      "seed": "none: ngspice-46 trnoise is not seed-reproducible (setseed and set rndseed tested; runs differ)"
+    },
+    "noise_step_ps": 100.0,
+    "noise_windows": "each noise leg is --averages non-overlapping protocol windows, simulated as consecutive runs of at most 64 windows (an ngspice vector cannot hold all 256 at once), each after the settling discard; w1/w2 are the first and second half; the gain legs use the two protocol windows w1 (analysis) and w2 (following)",
+    "ports": {
+      "lo": "ideal sinusoid 0.2236 V peak (row-R3 per-side equivalent), low-side",
+      "load": "R9: 1000 ohm || 2 pF, noiseless (an ideal voltage source has no load-noise contribution)",
+      "rf": "one 50 ohm Thevenin source at 290 K, open-circuit at the multiplier; broadband, so it terminates the wanted and the image band alike",
+      "wanted": "50 ohm Thevenin source at 290 K, open-circuit at the multiplier"
+    },
+    "psd_window": "periodic Hann (M3 one_sided_psd), per-window Parseval check",
+    "reference_temperature_k": 290.0,
+    "settle_discard_s": 3.2768e-06,
+    "sideband": "SSB noise figure graded (row R6); DSB reported beside it, labelled",
+    "step_halved_s": 6.25e-12,
+    "step_s": 1.25e-11,
+    "tones_hz": {
+      "if": 9765625.0,
+      "image": 2421875000.0,
+      "lo": 2431640625.0,
+      "wanted": 2441406250.0
+    },
+    "window_points": 524288,
+    "window_s": 6.5536e-06,
+    "windows": {
+      "w1": "analysis",
+      "w2": "following"
+    }
+  },
+  "replay": {
+    "note": "no simulator ran: band powers and gains are re-read from the source record and only the evaluation is repeated",
+    "source_case": "case-a-lossless",
+    "source_command": "sim/ka3-ideal-multiplier-noise/run.sh --case case-a-lossless --noise-step 100",
+    "source_date": "2026-12-19",
+    "source_failures": [
+      "s1 SSB known answer: put forward 1.5793 dB vs expected 2.1484 dB, error -0.5691 dB >= tolerance 0.3000 dB",
+      "s2 SSB known answer: put forward 1.5474 dB vs expected 2.1484 dB, error -0.6010 dB >= tolerance 0.3000 dB"
+    ],
+    "source_independent_averages": 256,
+    "source_pass": false,
+    "source_record": "2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json",
+    "windows_kept_per_leg": 64
+  },
+  "schema": 1,
+  "scope": "validation of the B-NF measurement method only (not transistor-level performance or tier award)",
+  "statistical_gate": {
+    "applies_to": "the band-power estimate of each leg and its following-window and step-halving deltas; the fixed 0.1 dB M4 bounds apply to the conversion gains",
+    "delta_sigma_multiple": 3.0,
+    "min_independent_averages": 256,
+    "sigma_max_db": 0.3
+  },
+  "tolerances": {
+    "bias_guard": {
+      "rule": "both legs beyond this many sigma on the same side: fail (a bias, not scatter)",
+      "sigma_multiple": 2.0
+    },
+    "following_window": 0.1,
+    "known_answer": {
+      "max_db": 0.3,
+      "rule": "min(3 sigma, 0.3 dB): the tighter of 3 x the recorded 1-sigma error and the protocol statistical-error ceiling",
+      "sigma_multiple": 3.0
+    },
+    "m1_deck_vs_python": 0.05,
+    "step_halving": 0.1
+  },
+  "toolchain": {
+    "ngspice": "** ngspice-46 : Circuit level simulation program",
+    "numpy": "2.5.5",
+    "python": "3.12.3"
+  },
+  "wall_clock_s": {
+    "per_leg": {
+      "s1": {
+        "gain_image_ngspice_s": null,
+        "gain_wanted_ngspice_s": null,
+        "ngspice_s": null,
+        "noise_samples": 134217728,
+        "read_welch_s": null,
+        "time_grid_max_error_steps": 1.8273984912111697e-09
+      },
+      "s2": {
+        "gain_image_ngspice_s": null,
+        "gain_wanted_ngspice_s": null,
+        "ngspice_s": null,
+        "noise_samples": 268435456,
+        "read_welch_s": null,
+        "time_grid_max_error_steps": 3.9958028361821785e-09
+      }
+    },
+    "post_processing": 0.0001611979678273201,
+    "total": 0.0008747829124331474
+  }
+}

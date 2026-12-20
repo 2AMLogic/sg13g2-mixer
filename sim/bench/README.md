@@ -1,4 +1,4 @@
-# sim/bench — known-answer bench library (V3)
+# sim/bench — known-answer bench library (V3, V4)
 
 The shared, band-independent parts of this repo's measurement bench, per
 [record 0002](../../spec/decision-records/0002-shared-bench-mechanics.md).
@@ -12,17 +12,18 @@ a stamped mechanic anywhere in this repo.
 | M3 window / PSD normalisation + cross-checks | stamped copy | [`lib/psd.py`](lib/psd.py) |
 | shared preamble (constants, exceptions) for M3/M6 | stamped copy | [`lib/nfcommon.py`](lib/nfcommon.py) |
 | M4 settling / convergence gate | written here | [`lib/convergence.py`](lib/convergence.py) |
+| M5 IM3 / IIP3 slope fit | stamped copy | [`lib/iip3.py`](lib/iip3.py), wrapped by the local [`lib/iip3_crosscheck.py`](lib/iip3_crosscheck.py) |
+| M6 SSB/DSB noise factors and closed-form known answers | stamped copy | [`lib/noisefactor.py`](lib/noisefactor.py) |
+| M7 Welch 1-σ statistical error and its gate | written here | [`lib/convergence.py`](lib/convergence.py) |
 
-M5 (IIP3 slope fit) and M6/M7 (noise factors, statistical interval) are
-V4 mechanics (record 0002 decides their masters; they land with the V4
-benches and are named here only so the table stays complete).
-
-Stamped copies (`coherence.py`, `psd.py`, `nfcommon.py`) are **verbatim**:
-never edit them in place. An improvement belongs upstream
-(`2AMLogic/sg13g2-sat-rx`), or in a local wrapper; `reuse.lock.json`
-(schema 2) records each copy's commit, symbols and hashes, and a local edit
-shows up as a hash mismatch. M1 and M4 are written here *because* their
-load-bearing content is this repo's convention and protocol numbers.
+Stamped copies (`coherence.py`, `psd.py`, `nfcommon.py`, `iip3.py`,
+`noisefactor.py`) are **verbatim**: never edit them in place. An improvement
+belongs upstream (`2AMLogic/sg13g2-sat-rx`), or in a local wrapper;
+`reuse.lock.json` (schema 2) records each copy's commit, symbols and hashes,
+and a local edit shows up as a hash mismatch. M1, M4 and M7 are written here
+*because* their load-bearing content is this repo's convention and protocol
+numbers. `noisefactor.py` defaults to upstream's `T0_K` (300.15 K); row R6
+is 290 K, so every B-NF call site passes `t0=290.0` explicitly.
 
 ## Dependencies
 
@@ -31,8 +32,16 @@ third-party Python dependency, declared in
 [`requirements.txt`](requirements.txt). CI installs it into a venv; the
 bench cold start does the same via `sim/bench/mkenv.sh` (worktree-local
 `.tools/`, never a host-wide install). Everything else — `coherent.py`,
-`convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `runner.py` — is
-standard library only.
+`convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
+`lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py` — is standard
+library only.
+
+## Benches (V4: known-answer checks 3 and 4)
+
+| Bench | Spec check | What it proves |
+|---|---|---|
+| [`../ka3-ideal-multiplier-noise/`](../ka3-ideal-multiplier-noise/) | 3 | ideal multiplier fed from the 290 K 50 Ω source: SSB NF 3.01 dB (image noise folds in) and DSB NF 0 dB within the stated statistical error; an added output noise generator of known PSD returns the closed-form NF |
+| [`../ka4-polynomial-iip3/`](../ka4-polynomial-iip3/) | 4 | ideal multiplier behind a cubic: IIP3 within 0.5 dB with the 3:1 IM3 slope |
 
 ## Benches (V3: known-answer checks 1, 2, 5)
 
