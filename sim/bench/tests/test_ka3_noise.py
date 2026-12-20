@@ -353,8 +353,11 @@ class TestSourceCalibration(unittest.TestCase):
 
         for rf_quiet, if_quiet in ((True, True), (True, False), (False, True)):
             with self.subTest(rf_quiet=rf_quiet, if_quiet=if_quiet), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp, "work")
+
                 def fake_ngspice(_ngspice, deck, workdir, tag):
                     directory = Path(workdir)
+                    self.assertEqual(directory.parent, work)
                     (directory / f"deck-{tag}.cir").write_text(deck)
                     write_raw(directory / "rf.raw", quiet if rf_quiet else rf, dt,
                               runner.DISCARD_S, vector="v(rw)")
@@ -362,14 +365,17 @@ class TestSourceCalibration(unittest.TestCase):
                     return "", 0.5
 
                 record_path = Path(tmp, "calibration.json")
-                args = ["source_calibration.py", "--windows", "2", "--workdir", tmp,
+                args = ["source_calibration.py", "--windows", "2", "--workdir", os.path.relpath(work),
                         "--record", str(record_path)]
                 with mock.patch.object(sys, "argv", args), \
+                     mock.patch.object(tempfile, "TemporaryDirectory", wraps=tempfile.TemporaryDirectory) as run_dir, \
                      mock.patch.object(runner, "require_pinned_ngspice", return_value="ngspice-46 fake"), \
                      mock.patch.object(runner, "run_ngspice", side_effect=fake_ngspice), \
                      contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(self.probe.main(), 1)
 
+                # Python 3.10 preserves a relative dir; newer versions resolve it.
+                self.assertEqual(Path(run_dir.call_args.kwargs["dir"]), work)
                 record = json.loads(record_path.read_text())
                 self.assertIs(record["pass"], False)
                 measured = record["measured"]

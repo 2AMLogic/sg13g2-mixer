@@ -178,7 +178,7 @@ def main():
         return 0
     version = runner.require_pinned_ngspice(args.ngspice, "KA3 source calibration")
     os.makedirs(args.workdir, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=args.workdir, prefix="source-") as tmp:
+    with tempfile.TemporaryDirectory(dir=os.path.abspath(args.workdir), prefix="source-") as tmp:
         _, wall = runner.run_ngspice(args.ngspice, deck, tmp, "calibration")
         record = make_record(Path(tmp), version, wall, args.noise_step, args.leg, args.windows)
     path = runner.save_bench_record(ka3.HERE, args.record, record,
