@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""V5 -- first design cell: B-CG conversion gain of ``design/mixer.spice``.
+
+Validation step V5 (``spec/target-spec.md``, validation plan): one cell of
+the committed Gilbert mixer (``sg13g2_mixer``, record 0006) at the typical
+corner, measured with the B-CG protocol on the shared bench mechanics
+(record 0002): the 12.5 ps step with a 6.25 ps halved leg, a 2^19-point
+rectangular window of coherent tones, the analysis window and the following
+window, >= 2 us of settling discarded. RF is the R2 50 ohm source at
+-40 dBm available and at the 6 dB lower step; the LO is the R3 differential
+source (2 x 50 ohm, 0 dBm available, low side, sine); the load is R9
+(1 k || 2 pF across IF_P / IF_N). No balun is used: the single-ended RF pin
+drives the on-chip active phase splitter that record 0006 selects.
+
+The record carries what the spec's model-validity rule demands: per HBT,
+the peak and the low excursions of ``vce``, ``vbe`` and ``ic/Nx`` over the
+analysis window with an inside / outside flag, the LO-on tail-sink margin
+(record 0006), the DC power from the same run, the image-bin level, the
+simulator and PDK pins, the timestep and the measured wall-clock per leg.
+It is a reading of R5 at one corner: no row is claimed met here.
+
+Every leg is one ``ngspice -b`` under a wall-clock cap stated in the README
+before launch. A leg that reaches the cap is killed, the bench stops and
+writes a record that says so; no partial number is reported as CG.
+
+Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
+       bench.py [--discard-windows K] [--cap-minutes M]
+       bench.py --dump-deck
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from design.generate import HBTS, NETLIST, PORTS, check_netlist   # noqa: E402
+from sim.bench import runner                                     # noqa: E402
+from sim.bench.lib import coherent                              # noqa: E402
+from sim.bench.lib import convergence                           # noqa: E402
+from sim.tools.verify_pdk import sha256                         # noqa: E402
+
+BENCH = "v5-design-cg"
+DRIVES_DBM = (-40.0, -46.0)   # B-CG drive and its 6 dB lower step
+NOMINAL_DBM = -40.0
+STEP_MAX_DB = 0.2             # B-CG: the 6 dB step must agree within this, else compression
+CAP_MINUTES = 20              # wall-clock cap per ngspice leg (the README states it before launch)
+VDD_V = 1.80
+VBIAS_EN_V = 0.34
+LO_COMMON_MODE_V = 1.74
+LO_OC_SIDE_V = math.sqrt(0.2)  # 447.2 mV peak per side, open circuit: 0 dBm from 2 x 50 ohm
+CORNER = {"hbt": "hbt_typ", "mos": "mos_tt", "res": "res_typ", "cap": "cap_typ",
+          "temp_c": 27, "vdd_v": VDD_V}
+# npn13G2 model-card window (spec/target-spec.md, "HBT model-card validity window").
+MODEL_WINDOW = {"vce_v": (0.4, 2.0), "vbe_v": (0.65, 0.96), "ic_nx_max_a": 0.003, "nx": (1, 10)}
+VCE_RELIABILITY_V = 1.6
+IF_SENSE, LO_SENSE = "ifd", "lod"
+GRIDS = ("raw", "uni")
+WINDOWS = ("w1", "w2")
+EXIT_STOPPED = 2
+
+
+class CapExceeded(RuntimeError):
+    """A leg reached the wall-clock cap and was killed; nothing converged."""
+
+    def __init__(self, message, finished=None):
+        super().__init__(message)
+        self.finished = finished or {}
+
+
+def bins():
+    """The IF-output bins read, derived from the runner's protocol plan."""
+    return {"if": runner.BIN_IF, "image": runner.BIN_LO - runner.BIN_IF,
+            "lofeed": runner.BIN_LO, "rffeed": runner.BIN_RF}
+
+
+def lo_bins():
+    return {"lo": runner.BIN_LO}
+
+
+def voltage(node):
+    """An ngspice node reference inside the DUT fixture (as dc_smoke.py)."""
+    if node == "VSS":
+        return "0"
+    prefix = "" if node in PORTS.split() else "xdut."
+    return f"v({prefix}{node})"
+
+
+def drive_w(dbm):
+    return 1e-3 * 10.0 ** (dbm / 10.0)
+
+
+def rf_open_circuit_v(dbm):
+    """Peak open-circuit voltage of the 50 ohm source at ``dbm`` available."""
+    return math.sqrt(8.0 * runner.RS_RF * drive_w(dbm))
+
+
+def power_gain_db(if_peak_v, dbm):
+    """Row-R5 conversion gain: IF-tone power in the R9 load over RF available power."""
+    p_if = if_peak_v ** 2 / (2.0 * runner.R_LOAD)
+    return 10.0 * math.log10(p_if / drive_w(dbm))
+
+
+def leg_tag(dbm, leg):
+    return f"m{abs(dbm):g}-{leg}"
+
+
+def deck_body(dbm):
+    _RF_GHZ = runner.source_frequency(runner.F_RF, 1e9)
+    _LO_GHZ = runner.source_frequency(runner.F_LO, 1e9)
+    return f"""* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).
+* RF: {dbm:g} dBm available from {runner.RS_RF:g} ohm single-ended ({rf_open_circuit_v(dbm) * 1e3:.9g} mV peak, open circuit)
+*     at f_RF = {_RF_GHZ} GHz (bin {runner.BIN_RF}). No balun: the single-ended RF pin drives the
+*     on-chip active phase splitter (spec/decision-records/0006).
+* LO: differential, {runner.RS_RF:g} ohm per leg, 0 dBm available total, low-side sine at f_LO =
+*     {_LO_GHZ} GHz (bin {runner.BIN_LO}); {LO_OC_SIDE_V:.7g} V peak per side open circuit, common mode {LO_COMMON_MODE_V} V.
+* IF: R9 load {runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF across IF_P / IF_N; IF tone at bin {runner.BIN_IF}.
+* {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.
+.lib models/cornerHBT.lib {CORNER['hbt']}
+.lib models/cornerMOSlv.lib {CORNER['mos']}
+.lib models/cornerRES.lib {CORNER['res']}
+.lib models/cornerCAP.lib {CORNER['cap']}
+.include mixer.spice
+.temp {CORNER['temp_c']}
+Vsupply VDD 0 {VDD_V}
+Venable VBIAS_EN 0 {VBIAS_EN_V}
+vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)
+rsrf srcrf RF {runner.RS_RF:g}
+vlop lop 0 SIN({LO_COMMON_MODE_V} {LO_OC_SIDE_V:.7g} {_LO_GHZ}g)
+rlop lop LO_P {runner.RS_RF:g}
+vlon lon 0 SIN({LO_COMMON_MODE_V} -{LO_OC_SIDE_V:.7g} {_LO_GHZ}g)
+rlon lon LO_N {runner.RS_RF:g}
+Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
+Cload IF_P IF_N {runner.C_LOAD * 1e12:g}p
+Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
+e{IF_SENSE} {IF_SENSE} 0 IF_P IF_N 1
+e{LO_SENSE} {LO_SENSE} 0 LO_P LO_N 1
+"""
+
+
+def derived_vectors():
+    """(vector, expression) pairs evaluated on the raw transient plot."""
+    out = []
+    for name, collector, base, emitter, _ in HBTS:
+        out.extend([(f"vce_{name}", f"{voltage(collector)}-{voltage(emitter)}"),
+                    (f"vbe_{name}", f"{voltage(base)}-{voltage(emitter)}"),
+                    (f"ic_{name}", f"@q.xdut.x{name}.qnpn13g2[ic]")])
+    out.extend([("tail_vds", voltage("tail")),
+                ("tail_vdss", "@n.xdut.xtail.nsg13_lv_nmos[vdss]"),
+                ("tail_margin", "tail_vds - tail_vdss"),
+                ("isup", "-i(vsupply)")])
+    return out
+
+
+def extrema_specs():
+    """(quantity, function, vector): every extremum read on each grid."""
+    specs = []
+    for name in (hbt[0] for hbt in HBTS):
+        specs.extend([(f"vce_max_{name}", "vecmax", f"vce_{name}"),
+                      (f"vce_min_{name}", "vecmin", f"vce_{name}"),
+                      (f"vbe_max_{name}", "vecmax", f"vbe_{name}"),
+                      (f"vbe_min_{name}", "vecmin", f"vbe_{name}"),
+                      (f"ic_max_{name}", "vecmax", f"ic_{name}")])
+    specs.extend([("tail_vds_min", "vecmin", "tail_vds"), ("tail_vds_max", "vecmax", "tail_vds"),
+                  ("tail_vdss_min", "vecmin", "tail_vdss"), ("tail_vdss_max", "vecmax", "tail_vdss"),
+                  ("tail_margin_min", "vecmin", "tail_margin")])
+    return specs
+
+
+def extrema_lines(grid, bounds):
+    """``let a_<grid>_<quantity> = <fn>(<vector>[<bounds>])`` and one print each.
+
+    ``bounds`` is the bracket text ngspice slices with: ``[i, j]`` selects
+    samples by index, ``[[t0, t1]]`` by scale value.
+    """
+    return "".join(f"let a_{grid}_{quantity} = {call}({vector}{bounds})\n"
+                   f"print a_{grid}_{quantity}\n"
+                   for quantity, call, vector in extrema_specs())
+
+
+def post_block(dt_s, lo_samples, isup_samples):
+    """Control lines after the shared record: HBT extrema, tail margin, DC current, LO drive.
+
+    ``tran1`` is the one transient of this deck, and it keeps the simulator's
+    own time points: its analysis-window slice (scale bounds) gives the
+    extrema the devices actually reached. The same vectors are then put on
+    the uniform record, where the analysis window is the first ``n_window``
+    samples, for grid-resolved extrema and the DC average.
+    """
+    n_full, n_window, _, _ = runner.step_plan(dt_s)
+    vectors = derived_vectors()
+    window = f"[[{float(runner.DISCARD_S)!r},{float(runner.DISCARD_S + n_window * dt_s)!r}]]"
+    lines = ["setplot tran1"]
+    lines.extend(f"let {name} = {expression}" for name, expression in vectors)
+    lines.append(extrema_lines("raw", window))
+    names = [name for name, _ in vectors] + [f"v({LO_SENSE})"]
+    lines.append(f"linearize np={n_full} {' '.join(names)}")
+    lines.append("set extra = $curplot")
+    lines.extend([f"wrdata {lo_samples} v({LO_SENSE})", f"wrdata {isup_samples} isup"])
+    lines.append(extrema_lines("uni", f"[0,{n_window - 1}]"))
+    lines.append("set uniform = $extra")
+    for name, start in (("w1", 0), ("w2", n_window)):
+        lines.append(coherent.window_fft(LO_SENSE, lo_bins(), n_window, name, start).rstrip("\n"))
+    return "\n".join(lines) + "\n"
+
+
+def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None):
+    """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
+    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
+    stem = samples[:-4] if samples.endswith(".txt") else samples
+    control = coherent.DECK_RECIPE.format(
+        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
+        n_full=n_full, node=IF_SENSE, samples=samples)
+    reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
+             + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
+    saved = " ".join([f"@q.xdut.x{name}.qnpn13g2[ic]" for name in (hbt[0] for hbt in HBTS)]
+                     + ["@n.xdut.xtail.nsg13_lv_nmos[vdss]"])
+    prelude = f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
+    post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
+    return f"{deck_body(dbm)}\n.control\n{prelude}{control}{reads}{post}.endc\n.end\n"
+
+
+def run_leg(ngspice, deck_text, workdir, tag, cap_s):
+    """One ``ngspice -b`` under the cap; return (log_text, wall_s)."""
+    deck = os.path.join(workdir, f"deck-{tag}.cir")
+    log = os.path.join(workdir, f"run-{tag}.log")
+    with open(deck, "w", encoding="utf-8") as fh:
+        fh.write(deck_text)
+    t0 = time.monotonic()
+    try:
+        proc = subprocess.run([ngspice, "-b", "-o", log, deck], capture_output=True,
+                              text=True, cwd=workdir, timeout=cap_s)
+    except subprocess.TimeoutExpired as exc:
+        raise CapExceeded(f"{tag}: {cap_s:g} s wall-clock cap reached without a converged leg") from exc
+    wall = time.monotonic() - t0
+    if proc.returncode != 0:
+        raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
+    with open(log, "r", encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    for bad in ("Error:", "couldn't find", "failed"):
+        if runner._real_error(text, bad):
+            raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
+    return text, wall
+
+
+def run_cell(ngspice, workdir, cap_s, watch=None):
+    """Every leg in order: each drive, the protocol step, then its halving."""
+    legs = {}
+    for dbm in DRIVES_DBM:
+        for leg, dt in runner.leg_steps().items():
+            tag = leg_tag(dbm, leg)
+            samples = f"samples-{tag}.txt"
+            deck = compose_deck(dbm, dt, samples)
+            if watch:
+                watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
+            try:
+                log, wall = run_leg(ngspice, deck, workdir, tag, cap_s)
+            except CapExceeded as exc:
+                raise CapExceeded(str(exc), legs) from exc
+            if watch:
+                watch(f"leg {tag}: ngspice done in {wall:.1f} s; reading back")
+            stem = os.path.join(workdir, f"samples-{tag}")
+            legs[tag] = {
+                "dbm": dbm, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
+                "prints": runner.parse_prints(log),
+                "samples": runner.parse_samples(stem + ".txt"),
+                "lo_samples": runner.parse_samples(stem + "-lo.txt"),
+                "isup": runner.parse_samples(stem + "-isup.txt"),
+                "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest(),
+            }
+            if watch:
+                watch(f"leg {tag}: read back")
+    return legs
+
+
+def classify(nx, vce_min, vce_max, vbe_min, vbe_max, ic_nx_max):
+    """Why one HBT's excursions leave the npn13G2 model-card window; [] when inside."""
+    faults = []
+    if vce_min < MODEL_WINDOW["vce_v"][0] or vce_max > MODEL_WINDOW["vce_v"][1]:
+        faults.append("vce outside 0.4-2.0 V")
+    if vbe_min < MODEL_WINDOW["vbe_v"][0] or vbe_max > MODEL_WINDOW["vbe_v"][1]:
+        faults.append("vbe outside 0.65-0.96 V")
+    if ic_nx_max >= MODEL_WINDOW["ic_nx_max_a"]:
+        faults.append("ic/Nx at or above 3 mA")
+    if not MODEL_WINDOW["nx"][0] <= nx <= MODEL_WINDOW["nx"][1]:
+        faults.append("Nx outside 1-10")
+    return faults
+
+
+def device_report(prints, grid):
+    """Per-HBT extrema and the tail-sink margin of one leg on one grid."""
+    def value(quantity):
+        return prints[f"a_{grid}_{quantity}"]
+    hbts = {}
+    for name, _, _, _, nx in HBTS:
+        entry = {"nx": nx,
+                 "vce_min_v": value(f"vce_min_{name}"), "vce_max_v": value(f"vce_max_{name}"),
+                 "vbe_min_v": value(f"vbe_min_{name}"), "vbe_max_v": value(f"vbe_max_{name}"),
+                 "ic_nx_max_a": value(f"ic_max_{name}") / nx}
+        entry["faults"] = classify(nx, entry["vce_min_v"], entry["vce_max_v"], entry["vbe_min_v"],
+                                   entry["vbe_max_v"], entry["ic_nx_max_a"])
+        entry["vce_above_reliability_limit"] = entry["vce_max_v"] > VCE_RELIABILITY_V
+        hbts[name] = entry
+    tail = {"vds_min_v": value("tail_vds_min"), "vds_max_v": value("tail_vds_max"),
+            "vdss_min_v": value("tail_vdss_min"), "vdss_max_v": value("tail_vdss_max"),
+            "margin_min_v": value("tail_margin_min")}
+    tail["saturated_throughout"] = tail["margin_min_v"] > 0
+    return {"hbt": hbts, "tail": tail}
+
+
+def mean(values):
+    return math.fsum(values) / len(values)
+
+
+def keyed(mapping):
+    """A drive-keyed mapping with plain dBm string keys, for the record."""
+    return {f"{dbm:g}": value for dbm, value in mapping.items()}
+
+
+def evaluate(legs, *, cap_s, toolchain, post_s):
+    """Grade the legs and build the evidence record (pure: no simulator)."""
+    drives = sorted({leg["dbm"] for leg in legs.values()})
+    deltas = {"m1_deck_vs_python_db": 0.0, "following_window_db": 0.0, "step_halving_db": 0.0,
+              "step_6db_db": None, "lo_deck_vs_python_db": 0.0,
+              "dc_power_following_window_db": 0.0, "dc_power_step_halving_db": 0.0}
+    failures = []
+    cg, floor, lo, dc = {}, {}, {}, {}
+    for dbm in drives:
+        runs = {leg: legs[leg_tag(dbm, leg)] for leg in runner.leg_steps()}
+        readings = runner.tone_readings(runs, bins())
+        d, f = runner.grade_tones(readings, ("if",))
+        for name in ("m1_deck_vs_python_db", "following_window_db", "step_halving_db"):
+            deltas[name] = max(deltas[name], d[name])
+        failures.extend(f"{dbm:g} dBm {line}" for line in f)
+        cg[dbm] = {leg: {window: power_gain_db(tones["if"]["python_dft_v"], dbm)
+                         for window, tones in windows.items()}
+                   for leg, windows in readings.items()}
+        floor[dbm] = {leg: {window: {tone: runner.db20(tones[tone]["python_dft_v"]
+                                                     / tones["if"]["python_dft_v"])
+                                     for tone in bins() if tone != "if"}
+                            for window, tones in windows.items()}
+                      for leg, windows in readings.items()}
+        lo[dbm], dc[dbm] = {}, {}
+        for leg, run in runs.items():
+            lo[dbm][leg], dc[dbm][leg] = {}, {}
+            for window, samples in zip(WINDOWS, runner.windows(run["lo_samples"], run["n_window"])):
+                deck_v = run["prints"][f"a_{window}_lo"]
+                python_v = coherent.dft_amplitude(samples, runner.BIN_LO)
+                m1 = abs(runner.db20(deck_v / python_v))
+                deltas["lo_deck_vs_python_db"] = max(deltas["lo_deck_vs_python_db"], m1)
+                if m1 >= coherent.DECK_VS_PYTHON_MAX_DB:
+                    failures.append(f"{dbm:g} dBm {leg}/{window} LO deck FFT vs DFT: {m1:.4f} dB "
+                                    f">= {coherent.DECK_VS_PYTHON_MAX_DB}")
+                lo[dbm][leg][window] = {"deck_fft_v": deck_v, "python_dft_v": python_v}
+            for window, samples in zip(WINDOWS, runner.windows(run["isup"], run["n_window"])):
+                dc[dbm][leg][window] = {"supply_current_a": mean(samples),
+                                        "power_w": VDD_V * mean(samples)}
+    if len(drives) == 2:
+        high, low = drives
+        deltas["step_6db_db"] = max(abs(cg[high][leg][window] - cg[low][leg][window])
+                                    for leg in cg[high] for window in cg[high][leg])
+        for leg in cg[high]:
+            for window in cg[high][leg]:
+                step = abs(cg[high][leg][window] - cg[low][leg][window])
+                if step >= STEP_MAX_DB:
+                    failures.append(f"{leg}/{window} 6 dB step moves CG by {step:.4f} dB "
+                                    f">= {STEP_MAX_DB} dB: compression, not a linear CG")
+    for dbm in drives:
+        power = {leg: {window: dc[dbm][leg][window]["power_w"] for window in WINDOWS}
+                 for leg in runner.leg_steps()}
+        for leg, window in (("s1", "w1"), ("s2", "w2")):
+            following = abs(runner.db10(power[leg]["w1"] / power[leg]["w2"]))
+            halving = abs(runner.db10(power["s1"][window] / power["s2"][window]))
+            deltas["dc_power_following_window_db"] = max(deltas["dc_power_following_window_db"], following)
+            deltas["dc_power_step_halving_db"] = max(deltas["dc_power_step_halving_db"], halving)
+            failures.extend(convergence.convergence_failures(following, halving,
+                                                             name=f"{dbm:g} dBm DC power {leg}/{window}"))
+    extrema = {tag: {grid: device_report(leg["prints"], grid) for grid in GRIDS}
+               for tag, leg in legs.items()}
+    findings, reliability, tails = [], [], []
+    for tag, grids in extrema.items():
+        for grid, report in grids.items():
+            for name, entry in report["hbt"].items():
+                findings.extend(f"{tag}/{grid} {name}: {fault}" for fault in entry["faults"])
+                if entry["vce_above_reliability_limit"]:
+                    reliability.append(f"{tag}/{grid} {name}: peak vce {entry['vce_max_v']:.4f} V "
+                                       f"> {VCE_RELIABILITY_V} V")
+            if not report["tail"]["saturated_throughout"]:
+                tails.append(f"{tag}/{grid}: tail sink margin {report['tail']['margin_min_v'] * 1e3:.4f} mV")
+    nominal = cg[NOMINAL_DBM]["s1"]["w1"] if NOMINAL_DBM in cg else None
+    record = {
+        "schema": 1,
+        "bench": BENCH,
+        "validation_step": "V5",
+        "kind": "simulated",
+        "check": "B-CG: conversion gain of design/mixer.spice at the typical corner, "
+                 "with the per-HBT model-validity report",
+        "row_claim": "none: R5 is a typ-corner reading; no row is claimed met",
+        "dut": "design/mixer.spice sg13g2_mixer: 2 x npn13G2 Nx=2 (RF pair), 4 x npn13G2 Nx=1 "
+               "(switching quad), 1 x sg13_lv_nmos tail sink, rppd, cap_cmim",
+        "corner": CORNER,
+        "toolchain": toolchain,
+        "protocol": {
+            **runner.protocol_common(),
+            "window": "rectangular (coherent tones)",
+            "integration": "ngspice default options, no .options card; the tran tstep is the maximum step",
+            "bins": bins(),
+            "tones_hz": {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
+                         "image": runner.F_LO - runner.F_IF},
+            "ports": {
+                "rf_source": f"{runner.RS_RF:.0f} ohm single-ended; "
+                             f"{', '.join(f'{d:g}' for d in DRIVES_DBM)} dBm available; no balun "
+                             "(the single-ended pin drives the on-chip phase splitter)",
+                "lo_source": f"ideal differential sine, {runner.RS_RF:.0f} ohm per leg, 0 dBm available "
+                             f"total, low side, {LO_OC_SIDE_V:.7g} V peak per side open circuit, "
+                             f"common mode {LO_COMMON_MODE_V} V",
+                "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
+                "enable": f"VBIAS_EN {VBIAS_EN_V} V",
+            },
+            "sideband": "SSB (image tone absent)",
+            "sense_nodes": f"{IF_SENSE} = V(IF_P) - V(IF_N) and {LO_SENSE} = V(LO_P) - V(LO_N) "
+                           "through ideal unity VCVS (no current drawn)",
+        },
+        "wall_clock_cap_s_per_leg": cap_s,
+        "measured": {
+            "cg_db_nominal": nominal,
+            "cg_db": keyed(cg),
+            "step_6db_delta_db": deltas["step_6db_db"],
+            "other_bins_dbc": keyed(floor),
+            "lo_pin_diff_peak_v": keyed({dbm: {leg: {window: reading["python_dft_v"]
+                                                     for window, reading in windows.items()}
+                                               for leg, windows in legs_.items()}
+                                         for dbm, legs_ in lo.items()}),
+            "dc_power_w": keyed(dc),
+        },
+        "hbt_extrema": extrema,
+        "model_validity": {
+            "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
+                       "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
+                       "vce_reliability_limit_v": VCE_RELIABILITY_V},
+            "grid_note": "raw: the simulator's own time points within the analysis window; "
+                         "uni: the uniform protocol grid over the same window. Flags take the worst.",
+            "inside": not findings,
+            "findings": findings,
+            "vce_reliability_findings": reliability,
+            "tail_sink_leaves_saturation": tails,
+        },
+        "deltas": deltas,
+        "tolerances_db": {"step_6db": STEP_MAX_DB, **runner.protocol_tolerances()},
+        "pass": not failures,
+        "failures": failures,
+        "wall_clock_s": {
+            **{f"ngspice_{tag}_{runner.step_ps(leg['dt_s'])}ps": leg["wall_s"] for tag, leg in legs.items()},
+            "post_processing": post_s,
+        },
+        "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
+        "command": "sim/v5-design-cg/run.sh",
+        "date": runner.record_date(),
+    }
+    return record
+
+
+def stopped_record(cap_s, exc, toolchain, post_s):
+    """The record of a run the cap stopped: what finished, and no CG at all."""
+    return {
+        "schema": 1,
+        "bench": BENCH,
+        "validation_step": "V5",
+        "kind": "simulated",
+        "status": "stopped",
+        "stopped": {"reason": "wall-clock cap exceeded without a converged leg",
+                    "detail": str(exc), "cap_s_per_leg": cap_s, "cg_reported": False,
+                    "note": "no partial number is reported as CG (validation plan, V5 stop condition)"},
+        "row_claim": "none",
+        "corner": CORNER,
+        "toolchain": toolchain,
+        "protocol": runner.protocol_common(),
+        "pass": False,
+        "failures": [str(exc)],
+        "wall_clock_s": {**{f"ngspice_{tag}": leg["wall_s"] for tag, leg in exc.finished.items()},
+                         "post_processing": post_s},
+        "command": "sim/v5-design-cg/run.sh",
+        "date": runner.record_date(),
+    }
+
+
+def pins(version):
+    """Simulator, PDK, model-binary and design pins for the record."""
+    with open(os.path.join(ROOT, "sim/pdk-artifact.json"), encoding="utf-8") as fh:
+        artifact = json.load(fh)
+    with open(runner.TOOLCHAIN_MANIFEST, encoding="utf-8") as fh:
+        tool = json.load(fh)
+    return {
+        "ngspice": version,
+        "python": platform.python_version(),
+        "pdk": {"repo": artifact["upstream"]["repo"], "tag": artifact["upstream"]["tag"],
+                "commit": artifact["upstream"]["commit"]},
+        "mixer_osdi": {name: "sha256:" + sha256(os.path.join(ROOT, ".tools/mixer-osdi", name))
+                       for name in tool["mixer_osdi"]["files"]},
+        "design": {"generate.py": "sha256:" + sha256(os.path.join(ROOT, "design/generate.py")),
+                   "mixer.spice": "sha256:" + sha256(NETLIST)},
+    }
+
+
+def summary_line(record):
+    measured, validity = record["measured"], record["model_validity"]
+    nominal = measured["cg_db"][f"{NOMINAL_DBM:g}"]
+    return (f"V5 B-CG (simulated, typ corner): CG at {NOMINAL_DBM:g} dBm = {nominal['s1']['w1']:.3f} dB "
+            f"(s1/w1; halved step {nominal['s2']['w1']:.3f} dB); 6 dB step "
+            f"{measured['step_6db_delta_db']:.4f} dB; DC power "
+            f"{measured['dc_power_w'][f'{NOMINAL_DBM:g}']['s1']['w1']['power_w'] * 1e3:.4f} mW; "
+            f"model validity: {'inside' if validity['inside'] else 'OUTSIDE'} "
+            f"({len(validity['findings'])} findings); no row claimed")
+
+
+def main(argv=None):
+    workdir = os.path.join(ROOT, ".tools", "v5-work")
+    ap = argparse.ArgumentParser(description="V5 first design cell: B-CG of design/mixer.spice.")
+    runner.add_bench_args(ap, workdir,
+                          record_help="output path (default: new UTC-stamped evidence record)")
+    ap.add_argument("--discard-windows", type=int, default=0,
+                    help="settling discard as K whole analysis windows instead of the runner's "
+                         "3.2768 us (lengthen and repeat when the following-window gate fails)")
+    ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
+                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    args = ap.parse_args(argv)
+    if args.discard_windows < 0:
+        ap.error("--discard-windows must be 0 or more")
+    if args.cap_minutes <= 0:
+        ap.error("--cap-minutes must be positive")
+
+    if args.dump_deck:
+        sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt"))
+        return 0
+
+    check_netlist()
+    if not os.environ.get("PDK_ROOT"):
+        raise SystemExit("set PDK_ROOT to the directory containing ihp-sg13g2/")
+    pdk = Path(os.environ["PDK_ROOT"]).resolve()
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "sim/tools/verify_pdk.py"),
+                    "--pdk-root", pdk, "--profile", "mixer"], check=True)
+    osdi = os.path.join(ROOT, ".tools/mixer-osdi")
+    with open(runner.TOOLCHAIN_MANIFEST, encoding="utf-8") as fh:
+        expected = json.load(fh)["mixer_osdi"]["files"]
+    for name, digest in expected.items():
+        binary = os.path.join(osdi, name)
+        if not os.path.isfile(binary) or sha256(binary) != digest:
+            raise SystemExit(f"missing or mismatched OSDI artifact: {binary}")
+    version = runner.require_pinned_ngspice(args.ngspice, "V5 B-CG")
+    if args.discard_windows:
+        runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
+    tones = {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
+             "image": runner.F_LO - runner.F_IF}
+    if not runner.coherence_gate("V5", tones):
+        return 1
+    toolchain = pins(version)
+
+    os.makedirs(args.workdir, exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
+    tech = pdk / "ihp-sg13g2/libs.tech/ngspice"
+    os.symlink(tech / "models", os.path.join(work, "models"))
+    os.symlink(osdi, os.path.join(work, "osdi"))
+    os.symlink(NETLIST, os.path.join(work, "mixer.spice"))
+    cap_s = args.cap_minutes * 60.0
+    print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
+          f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
+    t0 = time.monotonic()
+    try:
+        legs = run_cell(args.ngspice, work, cap_s, watch=lambda message: print(message, flush=True))
+    except CapExceeded as exc:
+        record = stopped_record(cap_s, exc, toolchain, time.monotonic() - t0)
+        path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
+        print(f"STOPPED: {exc}")
+        print(f"record: {path}  (stopped by the wall-clock cap; no CG reported)")
+        return EXIT_STOPPED
+    post_s = time.monotonic() - t0 - sum(leg["wall_s"] for leg in legs.values())
+    record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, post_s=post_s)
+    path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
+    return runner.bench_report(summary_line(record), path, record["failures"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
