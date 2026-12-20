@@ -5,8 +5,8 @@
   "validation_step": "V4",
   "dut": "behavioural multiplier B-source (v(if) = k*V(rw)*V(lo)) fed from one 50 ohm Thevenin source whose explicit TRNOISE voltage source sits at 290 K, ideal sinusoidal LO 0.2236 V peak, R9 IF load; no semiconductor models, no PDK",
   "corner": "single corner, nominal (behavioural elements carry no PVT)",
-  "cold_start": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh --noise-step 100",
-  "negative_case": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh --case image-dropped --noise-step 100",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh",
+  "negative_case": "NGSPICE=<pinned-ngspice> sim/ka3-ideal-multiplier-noise/run.sh --case image-dropped",
   "entrypoint": "sim/ka3-ideal-multiplier-noise/bench.py",
   "deck_dump": "python3 sim/ka3-ideal-multiplier-noise/bench.py --dump-deck",
   "records_dir": "sim/ka3-ideal-multiplier-noise/records"

@@ -13,11 +13,11 @@ factors at 290 K). It uses behavioural elements only (no semiconductor
 models, no PDK), single corner, and makes no transistor-level claim and no
 tier award. It is not an R6 result.
 
-**Status (2026-12-19): check 3 is not yet passed.** The measurement pipeline
-runs end to end on pinned ngspice-46 and every gate except the known-answer
-one is clean, but the lossless case reads a same-sign +0.28 dB above the
-closed form on both legs. See "Recorded runs" for what is established and
-what remains.
+**Check 3 remains open.** On the pinned ngspice-46 measurements at a
+100 ps noise step, the RF source is about 1.7 dB low at both sidebands.
+Case A and Case B both fail the 290 K known answers and NF convergence.
+Their records are diagnostic. The measured results and the original
+simulation times are under “Recorded runs”.
 
 ## Circuit, conventions and independent closed-form reference
 
@@ -31,8 +31,8 @@ what remains.
 - **TRNOISE calibration:** ngspice interpolates Gaussian values of rms `NA`
   linearly between knots `TS` apart (a first-order hold), a one-sided PSD of
   `2 NA² TS sinc⁴(π f TS)` V²/Hz and a total power `(2/3) NA²`. The bench sets
-  `NA = sqrt(2 k_B T R / TS)`, i.e. `4 k_B T R` at low frequency, and carries
-  the `sinc⁴` response into the oracle exactly. Measured on ngspice-46 at
+  `NA = sqrt(2 k_B T R / TS)`, i.e. `4 k_B T R` at low frequency, and records
+  the `sinc⁴` response at the wanted, image and IF frequencies. Measured on ngspice-46 at
   `TS = 100 ps` (16 windows, source node only): 8.02e-19 V²/Hz in 10–100 MHz
   (`4 k_B T R` = 8.01e-19) and 0.6708 of that at 2.39–2.49 GHz, where
   `sinc⁴` gives 0.6705 (`sinc²` would give 0.819).
@@ -58,16 +58,15 @@ what remains.
 - **Noise factors** are the stamped M6 `ssb_noise_factor` / `dsb_noise_factor`
   with `t0 = 290.0` at every call (row R6; the stamp's default is upstream's
   300.15 K).
-- **Independent oracle** (plain arithmetic, not M6): each sideband delivers
-  `k_B T B G sinc⁴(π f TS)` through its measured gain, the added generator
-  `S_add B`; `F_SSB = N_out / (k_B 290 B G_w)` and
-  `F_DSB = N_out / (k_B 290 B (G_w + G_i))`. At a zero noise step the lossless
-  case is exactly `F_SSB = 2` (3.0103 dB, `attenuator_ideal_mixer_f_ssb(1, …)`)
-  and `F_DSB = 1` (0 dB).
-- **Case B** adds `vnadd`, a TRNOISE source of known PSD in series with the
-  ideal IF source: `S_add = R_LOAD · k_B · 290 · G_ideal`, one wanted-band
-  `k T0 B G` at the output, so the closed form is `F_SSB = 3` (4.7712 dB) and
-  `F_DSB = 3/2` (1.7609 dB) at a zero noise step.
+- **Case A** requires equal-sideband `F_SSB = 2` (3.0103 dB) and
+  `F_DSB = 1` (0 dB) at every source step.
+- **Case B** adds a generator of known voltage PSD in series with the IF
+  source. Its nominal density is `S_add = R_LOAD · k_B · 290 · G_ideal`.
+  The independent 290 K target uses `P = k_B · 290 · B` and
+  `N = P (G_w + G_i) + S_add B / R_LOAD`. Then `F_SSB = N / (P G_w)`
+  and `F_DSB = N / (P (G_w + G_i))`. At the ideal gain these give 4.7712
+  and 1.7609 dB. The first-order-hold prediction appears separately in
+  each measured leg as `source_prediction_ssb_db` and `source_prediction_dsb_db`.
 
 ## Statistics and gates
 
@@ -77,21 +76,20 @@ what remains.
   figure needs `n ≥ 256` independent averages and `σ ≤ 0.3 dB`. Windows never
   overlap, so the count is the window count; at 256 averages over the 13-bin
   band (8.7 ENBW) σ ≈ 0.09 dB.
-- **Known-answer gate:** `|put forward − expected| < min(3σ, 0.3 dB)`, the
-  tighter of the estimate's own 3-σ bound and the protocol's 0.3 dB
-  statistical-error ceiling, on both legs.
+- **Known-answer and source calibration gates.** Each nominal SSB and DSB
+  measurement must be within `min(3σ, 0.3 dB)` of its 290 K target.
+  Attenuation from the source hold at either input sideband must also fit
+  within that error budget. A source outside it produces diagnostic evidence.
 - **Bias guard:** the two legs are independent noise records. If both miss
   the answer by more than 2σ *on the same side*, that is a bias, not
   scatter, and the record fails even though each leg is inside the
   tolerance. False-alarm rate about 0.1 %.
-- **Convergence of a random figure:** the conversion gains keep the fixed M4
-  bounds. The noise figure is a random estimate (two 0.09 dB estimates differ
-  by ~0.13 dB with nothing wrong), so its following-window delta (first half
-  against second half of each leg's windows) and its step-halving delta are
-  gated with `convergence.stat_delta_failures`: within 3σ of their own
-  statistical error. The deltas are reported either way.
-- **Negative controls** (each must exit 1 with a failed record that names
-  its gate, and nothing else):
+- **NF convergence.** Step halving and the following-window comparison
+  (first and second halves of each leg) must each move NF by **< 0.1 dB**.
+  SSB and DSB share a following-window delta within a leg. For step halving
+  the bench checks both gain normalisations. It also compares each delta
+  with three times its statistical uncertainty.
+- **Negative controls.** Each must exit 1 and record the gate that rejected it.
   - `image-dropped` — accounting: the image band's accounted share is removed
     from the measured output noise before the SSB factor is formed (image
     noise folding omitted from `N_out`). The honest figure is 3.01 dB; the
@@ -100,38 +98,38 @@ what remains.
   - `--averages 64` — statistics: a quarter of the protocol minimum, which
     must fail the M7 count gate whatever the figures read.
 
-The controls change how measured numbers are accounted or averaged, not how
-they are measured, so `--from-record PASSING_RECORD` re-evaluates a nominal
-record's band powers and gains without running a simulator (`--averages N`
-with `--from-record` keeps only the first N windows of each leg); the
-control record says which record it was derived from under `replay` and has
-no simulator wall clock. Any KA3 record can be re-evaluated (so a corrected
-oracle never needs a re-simulation; the derived record carries the source's
-own verdict under `replay`), but a control must start from a valid
-measurement: the evaluation fails a control whose honest figure already
-misses the answer (`control is not clean`). Run without `--from-record` the
-controls simulate their own record.
+Replay uses the saved band powers and tone amplitudes, recomputes gain
+and NF gates, and retains Parseval failures from the original sample windows.
+Both accounting controls require a passing nominal measurement to isolate
+their injected defect. Their verdict includes the honest SSB and DSB checks
+and the same-sign bias guard.
+
+`--from-record` records the source verdict and the number of retained
+windows. With `--averages N` it uses the first N powers per leg to recompute
+the means, statistical errors and NF deltas. The source stores per-window
+powers and a full-run mean spectrum. For a subset, its mean PSD, Parseval
+ratio range and maximum grid error are unavailable and appear as `null`.
+The replay records the source and retained sample counts separately.
 
 ## The noise-source step and runtime
 
 `--noise-step PS` is the TRNOISE knot spacing `TS`, a whole multiple of the
 12.5 ps protocol time step, held fixed when the time step is halved (the
-stimulus does not change with the discretisation). It is **not** the protocol
-time step; the record states it and the oracle carries its `sinc⁴` response,
-so the known answer is exact at every step:
+stimulus does not change with the discretisation). The hold response predicts the following diagnostic
+figures for a lossless mixer:
 
-| `TS` | `sinc⁴(π f TS)` at 2.44 GHz | lossless `F_SSB` / `F_DSB` | cost per case (256 averages, two legs, four 64-window runs per leg) |
+| `TS` | `sinc⁴(π f TS)` at 2.44 GHz | predicted SSB NF / DSB NF | cost per case (256 averages, two legs, four 64-window runs per leg) |
 |---|---|---|---|
-| 12.5 ps (default, the protocol step) | 0.9939 (−0.027 dB) | 2.982 dB / −0.027 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
-| 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.726 dB | ≈ 40 min (measured: 2386 s and 2417 s) |
+| 12.5 ps (default, the protocol step) | 0.9939 (−0.027 dB) | 2.984 dB / −0.026 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
+| 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.724 dB | ≈ 40 min (measured: 2386 s and 2417 s) |
 
 The default is white to 0.03 dB across the RF band and costs about 5× more
 because ngspice restarts its integration at every knot (about five internal
 steps per 12.5 ps). **The committed evidence below was recorded at
 `--noise-step 100`** to bound the session's compute; the record's `command`
 and `protocol.noise_step_ps` say so. At that step the `sinc⁴` term is not a
-small correction (1.74 dB), so those runs test the bench's knowledge of its
-own stimulus as well as the noise accounting. A default-step run is the same
+small correction (1.74 dB), so those runs characterise an underpowered
+source. A default-step run is the same
 command without the option.
 
 Other facts measured on the way:
@@ -160,10 +158,10 @@ No PDK needed (behavioural deck). Build the pinned ngspice 46
 
 ```bash
 # Case A: lossless 290 K source (exits 0 on pass)
-NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --noise-step 100
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh
 
 # Case B: added output noise of known PSD (exits 0 on pass)
-NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case case-b-added-noise --noise-step 100
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka3-ideal-multiplier-noise/run.sh --case case-b-added-noise
 
 # Negative controls (each exits 1 and writes a failed record); all re-evaluate
 # the Case A record, no simulator (seconds)
@@ -185,40 +183,41 @@ To inspect the 12.5 ps noise deck without running ngspice:
 `python3 sim/ka3-ideal-multiplier-noise/bench.py --dump-deck` (optionally
 `--case …`, `--averages N`, `--noise-step PS`).
 
-## Recorded runs (simulated, pinned ngspice-46, behavioural single corner)
+## Recorded runs
+
+The five current evaluations reuse the two 100 ps measurements. All five
+exit 1 and write `pass=false`. The table gives the s1 readings in dB.
+Each JSON record includes the replay command and the s2 readings.
+
+| Evaluation | SSB measured / target | DSB measured / target | Additional observation | Record |
+|---|---:|---:|---|---|
+| `case-a-lossless` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Following-window delta 0.2324 dB on s1. | [Replay](records/2026-12-20T003620062547Z-v4-case-a-lossless-replay-ts100ps.json) |
+| `case-b-added-noise` | 3.8191 / 4.7712 | 0.8088 / 1.7609 | Step halving 0.1656 dB. Following windows 0.1052 and 0.4442 dB. | [Replay](records/2026-12-20T003620688857Z-v4-case-b-added-noise-replay-ts100ps.json) |
+| `image-dropped` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Dropping image noise puts −1.4452 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T003621306364Z-v4-image-dropped-replay-ts100ps.json) |
+| `dsb-as-ssb` | 1.5793 / 3.0103 | -1.4310 / 0.0000 | Substituting DSB puts −1.4310 dB forward. The nominal measurement already fails. | [Replay](records/2026-12-20T003621873187Z-v4-dsb-as-ssb-replay-ts100ps.json) |
+| `case-a-lossless --averages 64` | 1.8029 / 3.0103 | -1.2074 / 0.0000 | Both legs fail the 256-average minimum. Each retains one quarter of the original samples. | [Replay](records/2026-12-20T003622377474Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
+
+At 256 windows the s1 standard error is 0.1033 dB for Case A and 0.0998 dB
+for Case B. Against the hold prediction, Case A reads about 0.28 dB high
+on average. A 16-window wideband probe agreed with that prediction to
++1.9 % ± 1.2 % over 1–100 MHz. The residual near IF remains undiagnosed.
+Passing nominal measurements with calibrated sidebands and converged NF
+remain open on [issue #216](https://github.com/2AMLogic/sg13g2-mixer/issues/216).
+
+### Historical measurements and evaluations
+
+The measurements took 2386 s for Case A and 2417 s for Case B. These seven
+append-only records retain the targets, exit codes and gate decisions of
+the implementation that produced them. In particular, the earlier Case B
+replay passed against a step-dependent target. The current evaluation above
+supersedes that verdict.
 
 | Case | Invocation (`NGSPICE=<pinned ngspice-46> sim/ka3-ideal-multiplier-noise/`) | Exit / `pass` | Independent averages | SSB NF meas / expected (dB) | DSB NF meas / expected (dB) | 1-σ (dB) | Gate result | Wall clock (s) | Evidence record |
 |---|---|---|---|---|---|---|---|---|---|
-| `case-a-lossless` (measured) | `run.sh --case case-a-lossless --noise-step 100` | `0` / `false` | 256 | 1.5793 / 2.1484 | -1.4310 / -0.8619 | 0.1033 | FAIL: s1 SSB known answer: put forward 1.5793 dB vs expected 2.1484 dB, error -0.5691 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward 1.5474 dB vs expected 2.1484 dB, error -0.6010 dB >= tolerance 0.3000 dB | 2386 (noise s1 872 s, s2 1461 s; gains 33 s) | [2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json](records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json) |
-| `case-a-lossless` (re-evaluated, sinc^4 oracle) | `run.sh --case case-a-lossless --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: bias guard: both legs miss the known answer on the same side by more than 2 sigma (2.83 and 2.54): a systematic bias of +0.2768 dB is suspected, not scatter | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json](records/2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json) |
-| `case-b-added-noise` (measured) | `run.sh --case case-b-added-noise --noise-step 100` | `0` / `false` | 256 | 3.8191 / 4.2160 | 0.8088 / 1.2057 | 0.0998 | FAIL: s1 SSB known answer: put forward 3.8191 dB vs expected 4.2160 dB, error -0.3969 dB >= tolerance 0.2993 dB | 2417 (noise s1 869 s, s2 1487 s; gains 33 s) | [2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json](records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json) |
-| `case-b-added-noise` (re-evaluated) | `run.sh --case case-b-added-noise --from-record records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json` | `1` / `true` | 256 | 3.8191 / 3.7010 | 0.8088 / 0.6907 | 0.0998 | pass | none (re-evaluated from `2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json`) | [2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json](records/2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json) |
-| `image-dropped` | `run.sh --case image-dropped --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 SSB known answer: put forward -1.4452 dB vs expected 1.2865 dB, error -2.7317 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward -1.4771 dB vs expected 1.2865 dB, error -2.7636 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json](records/2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json) |
-| `dsb-as-ssb` | `run.sh --case dsb-as-ssb --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 DSB known answer: put forward -1.4310 dB vs expected 1.2865 dB, error -2.7175 dB >= tolerance 0.3000 dB; s2 DSB known answer: put forward -1.4629 dB vs expected 1.2865 dB, error -2.7494 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json](records/2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json) |
-| `case-a-lossless --averages 64` | `run.sh --averages 64 --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 64 | 1.8029 / 1.2865 | -1.2074 / -1.7238 | 0.2091 | FAIL: s1 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count); s1 SSB known answer: put forward 1.8029 dB vs expected 1.2865 dB, error +0.5164 dB >= tolerance 0.3000 dB; s2 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count) | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json](records/2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
-
-### What the records establish, and what they do not
-
-- **Established:** explicit `TRNOISE` injection, the chunked transient
-  record, the M3 Welch band power (Parseval 0.99–1.01 on every window, flat
-  across the 13 bins), the M7 error (σ = 0.103 dB at 256 averages), M1/M4 on
-  the gains (10⁻⁶ dB) and the stamped M6 factors all work on pinned
-  ngspice-46; both accounting controls fail on exactly their own gate and the
-  under-averaged control fails the M7 count gate on both legs (its 64-window
-  s1 half also missed the answer by +0.52 dB, which is what 0.3 dB at
-  σ = 0.21 dB does about one time in ten); the first-order-hold (`sinc⁴`)
-  source response is confirmed to 0.05 %.
-- **Not established:** the lossless answer (Case B passes its gates
-  at +1.2σ / +2.6σ, same sign again: +0.20 dB on average). Against the `sinc⁴` oracle each
-  leg of Case A is inside the 0.30 dB tolerance (+0.29 and +0.26 dB) but on
-  the same side, +2.8σ and +2.5σ: the bias guard fails the record. A 16-window
-  wideband probe of the same deck agrees with the `sinc⁴` prediction to
-  +1.9 % ± 1.2 % over 1–100 MHz, so the excess is not a wrong source model;
-  whether it is a band-specific artifact of the f_IF ± 1 MHz band, a
-  property of the chunked record, or chance at the 0.1 % level is **undiagnosed**.
-  It is an estimator-side question, not a demonstrated ngspice `trnoise`
-  defect, so no shortfall decision record is proposed.
-- **Next:** localise the +7 % (measure the IF PSD around f_IF with more
-  averages and at the default noise step, and on a single unchunked 12.5 ps
-  record), then record passing Case A and Case B runs and retire the
-  diagnostic records by appending, never editing.
+| `case-a-lossless` (measured) | `run.sh --case case-a-lossless --noise-step 100` | `1` / `false` | 256 | 1.5793 / 2.1484 | -1.4310 / -0.8619 | 0.1033 | FAIL: s1 SSB known answer: put forward 1.5793 dB vs expected 2.1484 dB, error -0.5691 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward 1.5474 dB vs expected 2.1484 dB, error -0.6010 dB >= tolerance 0.3000 dB | 2386 (noise s1 872 s, s2 1461 s; gains 33 s) | [2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json](records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json) |
+| `case-a-lossless` (re-evaluated, sinc^4 oracle) | `run.sh --case case-a-lossless --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: bias guard: both legs miss the known answer on the same side by more than 2 sigma (2.83 and 2.54): a systematic bias of +0.2768 dB is suspected, not scatter | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json](records/2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json) |
+| `case-b-added-noise` (measured) | `run.sh --case case-b-added-noise --noise-step 100` | `1` / `false` | 256 | 3.8191 / 4.2160 | 0.8088 / 1.2057 | 0.0998 | FAIL: s1 SSB known answer: put forward 3.8191 dB vs expected 4.2160 dB, error -0.3969 dB >= tolerance 0.2993 dB | 2417 (noise s1 869 s, s2 1487 s; gains 33 s) | [2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json](records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json) |
+| `case-b-added-noise` (re-evaluated) | `run.sh --case case-b-added-noise --from-record records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json` | `0` / `true` | 256 | 3.8191 / 3.7010 | 0.8088 / 0.6907 | 0.0998 | pass | none (re-evaluated from `2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json`) | [2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json](records/2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json) |
+| `image-dropped` | `run.sh --case image-dropped --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 SSB known answer: put forward -1.4452 dB vs expected 1.2865 dB, error -2.7317 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward -1.4771 dB vs expected 1.2865 dB, error -2.7636 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json](records/2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json) |
+| `dsb-as-ssb` | `run.sh --case dsb-as-ssb --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 DSB known answer: put forward -1.4310 dB vs expected 1.2865 dB, error -2.7175 dB >= tolerance 0.3000 dB; s2 DSB known answer: put forward -1.4629 dB vs expected 1.2865 dB, error -2.7494 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json](records/2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json) |
+| `case-a-lossless --averages 64` | `run.sh --averages 64 --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `1` / `false` | 64 | 1.8029 / 1.2865 | -1.2074 / -1.7238 | 0.2091 | FAIL: s1 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count); s1 SSB known answer: put forward 1.8029 dB vs expected 1.2865 dB, error +0.5164 dB >= tolerance 0.3000 dB; s2 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count) | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json](records/2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |

@@ -42,20 +42,17 @@ Method, all from the shared mechanics:
     M6   IEEE SSB/DSB factors (ssb_noise_factor, dsb_noise_factor) with
          t0 = 290 K (row R6; the stamp's default is upstream's 300.15 K)
 
-The noise figure is a random estimate, so its own following-window and
-step-halving deltas are gated with stat_delta_failures (3 sigma of their own
-statistical error), while the fixed 0.1 dB M4 bound stays on the deterministic
-gains. The known-answer gate is min(3 sigma, 0.3 dB): the tighter of the
-estimate's own 3-sigma bound and the protocol's 0.3 dB statistical-error
-ceiling. The independent oracle (wanted + image source noise, both referred
-to measured gains) is plain arithmetic, not M6.
+Both gain and NF must reproduce to < 0.1 dB on the following window and
+step halving. M7 also compares NF deltas to their statistical uncertainty.
+Both nominal noise figures must agree with the 290 K sideband targets to
+min(3 sigma, 0.3 dB).
 
 The noise source step (``--noise-step``) is a bench parameter, not the
 protocol time step: ngspice's TRNOISE(NA TS) interpolates random values of
 rms NA linearly between knots TS apart (a first-order hold), a one-sided PSD
 of 2 NA^2 TS sinc^4(pi f TS) V^2/Hz. The bench injects 4 kT R at low
-frequency by setting NA = sqrt(2 k T R / TS) and puts the sinc^4 response
-into the oracle exactly.
+frequency by setting NA = sqrt(2 k T R / TS) and reports the sinc^4 prediction
+as a source-calibration diagnostic.
 
 Two independent legs that miss the known answer by more than 2 sigma each on
 the same side are not scatter: that is the bias guard, and it fails the record
@@ -159,8 +156,8 @@ def noise_amplitude(t_k, step_s, r_ohm):
 def hold_response(f_hz, step_s):
     """TRNOISE PSD response relative to its low-f value: sinc^4(pi f TS).
 
-    ngspice holds the knot values with a first-order hold (linear
-    interpolation), whose autocorrelation is triangular: the one-sided PSD is
+    ngspice linearly interpolates the knots. Each knot contributes a triangular
+    pulse with a sinc-squared amplitude response, so the one-sided PSD is
     2 NA^2 TS sinc^4(pi f TS) V^2/Hz and the total power (2/3) NA^2. Measured
     on ngspice-46 at TS = 100 ps against the 10-100 MHz band: 0.6708 at
     2.44 GHz where sinc^4 gives 0.6705 (sinc^2 would give 0.819).
@@ -345,12 +342,12 @@ def merge_welch(chunks):
                 raise ValueError(f"runs of one leg disagree on {key}")
     offset = len(first["band_powers_w"])
     failures = list(first["parseval_failures"])
-    ratios = list(first["parseval_ratio"])
+    ratios = list(first["parseval_ratio"] or [])
     for chunk in rest:
         failures.extend(f"window {offset + int(msg.split(':', 1)[0].split()[1])}:"
                         f"{msg.split(':', 1)[1]}" for msg in chunk["parseval_failures"])
         offset += len(chunk["band_powers_w"])
-        ratios.extend(chunk["parseval_ratio"])
+        ratios.extend(chunk["parseval_ratio"] or [])
     psd_sum = [0.0] * len(first["band_psd_mean_v2_per_hz"])
     for chunk, weight in zip(chunks, weights):
         psd_sum = [total + weight * value
@@ -365,14 +362,14 @@ def merge_welch(chunks):
     }
 
 
-def independent_oracle(gain_wanted, gain_image, bandwidth_hz, step_s, *,
-                       t_wanted_k=T0_R6, t_image_k=T0_R6, s_add_v2_hz=0.0, t0=T0_R6):
+def source_prediction(gain_wanted, gain_image, bandwidth_hz, step_s, *,
+                      t_wanted_k=T0_R6, t_image_k=T0_R6, s_add_v2_hz=0.0, t0=T0_R6):
     """Closed-form delivered IF noise and noise factors, without M6.
 
     Each port delivers k T B G through its measured gain, reduced by the
-    TRNOISE first-order-hold (sinc^4) response at its own sideband; the added generator
-    delivers S_add B at the IF. Plain arithmetic on purpose: the oracle the
-    stamped M6 estimator is checked against must not be M6.
+    TRNOISE first-order-hold response at its sideband. The added generator
+    has the corresponding response at IF. The 290 K targets used for grading
+    are independent of knot spacing.
     """
     n_wanted = K_B * t_wanted_k * bandwidth_hz * gain_wanted * hold_response(runner.F_RF, step_s)
     n_image = K_B * t_image_k * bandwidth_hz * gain_image * hold_response(F_IMAGE, step_s)
@@ -384,6 +381,16 @@ def independent_oracle(gain_wanted, gain_image, bandwidth_hz, step_s, *,
         "n_out_w": n_out, "f_ssb": n_out / (available * gain_wanted),
         "f_dsb": n_out / (available * (gain_wanted + gain_image)),
     }
+
+
+def known_answer_db(gain_wanted, gain_image, bandwidth_hz, added_psd):
+    """290 K reference for the two cases, independent of the injected stimulus."""
+    if added_psd == 0.0:
+        return {"ssb": noisefactor.db(2.0), "dsb": 0.0}
+    available = K_B * T0_R6 * bandwidth_hz
+    target = available * (gain_wanted + gain_image) + added_psd * bandwidth_hz / runner.R_LOAD
+    return {"ssb": noisefactor.db(target / (available * gain_wanted)),
+            "dsb": noisefactor.db(target / (available * (gain_wanted + gain_image)))}
 
 
 def noise_factors(contributions_w, bandwidth_hz, gain_wanted, gain_image):
@@ -402,7 +409,7 @@ def noise_factors(contributions_w, bandwidth_hz, gain_wanted, gain_image):
             "dsb": noisefactor.dsb_noise_factor(budget, t0=T0_R6)}
 
 
-def evaluate(legs, case, step_s):
+def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
     """Grade one case from the measured band powers and gains of both legs.
 
     ``legs[leg]`` carries ``band_powers_w``, ``bandwidth_hz`` and the linear
@@ -413,7 +420,8 @@ def evaluate(legs, case, step_s):
     """
     setup = case_setup(case)
     figure, control = setup["figure"], setup["control"]
-    added_share = S_ADD_IDEAL / (runner.R_LOAD * K_B) if setup["added"] else 0.0
+    if not setup["added"]:
+        added_psd = 0.0
     measured, deltas = {"legs": {}, "following_window": {}}, {}
     failures, sigmas = [], {}
     for leg in runner.leg_steps():
@@ -422,15 +430,23 @@ def evaluate(legs, case, step_s):
         g_w, g_i = data["gain_wanted"], data["gain_image"]
         bw = data["bandwidth_hz"]
         failures.extend(f"{leg} Parseval: {msg}" for msg in data.get("parseval_failures", []))
-        sigma = convergence.welch_sigma_db(powers)
         n_out = math.fsum(powers) / len(powers)
+        try:
+            sigma = convergence.welch_sigma_db(powers)
+        except ValueError as exc:
+            # An all-zero noise record can fail both Parseval and M7. There
+            # is no logarithmic NF to report, but the evidence is still valid.
+            failures.append(f"{leg} band power: {exc}")
+            measured["legs"][leg] = {"n_out_w": n_out, "n_independent": len(powers),
+                                     "gain_wanted": g_w, "gain_image": g_i}
+            continue
         # The measured total is apportioned over the accounted parts with the
         # stated injection: k T B G sinc^4 per sideband, S_add B for the generator.
-        shares = {"source_wanted": g_w * T0_R6 * hold_response(runner.F_RF, step_s),
-                  "source_image": g_i * T0_R6 * hold_response(F_IMAGE, step_s),
-                  "dut": added_share}
-        share_sum = sum(shares.values())
-        contributions = {key: n_out * value / share_sum for key, value in shares.items()}
+        prediction = source_prediction(g_w, g_i, bw, step_s, s_add_v2_hz=added_psd)
+        shares = {"source_wanted": prediction["source_wanted_w"],
+                  "source_image": prediction["source_image_w"], "dut": prediction["added_w"]}
+        contributions = {key: n_out * (power / prediction["n_out_w"])
+                         for key, power in shares.items()}
         contributions["load"] = 0.0
         factors = noise_factors(contributions, bw, g_w, g_i)
         db = {key: noisefactor.db(value) for key, value in factors.items()}
@@ -438,10 +454,7 @@ def evaluate(legs, case, step_s):
         if control == "image-dropped":
             without_image = contributions | {"source_image": 0.0}
             forward["ssb"] = noisefactor.db(noise_factors(without_image, bw, g_w, g_i)["ssb"])
-        oracle = independent_oracle(g_w, g_i, bw, step_s,
-                                    s_add_v2_hz=S_ADD_IDEAL if setup["added"] else 0.0)
-        expected_db = {"ssb": noisefactor.db(oracle["f_ssb"]),
-                       "dsb": noisefactor.db(oracle["f_dsb"])}
+        expected_db = known_answer_db(g_w, g_i, bw, added_psd)
         tolerance = min(KNOWN_ANSWER_SIGMAS * sigma, convergence.STAT_ERROR_MAX_DB)
         error = forward[figure] - expected_db["ssb"]
         honest_error = db["ssb"] - expected_db["ssb"]
@@ -450,6 +463,8 @@ def evaluate(legs, case, step_s):
             "gain_wanted": g_w, "gain_image": g_i,
             "nf_ssb_db": db["ssb"], "nf_dsb_db": db["dsb"],
             "expected_ssb_db": expected_db["ssb"], "expected_dsb_db": expected_db["dsb"],
+            "source_prediction_ssb_db": noisefactor.db(prediction["f_ssb"]),
+            "source_prediction_dsb_db": noisefactor.db(prediction["f_dsb"]),
             "figure_under_test": figure, "nf_under_test_db": forward[figure],
             "honest_ssb_error_db": honest_error, "error_db": error,
             "error_sigmas": error / max(sigma, 1e-12),
@@ -458,6 +473,18 @@ def evaluate(legs, case, step_s):
         }
         sigmas[leg] = sigma
         failures.extend(convergence.stat_failures(len(powers), sigma, name=f"{leg} band power"))
+        # A lucky output draw cannot qualify a stimulus outside the same
+        # error budget as the 290 K answer at either input sideband.
+        for port, frequency in (("wanted", runner.F_RF), ("image", F_IMAGE)):
+            response_db = noisefactor.db(hold_response(frequency, step_s))
+            if abs(response_db) >= tolerance:
+                failures.append(f"{leg} {port} source calibration: {abs(response_db):.4f} dB "
+                                f"below 290 K >= tolerance {tolerance:.4f} dB")
+        dsb_error = db["dsb"] - expected_db["dsb"]
+        if abs(dsb_error) >= tolerance:
+            failures.append(f"{leg} honest DSB known answer: {db['dsb']:.4f} dB vs "
+                            f"expected {expected_db['dsb']:.4f} dB, error {dsb_error:+.4f} dB "
+                            f">= tolerance {tolerance:.4f} dB")
         if control and abs(honest_error) >= tolerance:
             failures.append(
                 f"{leg} control is not clean: the honest SSB figure {db['ssb']:.4f} dB is "
@@ -468,13 +495,15 @@ def evaluate(legs, case, step_s):
                 f"{leg} {figure.upper()} known answer: put forward {forward[figure]:.4f} dB vs "
                 f"expected {expected_db['ssb']:.4f} dB, error {error:+.4f} dB >= "
                 f"tolerance {tolerance:.4f} dB")
+    if len(sigmas) != len(legs):
+        return measured, deltas, failures
     s1, s2 = measured["legs"]["s1"], measured["legs"]["s2"]
     # The two legs are independent noise records: a same-sign miss beyond
     # BIAS_GUARD_SIGMAS on both is a bias, not scatter, whatever the tolerance.
-    guard = [abs(leg["error_db"]) / max(leg["sigma_1sigma_db"], 1e-12) for leg in (s1, s2)]
+    guard = [abs(leg["honest_ssb_error_db"]) / max(leg["sigma_1sigma_db"], 1e-12) for leg in (s1, s2)]
     deltas["known_answer_sigmas"] = guard
-    deltas["known_answer_bias_db"] = (s1["error_db"] + s2["error_db"]) / 2.0
-    if (not control and s1["error_db"] * s2["error_db"] > 0.0
+    deltas["known_answer_bias_db"] = (s1["honest_ssb_error_db"] + s2["honest_ssb_error_db"]) / 2.0
+    if (s1["honest_ssb_error_db"] * s2["honest_ssb_error_db"] > 0.0
             and min(guard) > BIAS_GUARD_SIGMAS):
         failures.append(
             "bias guard: both legs miss the known answer on the same side by more than "
@@ -482,9 +511,11 @@ def evaluate(legs, case, step_s):
             f"bias of {deltas['known_answer_bias_db']:+.4f} dB is suspected, not scatter")
     # F_DSB is F_SSB times a fixed gain ratio, so one band power carries both.
     deltas["nf_step_halving_db"] = abs(s1["nf_ssb_db"] - s2["nf_ssb_db"])
+    deltas["nf_dsb_step_halving_db"] = abs(s1["nf_dsb_db"] - s2["nf_dsb_db"])
     deltas["nf_step_halving_sigma_db"] = math.hypot(sigmas["s1"], sigmas["s2"])
+    step_delta = max(deltas["nf_step_halving_db"], deltas["nf_dsb_step_halving_db"])
     failures.extend(convergence.stat_delta_failures(
-        deltas["nf_step_halving_db"], deltas["nf_step_halving_sigma_db"],
+        step_delta, deltas["nf_step_halving_sigma_db"],
         name="NF step halving (s1/s2)"))
     deltas["nf_following_window_db"] = {}
     for leg in runner.leg_steps():
@@ -504,6 +535,10 @@ def evaluate(legs, case, step_s):
             sigma_halves[name] = convergence.welch_sigma_db(part)
         delta = abs(halves["w1"] - halves["w2"])
         sigma_delta = math.hypot(*sigma_halves.values())
+        # Within one leg the SSB/DSB gain ratio is constant, so both figures
+        # have the same following-window delta. Across legs check the worse one.
+        failures.extend(convergence.convergence_failures(
+            delta, step_delta if leg == "s1" else None, name=f"{leg} NF"))
         deltas["nf_following_window_db"][leg] = delta
         measured["following_window"][leg] = {
             "nf_ssb_db": halves, "sigma_1sigma_db": sigma_halves,
@@ -519,14 +554,22 @@ def evaluate(legs, case, step_s):
 
 
 def measure_gains(ngspice, workdir):
-    """Both gain ports on the shared two-step runner: readings, M1/M4 gates."""
-    gains, readings, deltas, failures = {}, {}, {}, []
+    """Acquire the tone amplitudes and simulator timing of both gain ports."""
+    readings, walls = {}, {}
     for port in ("wanted", "image"):
         port_dir = os.path.join(workdir, f"gain-{port}")
         os.makedirs(port_dir, exist_ok=True)
         runs = runner.two_step_run(ngspice, gain_deck(port), {"if": runner.BIN_IF}, "if",
                                    port_dir)
         readings[port] = runner.tone_readings(runs, {"if": runner.BIN_IF})
+        walls[port] = {leg: run["wall_s"] for leg, run in runs.items()}
+    return readings, walls
+
+
+def grade_gains(readings, walls):
+    """Apply the same M1/M4 gates to live and replayed amplitudes."""
+    gains, deltas, failures = {}, {}, []
+    for port in ("wanted", "image"):
         port_deltas, port_failures = runner.grade_tones(readings[port], ("if",))
         for msg in port_failures:
             failures.append(f"gain {port}: {msg}")
@@ -537,8 +580,8 @@ def measure_gains(ngspice, workdir):
                            for method in ("deck_fft_v", "python_dft_v")}
                   for window, tones in windows_read.items()}
             for leg, windows_read in readings[port].items()}
-        gains[port]["wall_s"] = {leg: runs[leg]["wall_s"] for leg in runs}
-    return gains, readings, deltas, failures
+        gains[port]["wall_s"] = walls[port]
+    return gains, deltas, failures
 
 
 def closed_form_gain_checks(gains):
@@ -558,67 +601,55 @@ def closed_form_gain_checks(gains):
 
 
 def replay(path, windows=None):
-    """The measurements of one passing KA3 record, without a simulator.
-
-    An accounting control (a dropped image term, a DSB figure put forward as
-    SSB) changes how measured numbers are accounted, not how they are
-    measured, so it re-evaluates a measured record. ``windows`` keeps only the
-    first that many windows of each leg: the under-averaged control on
-    measured data. A control requires a measurement whose honest figure is
-    already inside the known-answer tolerance (``control is not clean``
-    otherwise), so a record that failed is still usable, for a re-evaluation
-    under a corrected oracle as well as for controls. Returns the noise step, the independent-average count, the
-    source record and the measurement bundle ``main`` builds from a
-    simulation.
+    """Load the measured inputs. Older records kept Parseval failures only
+    in the top-level verdict. These checks need the original samples, so
+    preserve them while repeating every gate that can use stored readings.
     """
     with open(path, encoding="utf-8") as fh:
         source = json.load(fh)
     if source.get("bench") != "ka3-ideal-multiplier-noise" or "legs" not in source.get("measured", {}):
         raise SystemExit(f"KA3: {path} is not a KA3 evidence record")
     step_s = check_step(source["protocol"]["noise_step_ps"])
+    count = source["protocol"]["independent_averages"]
+    kept = count if windows is None else windows
+    if not (4 <= kept <= count and kept % 2 == 0):
+        raise SystemExit(f"KA3: --averages must keep an even count from 4 to {count}")
     legs, noise_walls = {}, {}
+    previous = source.get("failures", []) + source.get("replay", {}).get("source_failures", [])
     for leg in runner.leg_steps():
         data = source["measured"]["legs"][leg]
+        if len(data["band_powers_w"]) != count:
+            raise SystemExit(f"KA3: {path} does not carry the declared {count} band powers for {leg}")
         clock = data["wall_clock_s"]
+        samples = kept * data["psd"]["window_points"]
+        # Older truncated replays copied the full input's sample count and
+        # summaries. Even a full replay of such a record cannot recover them.
+        full_summary = samples == clock["noise_samples"]
+        prefix = f"{leg} Parseval: "
+        rejected = list(data.get("parseval_failures", []))
+        rejected.extend(msg[len(prefix):] for msg in previous if msg.startswith(prefix))
         legs[leg] = {
-            "band_powers_w": data["band_powers_w"], "bandwidth_hz": data["bandwidth_hz"],
-            "gain_wanted": data["gain_wanted"], "gain_image": data["gain_image"],
+            "band_powers_w": data["band_powers_w"][:kept], "bandwidth_hz": data["bandwidth_hz"],
             "band_bins": data["band_bins"], "meta": data["psd"],
-            "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"],
-            "parseval_ratio": data["parseval_ratio"], "parseval_failures": [],
+            "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"] if full_summary else None,
+            "parseval_ratio": data["parseval_ratio"] if full_summary else None,
+            "parseval_failures": list(dict.fromkeys(rejected)),
         }
         noise_walls[leg] = {"ngspice_s": None, "read_welch_s": None,
-                            "noise_samples": clock["noise_samples"],
-                            "time_grid_max_error_steps": clock["time_grid_max_error_steps"]}
-    gains = {port: dict(source["measured"]["gains_db"][port]) for port in ("wanted", "image")}
-    for port in gains:
-        gains[port]["wall_s"] = {leg: None for leg in runner.leg_steps()}
-    gain_deltas = {key: source["deltas"][key] for key in (
-        "m1_deck_vs_python_db", "following_window_db", "step_halving_db")}
-    averages = len(legs["s1"]["band_powers_w"])
-    if averages != source["protocol"]["independent_averages"]:
-        raise SystemExit(f"KA3: {path} carries {averages} band powers per leg, not the "
-                         f"{source['protocol']['independent_averages']} it declares")
-    if windows is not None:
-        if not (4 <= windows <= averages and windows % 2 == 0):
-            raise SystemExit(f"KA3: --averages {windows} with --from-record keeps that many "
-                             f"windows per leg: an even count from 4 to the record's {averages}")
-        for leg in legs:
-            legs[leg]["band_powers_w"] = legs[leg]["band_powers_w"][:windows]
-        averages = windows
-    return (step_s, averages, source, gains, source["measured"]["gain_tone_amplitudes_v"],
-            gain_deltas, legs, noise_walls)
+                            "noise_samples": samples, "source_noise_samples": clock["noise_samples"],
+                            "time_grid_max_error_steps": clock["time_grid_max_error_steps"] if full_summary else None}
+    return step_s, kept, source, legs, noise_walls
 
 
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--case", choices=CASES, default="case-a-lossless",
+    ap.add_argument("--case", choices=CASES,
                     help="nominal case (case-a-lossless, case-b-added-noise) or "
                          "negative control (image-dropped, dsb-as-ssb)")
-    ap.add_argument("--averages", type=int, default=DEFAULT_AVERAGES,
+    ap.add_argument("--averages", type=int,
                     help=f"independent Welch averages per leg (protocol minimum "
                          f"{DEFAULT_AVERAGES}; fewer must FAIL the M7 gate)")
-    ap.add_argument("--noise-step", type=float, default=NOISE_STEP_DEFAULT_PS,
+    ap.add_argument("--noise-step", type=float,
                     help="TRNOISE step TS in ps, a whole multiple of the protocol "
                          "time step; fixed when the time step is halved")
     ap.add_argument("--from-record", metavar="PATH",
@@ -641,41 +672,43 @@ def check_step(noise_step_ps):
 def main(argv=None):
     t_total_start = time.monotonic()
     args = parse_args(argv)
-    step_s = check_step(args.noise_step)
-    if args.averages < 4 or args.averages % 2:
+    case = args.case or "case-a-lossless"
+    noise_step_ps = NOISE_STEP_DEFAULT_PS if args.noise_step is None else args.noise_step
+    averages = DEFAULT_AVERAGES if args.averages is None else args.averages
+    step_s = check_step(noise_step_ps)
+    if averages < 4 or averages % 2:
         raise SystemExit("KA3: --averages must be an even integer >= 4 (two halves)")
     if args.dump_deck:
-        sys.stdout.write(noise_deck(args.case, step_s, runner.DT_S, args.averages,
+        sys.stdout.write(noise_deck(case, step_s, runner.DT_S, averages,
                                     "ka3-noise-s1.raw"))
         return 0
 
     failures, replayed = [], None
     if args.from_record:
-        (source_step, averages, replayed, gains, gain_readings, gain_deltas, legs,
-         noise_walls) = replay(args.from_record,
-                               args.averages if args.averages != DEFAULT_AVERAGES else None)
+        source_step, averages, replayed, legs, noise_walls = replay(
+            args.from_record, args.averages)
+        case = args.case or replayed["case"]
+        if case_setup(case)["added"] != case_setup(replayed["case"])["added"]:
+            raise SystemExit("KA3: the replay case requires a different output noise source")
+        gain_readings = replayed["measured"]["gain_tone_amplitudes_v"]
+        gain_walls = {port: {leg: None for leg in runner.leg_steps()} for port in gain_readings}
         noise_step_ps = replayed["protocol"]["noise_step_ps"]
-        if args.noise_step != NOISE_STEP_DEFAULT_PS and args.noise_step != noise_step_ps:
+        if args.noise_step is not None and args.noise_step != noise_step_ps:
             raise SystemExit(f"KA3: --noise-step {args.noise_step:g} ps contradicts the "
                              f"{noise_step_ps:g} ps of {args.from_record}")
-        if args.averages != DEFAULT_AVERAGES and args.averages != averages:
-            raise SystemExit(f"KA3: --averages {args.averages} contradicts the {averages} of "
-                             f"{args.from_record}")
         step_s, version = source_step, replayed["toolchain"]["ngspice"]
     else:
-        averages, noise_step_ps = args.averages, args.noise_step
         if not runner.coherence_gate("KA3", coherence_tones_hz()):
             return 1
         version = runner.require_pinned_ngspice(args.ngspice, "KA3")
 
         os.makedirs(args.workdir, exist_ok=True)
-        gains, gain_readings, gain_deltas, gain_failures = measure_gains(args.ngspice, args.workdir)
-        failures.extend(gain_failures)
+        gain_readings, gain_walls = measure_gains(args.ngspice, args.workdir)
 
         legs, noise_walls = {}, {}
         for leg, dt in runner.leg_steps().items():
             n_window = runner.N_WINDOW * int(round(runner.DT_S / dt))
-            workdir = os.path.join(args.workdir, f"noise-{leg}")
+            workdir = os.path.abspath(os.path.join(args.workdir, f"noise-{leg}"))
             os.makedirs(workdir, exist_ok=True)
             t0 = time.monotonic()
             chunks, walls, grid_error = [], [], 0.0
@@ -683,7 +716,7 @@ def main(argv=None):
                 count = min(CHUNK_WINDOWS, averages - first)
                 run = f"noise-{leg}-{len(chunks)}"
                 raw = f"ka3-{run}.raw"
-                deck = noise_deck(args.case, step_s, dt, count, raw)
+                deck = noise_deck(case, step_s, dt, count, raw)
                 _, wall = runner.run_ngspice(args.ngspice, deck, workdir, run)
                 raw_path = os.path.join(workdir, raw)
                 samples, error = read_raw(raw_path, count * n_window, dt, runner.DISCARD_S)
@@ -694,23 +727,41 @@ def main(argv=None):
                 walls.append(wall)
                 grid_error = max(grid_error, error)
             legs[leg] = merge_welch(chunks)
-            legs[leg]["gain_wanted"] = db_to_lin(gains["wanted"][leg]["w1"]["python_dft_v"])
-            legs[leg]["gain_image"] = db_to_lin(gains["image"][leg]["w1"]["python_dft_v"])
             noise_walls[leg] = {"ngspice_s": math.fsum(walls),
                                 "read_welch_s": time.monotonic() - t0 - math.fsum(walls),
                                 "noise_samples": averages * n_window,
                                 "ngspice_runs": len(chunks),
                                 "time_grid_max_error_steps": grid_error}
+    gains, gain_deltas, gain_failures = grade_gains(gain_readings, gain_walls)
+    failures.extend(gain_failures)
+    for leg in runner.leg_steps():
+        for port in ("wanted", "image"):
+            legs[leg][f"gain_{port}"] = db_to_lin(gains[port][leg]["w1"]["python_dft_v"])
     expected_gain_db, gain_error_db, gain_failures = closed_form_gain_checks(gains)
     failures.extend(gain_failures)
 
+    setup = case_setup(case)
+    if replayed:
+        added_source = replayed["protocol"]["added_output_noise"]
+        density = added_source["s_add_v2_per_hz"]
+        if (added_source["present"] != setup["added"] or not math.isfinite(density)
+                or density < 0 or (density > 0) != setup["added"]):
+            raise SystemExit("KA3: recorded added-noise calibration contradicts the physical case")
+    else:
+        added_source = {
+            "present": setup["added"],
+            "s_add_v2_per_hz": S_ADD_IDEAL if setup["added"] else 0.0,
+            "calibration": ("S_add = R_LOAD k_B 290 G of the ideal closed-form gain, in "
+                            "series with the ideal IF source; NA_add = sqrt(S_add / (2 TS))")
+            if setup["added"] else None,
+        }
     t_post = time.monotonic()
-    measured, deltas, eval_failures = evaluate(legs, args.case, step_s)
+    measured, deltas, eval_failures = evaluate(
+        legs, case, step_s, added_psd=added_source["s_add_v2_per_hz"])
     failures.extend(eval_failures)
     post_s = time.monotonic() - t_post
     total_s = time.monotonic() - t_total_start
 
-    setup = case_setup(args.case)
     figure, control = setup["figure"], setup["control"]
     legs_out = {}
     for leg in runner.leg_steps():
@@ -721,14 +772,14 @@ def main(argv=None):
             "band_powers_w": data["band_powers_w"],
             "psd": data["meta"],
             "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"],
-            "parseval_ratio": data["parseval_ratio"],
+            "parseval_ratio": data["parseval_ratio"], "parseval_failures": data["parseval_failures"],
             "wall_clock_s": noise_walls[leg],
         }
     headline_leg = measured["legs"]["s1"]
     record = {
         "schema": 1,
         "bench": "ka3-ideal-multiplier-noise",
-        "case": args.case,
+        "case": case,
         "control": control,
         "scope": ("validation of the B-NF measurement method only (not transistor-level "
                   "performance or tier award)"),
@@ -777,20 +828,14 @@ def main(argv=None):
                 "load": (f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF, "
                          "noiseless (an ideal voltage source has no load-noise contribution)"),
             },
-            "added_output_noise": {
-                "present": setup["added"],
-                "s_add_v2_per_hz": S_ADD_IDEAL if setup["added"] else 0.0,
-                "calibration": ("S_add = R_LOAD k_B 290 G of the ideal closed-form gain, in "
-                                "series with the ideal IF source; NA_add = sqrt(S_add / (2 TS))")
-                if setup["added"] else None,
-            },
+            "added_output_noise": added_source,
             "reference_temperature_k": T0_R6,
-            "sideband": "SSB noise figure graded (row R6); DSB reported beside it, labelled",
+            "sideband": "SSB and DSB noise figures graded separately at 290 K",
         },
         "expected": {
-            "formula": ("N_out = k_B T B G_w sinc^4(pi f_w TS) + k_B T B G_i sinc^4(pi f_i TS) "
-                        "+ S_add B for a source at T; F_SSB = N_out / (k_B 290 B G_w); "
-                        "F_DSB = N_out / (k_B 290 B (G_w + G_i)), gains measured"),
+            "formula": ("Case A: F_SSB = 2, F_DSB = 1. Case B: "
+                        "N_out = k_B 290 B (G_w + G_i) + S_add B / R_load; "
+                        "F_SSB = N_out / (k_B 290 B G_w); F_DSB = N_out / (k_B 290 B (G_w + G_i))"),
             "figure_under_test": figure,
             "gate": ("the 290 K SSB answer of known-answer check 3, compared with "
                      "nf_under_test_db: the honest SSB figure, or a control's substitute"),
@@ -803,13 +848,14 @@ def main(argv=None):
         "measured": {
             "summary": {
                 "figure_under_test": figure,
-                "nf_under_test_db": headline_leg["nf_under_test_db"],
-                "expected_ssb_db": headline_leg["expected_ssb_db"],
-                "nf_ssb_db": headline_leg["nf_ssb_db"],
-                "nf_dsb_db": headline_leg["nf_dsb_db"],
-                "error_db": headline_leg["error_db"],
-                "honest_ssb_error_db": headline_leg["honest_ssb_error_db"],
-                "sigma_1sigma_db": headline_leg["sigma_1sigma_db"],
+                "nf_under_test_db": headline_leg.get("nf_under_test_db"),
+                "expected_ssb_db": headline_leg.get("expected_ssb_db"),
+                "expected_dsb_db": headline_leg.get("expected_dsb_db"),
+                "nf_ssb_db": headline_leg.get("nf_ssb_db"),
+                "nf_dsb_db": headline_leg.get("nf_dsb_db"),
+                "error_db": headline_leg.get("error_db"),
+                "honest_ssb_error_db": headline_leg.get("honest_ssb_error_db"),
+                "sigma_1sigma_db": headline_leg.get("sigma_1sigma_db"),
                 "n_independent": headline_leg["n_independent"],
             },
             "legs": legs_out,
@@ -840,7 +886,7 @@ def main(argv=None):
             "delta_sigma_multiple": convergence.STAT_DELTA_SIGMAS,
             "applies_to": ("the band-power estimate of each leg and its following-window "
                            "and step-halving deltas; the fixed 0.1 dB M4 bounds apply to "
-                           "the conversion gains"),
+                           "each reported NF and both conversion gains"),
         },
         "wall_clock_s": {
             "per_leg": {leg: {"gain_wanted_ngspice_s": gains["wanted"]["wall_s"][leg],
@@ -849,9 +895,10 @@ def main(argv=None):
             "post_processing": post_s,
             "total": total_s,
         },
-        "command": (f"sim/ka3-ideal-multiplier-noise/run.sh --case {args.case}"
+        "command": (f"sim/ka3-ideal-multiplier-noise/run.sh --case {case}"
                     + (f" --from-record {args.from_record}" if replayed else "")
-                    + (f" --averages {averages}" if averages != DEFAULT_AVERAGES else "")
+                    + (f" --averages {averages}" if averages != DEFAULT_AVERAGES or
+                       (replayed and averages != replayed["protocol"]["independent_averages"]) else "")
                     + (f" --noise-step {noise_step_ps:g}"
                        if noise_step_ps != NOISE_STEP_DEFAULT_PS else "")),
         "date": runner.record_date(),
@@ -864,15 +911,16 @@ def main(argv=None):
             "source_case": replayed["case"],
             "source_date": replayed["date"],
             "source_command": replayed["command"],
-            "note": ("no simulator ran: band powers and gains are re-read from the source "
-                     "record and only the evaluation is repeated"),
+            "note": ("regraded from saved band powers and tone amplitudes; Parseval failures "
+                     "from the source measurement are retained. Subsets have no measured "
+                     "mean spectrum, Parseval ratio range or maximum grid error of their own."),
             "source_independent_averages": replayed["protocol"]["independent_averages"],
             "windows_kept_per_leg": averages,
             "source_pass": replayed["pass"],
             "source_failures": replayed.get("failures", []),
         }
     # The default record name carries whatever departs from the protocol run.
-    suffix = f"v4-{args.case}"
+    suffix = f"v4-{case}"
     if replayed:
         suffix += "-replay"
     if averages != DEFAULT_AVERAGES:
@@ -880,7 +928,9 @@ def main(argv=None):
     if noise_step_ps != NOISE_STEP_DEFAULT_PS:
         suffix += f"-ts{noise_step_ps:g}ps"
     path = runner.save_bench_record(HERE, args.record, record, suffix=suffix)
-    headline = (f"KA3 ({args.case}, {averages} averages, noise step "
+    if "nf_ssb_db" not in headline_leg:
+        return runner.bench_report(f"KA3 ({case}): NF unavailable for s1", path, failures)
+    headline = (f"KA3 ({case}, {averages} averages, noise step "
                 f"{noise_step_ps:g} ps) expected SSB NF "
                 f"{headline_leg['expected_ssb_db']:.4f} dB, {figure} put forward "
                 f"{headline_leg['nf_under_test_db']:.4f} dB "

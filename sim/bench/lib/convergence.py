@@ -17,12 +17,10 @@ protocol names a different estimator and quantity -- >= 256 independent
 averages with a 1-sigma statistical error <= 0.3 dB. :func:`welch_sigma_db`
 is that 1-sigma estimator; :func:`stat_failures` is its gate.
 
-A noise figure is a random estimate, so its own following-window and
-step-halving deltas are statistical: two estimates of 0.09 dB 1-sigma differ
-by ~0.13 dB without anything being wrong. The M4 gate's fixed 0.1 dB bound
-stays on every deterministic figure (the conversion gains a noise figure is
-normalised by); the random figures use :func:`stat_delta_failures`, the same
-comparison against the stated sigma multiple of their own statistical error.
+The protocol's fixed M4 bounds apply to the noise figure as well as its
+conversion gains. The additional :func:`stat_delta_failures` comparison
+expresses the difference between two independent estimates in units of its
+own statistical error.
 """
 
 from __future__ import annotations
