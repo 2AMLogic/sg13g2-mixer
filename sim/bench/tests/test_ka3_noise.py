@@ -2,9 +2,9 @@
 
 The evaluation (M3 band powers in, M7 error, M6 factors, gates) is exercised
 on synthetic chi-square band powers with the band's own degrees of freedom, so
-every gate is seen to fire for its own reason without a simulator. One test
-drives ``main`` end to end against a synthetic simulator so the evidence
-record is checked to be strict JSON. Needs numpy (``sim/bench/mkenv.sh``);
+every gate is seen to fire for its own reason without a simulator. Tests
+also drive ``main`` end to end against a synthetic simulator and check the
+written evidence records. Needs numpy (``sim/bench/mkenv.sh``);
 skipped when the venv is absent.
 """
 import contextlib
@@ -355,14 +355,15 @@ class TestRawRecord(unittest.TestCase):
             ka3.welch_band_powers(x[:-1], n_window, dt, 0.9e6, 1.1e6)
 
 
-def _synthetic_main(record_dir, argv, *, zero_signal=False):
+def _synthetic_main(record_dir, argv, *, zero_signal=False, noise_scale=1e-5):
     """``main`` against a fake simulator: gains from the closed form, noise
     records of white samples written where the deck's ``write`` names them."""
     def fake_ngspice(ngspice, deck_text, workdir, tag):
         n_full = int(re.search(r"linearize np=(\d+)", deck_text).group(1))
         dt = 12.5e-12 if "12.5ps" not in tag and float(re.search(r"tran (\S+)", deck_text).group(1)) > 1e-11 else 6.25e-12
         out = re.search(r"write (\S+) v\(if\)", deck_text).group(1)
-        samples = np.zeros(n_full) if zero_signal else np.random.default_rng(11).normal(size=n_full) * 1e-5
+        samples = (np.zeros(n_full) if zero_signal
+                   else noise_scale * np.random.default_rng(11).normal(size=n_full))
         write_raw(os.path.join(workdir, out), samples, dt, runner.DISCARD_S)
         return "", 0.5
 
@@ -398,6 +399,47 @@ class TestMain(unittest.TestCase):
         self.assertEqual(record["wall_clock_s"]["per_leg"]["s1"]["noise_samples"], 4 * 2 ** 19)
         self.assertEqual(record["wall_clock_s"]["per_leg"]["s2"]["noise_samples"], 4 * 2 ** 20)
         self.assertAlmostEqual(record["measured"]["legs"]["s1"]["gain_wanted"], G, places=12)
+
+    def test_overlapping_invocations_keep_their_own_noise_samples(self):
+        read_raw = ka3.read_raw
+        read_paths = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workdir = root / "work"
+            record_a = root / "case-a.json"
+            record_b = root / "case-b.json"
+            shared_args = ["--averages", "4", "--noise-step", "100", "--workdir", str(workdir)]
+
+            def interleaved_read(path, *args):
+                read_paths.append(Path(path))
+                # Let Case B finish while Case A's first raw file is still pending.
+                if len(read_paths) == 1:
+                    code_b = _synthetic_main(tmp, shared_args + [
+                        "--case", "case-b-added-noise", "--record", str(record_b)],
+                        noise_scale=2e-5)
+                    self.assertEqual(code_b, 1)
+                return read_raw(path, *args)
+
+            with mock.patch.object(ka3, "read_raw", side_effect=interleaved_read):
+                code_a = _synthetic_main(tmp, shared_args + [
+                    "--case", "case-a-lossless", "--record", str(record_a)])
+            self.assertEqual(code_a, 1)
+            case_a = json.loads(record_a.read_text())
+            case_b = json.loads(record_b.read_text())
+
+        self.assertEqual(case_a["case"], "case-a-lossless")
+        self.assertEqual(case_b["case"], "case-b-added-noise")
+        a_s1, b_s1, b_s2, a_s2 = [path.parent.parent for path in read_paths]
+        self.assertEqual(a_s1, a_s2)
+        self.assertEqual(b_s1, b_s2)
+        self.assertNotEqual(a_s1, b_s1)
+        self.assertEqual({a_s1.parent, b_s1.parent}, {workdir})
+        for leg in runner.leg_steps():
+            powers_a = case_a["measured"]["legs"][leg]["band_powers_w"]
+            powers_b = case_b["measured"]["legs"][leg]["band_powers_w"]
+            self.assertEqual(len(powers_a), 4)
+            self.assertGreater(min(powers_a), 0.0)
+            np.testing.assert_allclose(powers_b, 4 * np.array(powers_a), rtol=1e-12, atol=0)
 
     def test_leg_is_simulated_in_runs_of_at_most_chunk_windows(self):
         with tempfile.TemporaryDirectory() as tmp:

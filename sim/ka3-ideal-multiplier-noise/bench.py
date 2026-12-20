@@ -84,6 +84,7 @@ import os
 import platform
 import re
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -750,13 +751,14 @@ def main(argv=None):
         version = runner.require_pinned_ngspice(args.ngspice, "KA3")
 
         os.makedirs(args.workdir, exist_ok=True)
-        gain_readings, gain_walls = measure_gains(args.ngspice, args.workdir)
+        run_dir = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
+        gain_readings, gain_walls = measure_gains(args.ngspice, run_dir)
 
         legs, noise_walls = {}, {}
         for leg, dt in runner.leg_steps().items():
             n_window = runner.N_WINDOW * int(round(runner.DT_S / dt))
-            workdir = os.path.abspath(os.path.join(args.workdir, f"noise-{leg}"))
-            os.makedirs(workdir, exist_ok=True)
+            workdir = os.path.join(run_dir, f"noise-{leg}")
+            os.makedirs(workdir)
             t0 = time.monotonic()
             chunks, walls, grid_error = [], [], 0.0
             for first in range(0, averages, CHUNK_WINDOWS):

@@ -183,8 +183,9 @@ same case names (`--averages 64 --noise-step 100` takes about 12 min).
 
 `run.sh` creates the numpy venv worktree-locally (`sim/bench/mkenv.sh`,
 never a host-wide install). The pinned ngspice major (46) is checked before
-any simulation runs. Scratch lands in `.tools/ka3-work/` (gitignored) and
-append-only JSON evidence records in `records/`; a non-default
+any simulation runs. Each live invocation creates a fresh `run-*` scratch
+directory under `--workdir` (default `.tools/ka3-work/`, gitignored).
+Append-only JSON evidence records go in `records/` by default. A non-default
 `--averages` or `--noise-step` is part of the record name.
 
 To inspect the 12.5 ps noise deck without running ngspice:
