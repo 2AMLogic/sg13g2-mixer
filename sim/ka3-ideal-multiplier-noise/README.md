@@ -123,7 +123,7 @@ so the known answer is exact at every step:
 | `TS` | `sinc⁴(π f TS)` at 2.44 GHz | lossless `F_SSB` / `F_DSB` | cost per case (256 averages, two legs, four 64-window runs per leg) |
 |---|---|---|---|
 | 12.5 ps (default, the protocol step) | 0.9939 (−0.027 dB) | 2.982 dB / −0.027 dB | ≈ 1.8 h (projected from 4-average probes: 53 + 53 min) |
-| 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.726 dB | ≈ 40 min (measured: 2386 s) |
+| 100 ps | 0.6702 (−1.74 dB) | 1.287 dB / −1.726 dB | ≈ 40 min (measured: 2386 s and 2417 s) |
 
 The default is white to 0.03 dB across the RF band and costs about 5× more
 because ngspice restarts its integration at every knot (about five internal
@@ -187,7 +187,15 @@ To inspect the 12.5 ps noise deck without running ngspice:
 
 ## Recorded runs (simulated, pinned ngspice-46, behavioural single corner)
 
-<!-- RUNS_TABLE -->
+| Case | Invocation (`NGSPICE=<pinned ngspice-46> sim/ka3-ideal-multiplier-noise/`) | Exit / `pass` | Independent averages | SSB NF meas / expected (dB) | DSB NF meas / expected (dB) | 1-σ (dB) | Gate result | Wall clock (s) | Evidence record |
+|---|---|---|---|---|---|---|---|---|---|
+| `case-a-lossless` (measured) | `run.sh --case case-a-lossless --noise-step 100` | `0` / `false` | 256 | 1.5793 / 2.1484 | -1.4310 / -0.8619 | 0.1033 | FAIL: s1 SSB known answer: put forward 1.5793 dB vs expected 2.1484 dB, error -0.5691 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward 1.5474 dB vs expected 2.1484 dB, error -0.6010 dB >= tolerance 0.3000 dB | 2386 (noise s1 872 s, s2 1461 s; gains 33 s) | [2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json](records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json) |
+| `case-a-lossless` (re-evaluated, sinc^4 oracle) | `run.sh --case case-a-lossless --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: bias guard: both legs miss the known answer on the same side by more than 2 sigma (2.83 and 2.54): a systematic bias of +0.2768 dB is suspected, not scatter | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json](records/2026-12-19T233931090447Z-v4-case-a-lossless-replay-ts100ps.json) |
+| `case-b-added-noise` (measured) | `run.sh --case case-b-added-noise --noise-step 100` | `0` / `false` | 256 | 3.8191 / 4.2160 | 0.8088 / 1.2057 | 0.0998 | FAIL: s1 SSB known answer: put forward 3.8191 dB vs expected 4.2160 dB, error -0.3969 dB >= tolerance 0.2993 dB | 2417 (noise s1 869 s, s2 1487 s; gains 33 s) | [2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json](records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json) |
+| `case-b-added-noise` (re-evaluated) | `run.sh --case case-b-added-noise --from-record records/2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json` | `1` / `true` | 256 | 3.8191 / 3.7010 | 0.8088 / 0.6907 | 0.0998 | pass | none (re-evaluated from `2026-12-20T001157867098Z-v4-case-b-added-noise-ts100ps.json`) | [2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json](records/2026-12-20T001333342909Z-v4-case-b-added-noise-replay-ts100ps.json) |
+| `image-dropped` | `run.sh --case image-dropped --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 SSB known answer: put forward -1.4452 dB vs expected 1.2865 dB, error -2.7317 dB >= tolerance 0.3000 dB; s2 SSB known answer: put forward -1.4771 dB vs expected 1.2865 dB, error -2.7636 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json](records/2026-12-19T233931193812Z-v4-image-dropped-replay-ts100ps.json) |
+| `dsb-as-ssb` | `run.sh --case dsb-as-ssb --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 256 | 1.5793 / 1.2865 | -1.4310 / -1.7238 | 0.1033 | FAIL: s1 DSB known answer: put forward -1.4310 dB vs expected 1.2865 dB, error -2.7175 dB >= tolerance 0.3000 dB; s2 DSB known answer: put forward -1.4629 dB vs expected 1.2865 dB, error -2.7494 dB >= tolerance 0.3000 dB | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json](records/2026-12-19T233931300559Z-v4-dsb-as-ssb-replay-ts100ps.json) |
+| `case-a-lossless --averages 64` | `run.sh --averages 64 --from-record records/2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json` | `0` / `false` | 64 | 1.8029 / 1.2865 | -1.2074 / -1.7238 | 0.2091 | FAIL: s1 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count); s1 SSB known answer: put forward 1.8029 dB vs expected 1.2865 dB, error +0.5164 dB >= tolerance 0.3000 dB; s2 band power: 64 independent averages < 256: add independent averages (overlapping windows do not count) | none (re-evaluated from `2026-12-19T233141209106Z-v4-case-a-lossless-ts100ps.json`) | [2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json](records/2026-12-19T233931423731Z-v4-case-a-lossless-replay-avg64-ts100ps.json) |
 
 ### What the records establish, and what they do not
 
@@ -198,7 +206,8 @@ To inspect the 12.5 ps noise deck without running ngspice:
   ngspice-46; both accounting controls and the under-averaged control fail on
   exactly their own gate; the first-order-hold (`sinc⁴`) source response is
   confirmed to 0.05 %.
-- **Not established:** the lossless answer. Against the `sinc⁴` oracle each
+- **Not established:** the lossless answer (Case B passes its gates
+  at +1.2σ / +2.6σ, same sign again: +0.20 dB on average). Against the `sinc⁴` oracle each
   leg of Case A is inside the 0.30 dB tolerance (+0.29 and +0.26 dB) but on
   the same side, +2.8σ and +2.5σ: the bias guard fails the record. A 16-window
   wideband probe of the same deck agrees with the `sinc⁴` prediction to
