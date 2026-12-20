@@ -8,6 +8,12 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-20
+
+- **PR #220**: test(sim): document the KA3 noise source calibration shortfall
+- **PR #219**: feat(sim): add KA3 noise known-answer bench, M6 stamp and M7 gate
+- **Issue #216** (closed): Implement V4 check 3 behavioural B-NF noise known-answer bench and stamped M6 noisefactor mechanic
+
 ### 2026-12-19
 
 - **PR #217**: feat(signoff): add the KA4 IIP3 bench to the T1 item-9 envelope
