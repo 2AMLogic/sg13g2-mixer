@@ -20,6 +20,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+if importlib.util.find_spec("numpy") is None:
+    raise unittest.SkipTest("numpy not installed (sim/bench/mkenv.sh)")
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
