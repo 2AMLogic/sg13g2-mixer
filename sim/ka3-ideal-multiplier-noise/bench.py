@@ -44,8 +44,10 @@ Method, all from the shared mechanics:
 
 Both gain and NF must reproduce to < 0.1 dB on the following window and
 step halving. M7 also compares NF deltas to their statistical uncertainty.
+For NF, the following-window check pools paired intervals from each run
+so both estimates are aligned to the same settling discard.
 Both nominal noise figures must agree with the 290 K sideband targets to
-min(3 sigma, 0.3 dB).
+min(1 sigma, 0.3 dB).
 
 The noise source step (``--noise-step``) is a bench parameter, not the
 protocol time step: ngspice's TRNOISE(NA TS) interpolates random values of
@@ -54,9 +56,8 @@ of 2 NA^2 TS sinc^4(pi f TS) V^2/Hz. The bench injects 4 kT R at low
 frequency by setting NA = sqrt(2 k T R / TS) and reports the sinc^4 prediction
 as a source-calibration diagnostic.
 
-Two independent legs that miss the known answer by more than 2 sigma each on
-the same side are not scatter: that is the bias guard, and it fails the record
-even when each leg is inside the known-answer tolerance.
+The bias guard additionally flags a suspected systematic bias when both
+independent legs miss the known answer by more than 2 sigma on the same side.
 The step is held fixed when the time step is halved (the stimulus does not
 change with the discretisation). The default is the protocol time step, white
 to 0.03 dB at 2.44 GHz; it costs about 5x the runtime of a longer step
@@ -81,6 +82,7 @@ import json
 import math
 import os
 import platform
+import re
 import sys
 import time
 
@@ -101,7 +103,7 @@ BIN_IMAGE = runner.BIN_LO - runner.BIN_IF         # 15872, f_LO - f_IF
 F_IMAGE = BIN_IMAGE * runner.BIN_HZ               # 2.421875 GHz
 BAND_HZ = 1.0e6             # B-NF band: f_IF +/- 1 MHz
 DEFAULT_AVERAGES = convergence.MIN_INDEPENDENT_AVERAGES
-KNOWN_ANSWER_SIGMAS = 3.0   # known-answer gate: min(3 sigma, STAT_ERROR_MAX_DB)
+KNOWN_ANSWER_SIGMAS = 1.0   # known-answer gate: min(1 sigma, STAT_ERROR_MAX_DB)
 BIAS_GUARD_SIGMAS = 2.0     # both legs beyond this on the same side: not scatter
 NOISE_STEP_DEFAULT_PS = runner.DT_S * 1e12        # the protocol time step
 # Windows per ngspice run. One vector of the linearized record may not reach
@@ -110,6 +112,7 @@ NOISE_STEP_DEFAULT_PS = runner.DT_S * 1e12        # the protocol time step
 # simulated as consecutive runs of at most this many windows; each repeats the
 # settling discard (0.4 % of a 64-window run) and is an independent record.
 CHUNK_WINDOWS = 64
+LEGACY_CHUNK_WINDOWS = 64   # run size used before records carried explicit boundaries
 IDEAL_GAIN = 4.0 * runner.RS_RF * (K_MULT * A_LO / 2.0) ** 2 / runner.R_LOAD
 # Case B adds, at the output, one wanted-band k T0 B G of noise:
 # S_add [V^2/Hz across R_LOAD] = R_LOAD k T0 G -> F_SSB = 3, F_DSB = 3/2 exactly.
@@ -354,6 +357,7 @@ def merge_welch(chunks):
                    for total, value in zip(psd_sum, chunk["band_psd_mean_v2_per_hz"])]
     return {
         "band_powers_w": [power for chunk in chunks for power in chunk["band_powers_w"]],
+        "run_window_counts": weights,
         "bandwidth_hz": first["bandwidth_hz"], "band_bins": first["band_bins"],
         "band_psd_mean_v2_per_hz": [value / sum(weights) for value in psd_sum],
         "meta": first["meta"],
@@ -412,8 +416,9 @@ def noise_factors(contributions_w, bandwidth_hz, gain_wanted, gain_image):
 def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
     """Grade one case from the measured band powers and gains of both legs.
 
-    ``legs[leg]`` carries ``band_powers_w``, ``bandwidth_hz`` and the linear
-    ``gain_wanted`` / ``gain_image``. Returns (measured, deltas, failures).
+    ``legs[leg]`` carries ordered ``band_powers_w``, ``run_window_counts``,
+    ``bandwidth_hz`` and the linear ``gain_wanted`` / ``gain_image``.
+    Returns (measured, deltas, failures).
     The honest SSB and DSB factors are always formed from the measured total
     with the stamped M6; a control then puts something else forward to the
     known-answer gate (its accounting defect) and must fail on that alone.
@@ -477,23 +482,23 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
         # error budget as the 290 K answer at either input sideband.
         for port, frequency in (("wanted", runner.F_RF), ("image", F_IMAGE)):
             response_db = noisefactor.db(hold_response(frequency, step_s))
-            if abs(response_db) >= tolerance:
+            if abs(response_db) > tolerance:
                 failures.append(f"{leg} {port} source calibration: {abs(response_db):.4f} dB "
-                                f"below 290 K >= tolerance {tolerance:.4f} dB")
+                                f"below 290 K > tolerance {tolerance:.4f} dB")
         dsb_error = db["dsb"] - expected_db["dsb"]
-        if abs(dsb_error) >= tolerance:
+        if abs(dsb_error) > tolerance:
             failures.append(f"{leg} honest DSB known answer: {db['dsb']:.4f} dB vs "
                             f"expected {expected_db['dsb']:.4f} dB, error {dsb_error:+.4f} dB "
-                            f">= tolerance {tolerance:.4f} dB")
-        if control and abs(honest_error) >= tolerance:
+                            f"> tolerance {tolerance:.4f} dB")
+        if control and abs(honest_error) > tolerance:
             failures.append(
                 f"{leg} control is not clean: the honest SSB figure {db['ssb']:.4f} dB is "
                 f"already {honest_error:+.4f} dB from {expected_db['ssb']:.4f} dB "
-                f"(>= {tolerance:.4f} dB) before the defect is applied")
-        if abs(error) >= tolerance:
+                f"(> {tolerance:.4f} dB) before the defect is applied")
+        if abs(error) > tolerance:
             failures.append(
                 f"{leg} {figure.upper()} known answer: put forward {forward[figure]:.4f} dB vs "
-                f"expected {expected_db['ssb']:.4f} dB, error {error:+.4f} dB >= "
+                f"expected {expected_db['ssb']:.4f} dB, error {error:+.4f} dB > "
                 f"tolerance {tolerance:.4f} dB")
     if len(sigmas) != len(legs):
         return measured, deltas, failures
@@ -519,15 +524,25 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
         name="NF step halving (s1/s2)"))
     deltas["nf_following_window_db"] = {}
     for leg in runner.leg_steps():
-        powers = legs[leg]["band_powers_w"]
-        half = len(powers) // 2
-        if len(powers) % 2 or half < 2:
-            failures.append(f"{leg}: {len(powers)} windows do not split into two halves of >= 2")
-            continue
         data = legs[leg]
+        powers = data["band_powers_w"]
+        # Compare successive intervals within each restart. Pool the early
+        # intervals together and the later intervals together for Welch
+        # averaging. An unpaired tail window still contributes to nominal NF.
+        w1, w2 = [], []
+        first = 0
+        for count in data["run_window_counts"]:
+            half = count // 2
+            w1.extend(powers[first:first + half])
+            w2.extend(powers[first + half:first + 2 * half])
+            first += count
+        step_check = step_delta if leg == "s1" else None
+        if len(w1) < 2:
+            failures.extend(convergence.convergence_failures(None, step_check, name=f"{leg} NF"))
+            continue
         halves, sigma_halves = {}, {}
-        for name, part in (("w1", powers[:half]), ("w2", powers[half:])):
-            n_part = math.fsum(part) / half
+        for name, part in (("w1", w1), ("w2", w2)):
+            n_part = math.fsum(part) / len(part)
             factors = noise_factors({"source_wanted": n_part, "source_image": 0.0,
                                      "dut": 0.0, "load": 0.0},
                                     data["bandwidth_hz"], data["gain_wanted"], data["gain_image"])
@@ -538,12 +553,12 @@ def evaluate(legs, case, step_s, *, added_psd=S_ADD_IDEAL):
         # Within one leg the SSB/DSB gain ratio is constant, so both figures
         # have the same following-window delta. Across legs check the worse one.
         failures.extend(convergence.convergence_failures(
-            delta, step_delta if leg == "s1" else None, name=f"{leg} NF"))
+            delta, step_check, name=f"{leg} NF"))
         deltas["nf_following_window_db"][leg] = delta
         measured["following_window"][leg] = {
             "nf_ssb_db": halves, "sigma_1sigma_db": sigma_halves,
             "delta_db": delta, "sigma_delta_db": sigma_delta,
-            "n_independent": half}
+            "n_independent": len(w1)}
         failures.extend(convergence.stat_delta_failures(
             delta, sigma_delta, name=f"{leg} NF following window (w1/w2)"))
     deltas["max_nf_error_db"] = max(
@@ -603,7 +618,8 @@ def closed_form_gain_checks(gains):
 def replay(path, windows=None):
     """Load the measured inputs. Older records kept Parseval failures only
     in the top-level verdict. These checks need the original samples, so
-    preserve them while repeating every gate that can use stored readings.
+    preserve the failures for retained windows while repeating every gate
+    that can use stored readings.
     """
     with open(path, encoding="utf-8") as fh:
         source = json.load(fh)
@@ -620,6 +636,23 @@ def replay(path, windows=None):
         data = source["measured"]["legs"][leg]
         if len(data["band_powers_w"]) != count:
             raise SystemExit(f"KA3: {path} does not carry the declared {count} band powers for {leg}")
+        if "run_window_counts" in data:
+            run_counts = data["run_window_counts"]
+            if (not isinstance(run_counts, list)
+                    or any(type(size) is not int or size <= 0 for size in run_counts)
+                    or sum(run_counts) != count):
+                raise SystemExit(f"KA3: {path} has invalid simulator run sizes for {leg}")
+        else:
+            run_counts = [min(LEGACY_CHUNK_WINDOWS, count - first)
+                          for first in range(0, count, LEGACY_CHUNK_WINDOWS)]
+        retained_runs = []
+        remaining = kept
+        for size in run_counts:
+            if remaining == 0:
+                break
+            retained = min(size, remaining)
+            retained_runs.append(retained)
+            remaining -= retained
         clock = data["wall_clock_s"]
         samples = kept * data["psd"]["window_points"]
         # Older truncated replays copied the full input's sample count and
@@ -628,12 +661,18 @@ def replay(path, windows=None):
         prefix = f"{leg} Parseval: "
         rejected = list(data.get("parseval_failures", []))
         rejected.extend(msg[len(prefix):] for msg in previous if msg.startswith(prefix))
+        retained_failures = []
+        for msg in dict.fromkeys(rejected):
+            match = re.match(r"window (\d+):", msg)
+            if match is None or int(match[1]) < kept:
+                retained_failures.append(msg)
         legs[leg] = {
             "band_powers_w": data["band_powers_w"][:kept], "bandwidth_hz": data["bandwidth_hz"],
+            "run_window_counts": retained_runs,
             "band_bins": data["band_bins"], "meta": data["psd"],
             "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"] if full_summary else None,
             "parseval_ratio": data["parseval_ratio"] if full_summary else None,
-            "parseval_failures": list(dict.fromkeys(rejected)),
+            "parseval_failures": retained_failures,
         }
         noise_walls[leg] = {"ngspice_s": None, "read_welch_s": None,
                             "noise_samples": samples, "source_noise_samples": clock["noise_samples"],
@@ -770,6 +809,7 @@ def main(argv=None):
             **measured["legs"][leg],
             "bandwidth_hz": data["bandwidth_hz"], "band_bins": data["band_bins"],
             "band_powers_w": data["band_powers_w"],
+            "run_window_counts": data["run_window_counts"],
             "psd": data["meta"],
             "band_psd_mean_v2_per_hz": data["band_psd_mean_v2_per_hz"],
             "parseval_ratio": data["parseval_ratio"], "parseval_failures": data["parseval_failures"],
@@ -796,12 +836,10 @@ def main(argv=None):
                       "numpy": np.__version__},
         "protocol": {
             **runner.protocol_common(),
-            "noise_windows": ("each noise leg is --averages non-overlapping protocol windows, "
-                              "simulated as consecutive runs of at most "
-                              f"{CHUNK_WINDOWS} windows (an ngspice vector cannot hold all "
-                              "256 at once), each after the settling discard; w1/w2 are the "
-                              "first and second half; the gain legs use the two protocol "
-                              "windows w1 (analysis) and w2 (following)"),
+            "noise_windows": ("each noise leg uses non-overlapping protocol windows. "
+                              "For settling, w1 and w2 pool the first and following equal "
+                              "intervals within each run after its discard. "
+                              "Measured run sizes are in run_window_counts."),
             "bins": {"if": runner.BIN_IF, "wanted": runner.BIN_RF, "image": BIN_IMAGE,
                      "lo": runner.BIN_LO},
             "tones_hz": coherence_tones_hz(),
@@ -870,7 +908,7 @@ def main(argv=None):
         },
         "tolerances": {
             "known_answer": {
-                "rule": "min(3 sigma, 0.3 dB): the tighter of 3 x the recorded 1-sigma error and the protocol statistical-error ceiling",
+                "rule": "both sidebands must agree within min(1 sigma, 0.3 dB)",
                 "sigma_multiple": KNOWN_ANSWER_SIGMAS,
                 "max_db": convergence.STAT_ERROR_MAX_DB,
             },
@@ -911,8 +949,8 @@ def main(argv=None):
             "source_case": replayed["case"],
             "source_date": replayed["date"],
             "source_command": replayed["command"],
-            "note": ("regraded from saved band powers and tone amplitudes; Parseval failures "
-                     "from the source measurement are retained. Subsets have no measured "
+            "note": ("regraded from saved band powers and tone amplitudes; indexed Parseval "
+                     "failures are graded only for retained windows. Subsets have no measured "
                      "mean spectrum, Parseval ratio range or maximum grid error of their own."),
             "source_independent_averages": replayed["protocol"]["independent_averages"],
             "windows_kept_per_leg": averages,

@@ -49,7 +49,8 @@ def synthetic_leg(n, seed, *, added=False, step_s=0.0):
     z = np.random.default_rng(seed).normal(size=(n, dof))
     powers = oracle["n_out_w"] / dof * np.sum(z * z, axis=1)
     return {"band_powers_w": powers.tolist(), "bandwidth_hz": BW,
-            "gain_wanted": G, "gain_image": G, "parseval_failures": []}
+            "gain_wanted": G, "gain_image": G, "parseval_failures": [],
+            "run_window_counts": [min(64, n - start) for start in range(0, n, 64)]}
 
 
 def two_legs(n, seed=20261219, **kwargs):
@@ -63,10 +64,21 @@ def stable_legs(n, **kwargs):
     expected = ka3.source_prediction(G, G, BW, kwargs.get("step_s", 0.0),
                                      s_add_v2_hz=ka3.S_ADD_IDEAL if kwargs.get("added") else 0.0)
     for leg in legs.values():
-        halves = np.array_split(leg["band_powers_w"], 2)
-        leg["band_powers_w"] = np.concatenate(
-            [half * (expected["n_out_w"] / half.mean()) for half in halves]).tolist()
+        powers = np.array(leg["band_powers_w"])
+        for start in range(0, n, 64):
+            for half in np.array_split(powers[start:start + 64], 2):
+                half *= expected["n_out_w"] / half.mean()
+        leg["band_powers_w"] = powers.tolist()
     return legs
+
+
+def add_restart_transient(legs):
+    """Shift each run's early and late means without changing its total."""
+    for leg in legs.values():
+        powers = leg["band_powers_w"]
+        for start in range(0, len(powers), 64):
+            powers[start:start + 32] = [0.9 * p for p in powers[start:start + 32]]
+            powers[start + 32:start + 64] = [1.1 * p for p in powers[start + 32:start + 64]]
 
 
 class TestOracle(unittest.TestCase):
@@ -194,23 +206,47 @@ class TestEvaluate(unittest.TestCase):
             self.assertTrue(any(gate in msg for msg in failures), failures)
 
     def test_fixed_nf_limits_apply_even_inside_statistical_error(self):
-        _, deltas, failures = ka3.evaluate(two_legs(256), "case-a-lossless", 0.0)
+        measured, deltas, failures = ka3.evaluate(two_legs(256), "case-a-lossless", 0.0)
         self.assertGreater(deltas["nf_step_halving_db"], 0.1)
         self.assertLess(deltas["nf_step_halving_db"], 3 * deltas["nf_step_halving_sigma_db"])
-        for gate in ("step-halving delta", "s1 NF: following-window delta",
-                     "s2 NF: following-window delta"):
+        following = measured["following_window"]["s1"]
+        self.assertGreater(following["delta_db"], 0.1)
+        self.assertLess(following["delta_db"], 3 * following["sigma_delta_db"])
+        for gate in ("step-halving delta", "s1 NF: following-window delta"):
             self.assertTrue(any(gate in msg for msg in failures), failures)
 
-    def test_bias_guard_fails_a_same_sign_miss_on_both_legs(self):
-        # Lifts that put each leg beyond 2 sigma and still inside the
-        # known-answer tolerance: not scatter, and not a tolerance miss either.
+    def test_following_window_detects_a_transient_after_each_restart(self):
+        legs = stable_legs(256)
+        add_restart_transient(legs)
+        measured, deltas, failures = ka3.evaluate(legs, "case-a-lossless", 0.0)
+        for leg in ("s1", "s2"):
+            self.assertAlmostEqual(measured["legs"][leg]["error_db"], 0.0)
+            self.assertAlmostEqual(deltas["nf_following_window_db"][leg], noisefactor.db(1.1 / 0.9))
+        self.assertEqual(sum("NF: following-window delta" in msg for msg in failures), 2, failures)
+
+    def test_nominal_sidebands_must_agree_within_one_sigma(self):
+        step = 12.5e-12
+        for case, added in (("case-a-lossless", False), ("case-b-added-noise", True)):
+            with self.subTest(case=case):
+                legs = stable_legs(256, added=added)
+                for data in legs.values():
+                    data["band_powers_w"] = [p * 10 ** 0.015 for p in data["band_powers_w"]]
+                measured, _, failures = ka3.evaluate(legs, case, step)
+                for leg, result in measured["legs"].items():
+                    self.assertAlmostEqual(result["error_db"], 0.15)
+                    self.assertEqual(result["known_answer_tolerance_db"], result["sigma_1sigma_db"])
+                    self.assertGreater(result["error_sigmas"], 1.0)
+                    self.assertLess(result["error_sigmas"], 2.0)
+                    self.assertTrue(any(msg.startswith(f"{leg} SSB known answer") for msg in failures))
+                    self.assertTrue(any(msg.startswith(f"{leg} honest DSB known answer") for msg in failures))
+
+    def test_bias_guard_identifies_a_same_sign_miss_on_both_legs(self):
         lifts = {"s1": 0.22, "s2": 0.22}
         legs = stable_legs(256)
         for leg, lift in lifts.items():
             legs[leg]["band_powers_w"] = [p * 10 ** (lift / 10.0) for p in legs[leg]["band_powers_w"]]
         measured, deltas, failures = ka3.evaluate(legs, "case-a-lossless", 0.0)
-        self.assertEqual(len(failures), 1, failures)
-        self.assertIn("bias guard", failures[0])
+        self.assertTrue(any("bias guard" in msg for msg in failures))
         self.assertGreater(deltas["known_answer_bias_db"], 0.2)
         self.assertTrue(all(measured["legs"][leg]["error_sigmas"] > 2.0 for leg in ("s1", "s2")))
         self.assertTrue(all(abs(measured["legs"][leg]["error_db"]) < 0.3 for leg in ("s1", "s2")))
@@ -374,6 +410,8 @@ class TestMain(unittest.TestCase):
             self.assertEqual(legs[leg]["n_independent"], 8)
             self.assertEqual(len(legs[leg]["band_powers_w"]), 8)
             self.assertEqual(legs[leg]["wall_clock_s"]["ngspice_runs"], 3)
+            self.assertEqual(legs[leg]["run_window_counts"], [3, 3, 2])
+            self.assertEqual(record["measured"]["following_window"][leg]["n_independent"], 3)
             self.assertEqual(legs[leg]["wall_clock_s"]["noise_samples"], samples)
             self.assertEqual(record["wall_clock_s"]["per_leg"][leg]["ngspice_runs"], 3)
         self.assertTrue(record["command"].endswith("--case case-a-lossless --averages 8"))
@@ -445,19 +483,19 @@ def gain_readings():
             for port in ("wanted", "image")}
 
 
-def passing_record():
+def passing_record(n=256):
     """A passing Case A record as ``replay`` reads it, from synthetic band powers."""
-    legs, measured = stable_legs(256, step_s=12.5e-12), {}
+    legs, measured = stable_legs(n, step_s=12.5e-12), {}
     for leg, window_points in (("s1", 2 ** 19), ("s2", 2 ** 20)):
         density = np.mean(legs[leg]["band_powers_w"]) * runner.R_LOAD / BW
         measured[leg] = dict(legs[leg], band_bins=13, psd={"enbw_bins": 1.5, "window_points": window_points},
                              band_psd_mean_v2_per_hz=[density] * 13, parseval_ratio=[0.99, 1.01],
-                             wall_clock_s={"noise_samples": 256 * window_points,
+                             wall_clock_s={"noise_samples": n * window_points,
                                            "time_grid_max_error_steps": 1e-10})
     return {
         "bench": "ka3-ideal-multiplier-noise", "case": "case-a-lossless", "pass": True,
         "date": "2026-12-19", "command": "sim/ka3-ideal-multiplier-noise/run.sh --case case-a-lossless",
-        "protocol": {"noise_step_ps": 12.5, "independent_averages": 256,
+        "protocol": {"noise_step_ps": 12.5, "independent_averages": n,
                      "added_output_noise": {"present": False, "s_add_v2_per_hz": 0.0, "calibration": None}},
         "toolchain": {"ngspice": "ngspice-46 fake"},
         "measured": {"legs": measured, "gain_tone_amplitudes_v": gain_readings()},
@@ -513,7 +551,10 @@ class TestReplay(unittest.TestCase):
         def miscounted(r):
             r["protocol"]["independent_averages"] = 128
 
-        for mutate in (foreign, miscounted):
+        def wrong_run_sizes(r):
+            r["measured"]["legs"]["s1"]["run_window_counts"] = [64, -64, 256]
+
+        for mutate in (foreign, miscounted, wrong_run_sizes):
             record = passing_record()
             mutate(record)
             with self.assertRaises(SystemExit):
@@ -563,6 +604,47 @@ class TestReplay(unittest.TestCase):
         self.assertAlmostEqual(record["deltas"]["m1_deck_vs_python_db"], 6.0206, places=4)
         self.assertFalse(any("obsolete" in failure for failure in record["failures"]))
 
+    def test_replay_recovers_legacy_simulator_run_boundaries(self):
+        source = passing_record()
+        legs = source["measured"]["legs"]
+        add_restart_transient(legs)
+        for leg in legs.values():
+            del leg["run_window_counts"]
+        code, record, _ = self._replay(source, [])
+        self.assertEqual(code, 1)
+        for leg in ("s1", "s2"):
+            self.assertEqual(record["measured"]["legs"][leg]["run_window_counts"], [64] * 4)
+            self.assertAlmostEqual(record["deltas"]["nf_following_window_db"][leg],
+                                   noisefactor.db(1.1 / 0.9))
+
+    def test_subset_replay_grades_only_retained_parseval_windows(self):
+        for legacy in (False, True):
+            for window, expected_code in ((400, 0), (30, 1)):
+                with self.subTest(legacy=legacy, window=window):
+                    source = passing_record(512)
+                    message = f"window {window}: PSD integral / variance = 1.5"
+                    verdict = ["s1 Parseval: " + message] if legacy else ["original verdict"]
+                    if not legacy:
+                        source["measured"]["legs"]["s1"]["parseval_failures"] = [message]
+                    source["pass"], source["failures"] = False, verdict
+                    code, record, _ = self._replay(source, ["--averages", "256"])
+                    self.assertEqual(code, expected_code)
+                    self.assertEqual(record["failures"], ["s1 Parseval: " + message] if code else [])
+                    self.assertFalse(record["replay"]["source_pass"])
+                    self.assertEqual(record["replay"]["source_failures"], verdict)
+
+    def test_subset_replay_truncates_the_last_retained_run(self):
+        source = passing_record(512)
+        for leg in source["measured"]["legs"].values():
+            leg["run_window_counts"] = [128] * 4
+        code, record, _ = self._replay(source, ["--averages", "320"])
+        self.assertEqual(code, 0, record["failures"])
+        for leg in ("s1", "s2"):
+            self.assertEqual(record["measured"]["legs"][leg]["run_window_counts"], [128, 128, 64])
+            settling = record["measured"]["following_window"][leg]
+            self.assertEqual(settling["n_independent"], 160)
+            self.assertAlmostEqual(settling["delta_db"], 0.0)
+
     def test_case_b_replay_uses_the_recorded_generator_density(self):
         source = passing_record()
         source["case"] = "case-b-added-noise"
@@ -578,6 +660,7 @@ class TestReplay(unittest.TestCase):
         source["protocol"]["independent_averages"] = 64
         for leg in source["measured"]["legs"].values():
             leg["band_powers_w"] = leg["band_powers_w"][:64]
+            del leg["run_window_counts"]
         _, record, _ = self._replay(source, [])
         for leg in record["measured"]["legs"].values():
             self.assertIsNone(leg["band_psd_mean_v2_per_hz"])
