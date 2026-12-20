@@ -23,6 +23,13 @@ Every leg is one ``ngspice -b`` under a wall-clock cap stated in the README
 before launch. A leg that reaches the cap is killed, the bench stops and
 writes a record that says so; no partial number is reported as CG.
 
+Protocol numbers: the two RF drives are the nominal one and the 6 dB lower
+step, whose gains must agree within ``STEP_MAX_DB`` (0.2 dB, B-CG);
+``CAP_MINUTES`` (20) is the cap per leg; ``LO_OC_SIDE_V`` (sqrt(0.2) V =
+447.2 mV peak per side, open circuit) is the R3 source, 0 dBm available from
+2 x 50 ohm; ``MODEL_WINDOW`` is the npn13G2 model-card window of
+``spec/target-spec.md``.
+
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
        bench.py [--discard-windows K] [--cap-minutes M]
        bench.py --dump-deck
@@ -53,17 +60,16 @@ from sim.bench.lib import convergence                           # noqa: E402
 from sim.tools.verify_pdk import sha256                         # noqa: E402
 
 BENCH = "v5-design-cg"
-DRIVES_DBM = (-40.0, -46.0)   # B-CG drive and its 6 dB lower step
 NOMINAL_DBM = -40.0
-STEP_MAX_DB = 0.2             # B-CG: the 6 dB step must agree within this, else compression
-CAP_MINUTES = 20              # wall-clock cap per ngspice leg (the README states it before launch)
+DRIVES_DBM = (NOMINAL_DBM, NOMINAL_DBM - 6.0)
+STEP_MAX_DB = 0.2
+CAP_MINUTES = 20
 VDD_V = 1.80
 VBIAS_EN_V = 0.34
 LO_COMMON_MODE_V = 1.74
-LO_OC_SIDE_V = math.sqrt(0.2)  # 447.2 mV peak per side, open circuit: 0 dBm from 2 x 50 ohm
+LO_OC_SIDE_V = math.sqrt(0.2)
 CORNER = {"hbt": "hbt_typ", "mos": "mos_tt", "res": "res_typ", "cap": "cap_typ",
           "temp_c": 27, "vdd_v": VDD_V}
-# npn13G2 model-card window (spec/target-spec.md, "HBT model-card validity window").
 MODEL_WINDOW = {"vce_v": (0.4, 2.0), "vbe_v": (0.65, 0.96), "ic_nx_max_a": 0.003, "nx": (1, 10)}
 VCE_RELIABILITY_V = 1.6
 IF_SENSE, LO_SENSE = "ifd", "lod"

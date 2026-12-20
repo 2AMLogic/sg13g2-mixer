@@ -89,3 +89,54 @@ anything: `python3 sim/v5-design-cg/bench.py --dump-deck`.
 
 The unit tests under `tests/` need neither a PDK nor a simulator:
 `python3 -m unittest discover -s sim/v5-design-cg/tests -v`.
+
+## Recorded runs
+
+One cell, run once on 2026-12-20 (UTC) on the executor's host, one `ngspice`
+core per leg, under the 20 min cap. Exit 0, `pass: true`: every gate passed
+with margin ([record](records/2026-12-20T221611715828Z-v5.json)).
+
+| Quantity | Reading |
+|---|---|
+| **CG at −40 dBm** (s1/w1, 12.5 ps) | **−21.145 dB** |
+| CG at −40 dBm, halved step (s2/w1, 6.25 ps) | −21.146 dB |
+| CG at −46 dBm (s1/w1) | −21.141 dB |
+| 6 dB step, worst over legs and windows | 0.0038 dB (< 0.2 dB: linear, not compression) |
+| Following window / step halving, IF tone | 0.0000004 dB / 0.0005 dB (< 0.1 dB) |
+| M1, deck FFT vs Python DFT (IF tone / LO pin) | 0.0000024 dB / 0.0000006 dB (< 0.05 dB) |
+| DC power from the block supply, same run | 3.1366 mW (1.80 V × 1.74255 mA) |
+| LO swing at the pins | 0.4447 V peak differential (12.5 ps), 0.4460 V (6.25 ps) |
+| Image bin (15 872) / RF feedthrough (16 000) | −178.7 dBc / −178.7 dBc: no tone is placed there (numerical floor) |
+| LO-frequency component at the IF output | −36.9 dBc at −40 dBm and −30.9 dBc at −46 dBm: a fixed 17.7 µV peak |
+| Wall clock per leg (`ngspice -b`) | 192.8 s, 304.0 s, 166.0 s, 336.3 s (m40-s1, m40-s2, m46-s1, m46-s2); 5.8 s post-processing |
+
+Model validity over the analysis window, worst over the four legs on the
+simulator's own time points (the uniform grid agrees within 7 mV on the
+voltages and 4 % on the peak currents):
+
+| Devices | `vce` (V) | `vbe` (V) | peak `ic/Nx` (mA) | Window |
+|---|---|---|---|---|
+| RF pair `gm_p`, `gm_n` (Nx = 2) | 0.805–1.012 | 0.7766–0.7802 | 0.073 | inside |
+| Switching quad `sw_lp`, `sw_ln`, `sw_rp`, `sw_rn` (Nx = 1) | 0.607–0.816 | 0.352–0.810 | 0.181 | **outside**: `vbe` leaves 0.65–0.96 V |
+
+**The cell is reported outside model validity.** Each switch is cut off for
+part of every LO cycle (`vbe` falls to 0.352 V), which the spec says a
+switching quad does "by construction"; so the cell cannot count toward a row,
+and none is claimed: one corner is not a PVT box, and R5 above is a reading.
+No peak `vce` reaches the 1.6 V reliability limit. The tail sink stays in
+saturation under LO drive: Vds 0.1529–0.1565 V against Vdss 0.1378 V, a
+minimum margin of 15.1 mV (the DC smoke's 17 mV).
+
+**Reading.** Row R5 is > 10 dB (target) at −40 dBm available. This first cell
+reads −21.1 dB at the typical corner: about 31 dB below the target and 26 dB
+below the fallback. That is a finding for the next design iteration, not for
+the bench. Every gate passed, the R3 drive arrives at the pins, the tail stays
+saturated and the RF pair stays inside its model window; where the 31 dB goes
+is not something B-CG measures.
+
+**Cost for V6.** The cell is four legs and took 999 s of simulator time on one
+core: about 8.3 min for one drive at both steps, 16.7 min for the full B-CG
+cell as run here. The 27 nominal-drive cells of the box are about 4 core-hours
+at that cost; running the five LO levels at every corner as well would be 135
+cells, about 19 core-hours. Whether either is affordable is the operator's
+budget call (the validation plan's V6 stop condition).
