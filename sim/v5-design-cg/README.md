@@ -29,21 +29,29 @@ of row R5, not a verdict. No row is claimed met.
   tone is placed, and the level at the image bin (15 872) is recorded.
 - **Legs**: each drive at the protocol step (12.5 ps) and its halving (6.25 ps)
   — four sequential `ngspice -b` legs, each with the analysis window and the
-  following window of 2^19 points after the 3.2768 µs settling discard.
+  following window after the 3.2768 µs settling discard. Each window spans
+  6.5536 µs and contains 524,288 points at 12.5 ps or 1,048,576 at 6.25 ps.
 
 ## What is gated, and what is only reported
 
-Gated (a failure writes a failed record and exits 1): the M2 pre-flight; the
-M1 deck-FFT / Python-DFT agreement (< 0.05 dB) on the IF tone and on the LO pin
-reading; the M4 convergence on the IF tone (following window and step halving
-< 0.1 dB); the same two M4 bounds on the DC power; and the B-CG 6 dB step
-(|CG(−40) − CG(−46)| < 0.2 dB, else "compression", never a linear CG).
+For each RF drive, the bench grades the IF output at bin 64, the differential
+LO pin swing at bin 15 936 and LO feedthrough at the IF output at bin 15 936.
+All three readings are peak voltages. M1 requires the deck FFT and Python DFT to
+differ by < 0.05 dB in both windows at both steps. M4 requires the
+following-window and step-halving deltas to stay < 0.1 dB for each method.
+The record saves both voltages for each comparison in `measured.tone_peak_v`
+and the worst deltas for each tone in `deltas.by_tone`.
 
-Reported, not gated: the image, LO-feedthrough and RF-feedthrough bins relative
-to the IF tone (no tone is placed there, so they carry no convergence
-requirement); the DC power (block supply only: the quad's base current comes
-from the LO source and is excluded, as R13 says); the LO pin swing; and the
-model-validity flags, which describe the cell rather than the measurement.
+The M2 pre-flight checks tone placement. Both M4 limits also apply to
+block-supply DC power (R13 excludes base current supplied by the LO source).
+B-CG requires |CG(−40) − CG(−46)| < 0.2 dB. A difference of 0.2 dB or
+more is reported as compression. When a gate fails during evaluation, the
+bench writes a failed record and exits 1.
+
+The image and RF-feedthrough bins are numerical-floor diagnostics at this
+cell. The record gives their levels relative to IF in `measured.other_bins_dbc`
+and names them in `measured.numerical_floor_bins`. The model-validity flags describe
+the operating point independently of measurement convergence.
 
 **Model validity.** Per HBT over the analysis window: min and max `vce`, min and
 max `vbe`, and peak `ic/Nx`, read twice — on the simulator's own time points
@@ -59,10 +67,11 @@ LO cycle, so the spec expects this cell to be reported outside the window.
 
 **20 minutes per `ngspice -b` leg** (`CAP_MINUTES` in `bench.py`; `--cap-minutes`
 overrides it and the record states the value used). Four legs, so one cell is
-bounded by 80 min. A leg that reaches the cap is killed, the bench stops and
-writes a `stopped` record naming the leg and the wall clock of every leg that
-finished; it exits 2 and reports no CG at all (validation plan, V5 stop
-condition). Scratch probes on the executor's host (2026-12-20, not evidence)
+bounded by 80 min of simulator time plus readback and evaluation. A leg that
+reaches the cap is killed. The bench writes a `stopped` record naming the
+capped leg and recording its elapsed time alongside completed legs and
+overhead. It exits 2 and omits CG (validation plan, V5 stop condition).
+Scratch probes on the executor's host (2026-12-20, not evidence)
 measured about 130 µs per 12.5 ps step for this deck, so the expected legs are
 about 3 min at 12.5 ps and 6 min at 6.25 ps.
 
@@ -85,16 +94,27 @@ Standard library only, no numpy. Scratch (decks, samples, logs) lands in
 following-window gate fails, lengthen the discard and repeat with
 `--discard-windows K` (K whole analysis windows instead of 3.2768 µs; the
 record states the discard). To inspect the 12.5 ps −40 dBm deck without running
-anything: `python3 sim/v5-design-cg/bench.py --dump-deck`.
+anything: `python3 sim/v5-design-cg/bench.py --dump-deck`. Add
+`--discard-windows K` to inspect the retry deck.
 
 The unit tests under `tests/` need neither a PDK nor a simulator:
 `python3 -m unittest discover -s sim/v5-design-cg/tests -v`.
 
 ## Recorded runs
 
-One cell, run once on 2026-12-20 (UTC) on the executor's host, one `ngspice`
-core per leg, under the 20 min cap. Exit 0, `pass: true`: every gate passed
-with margin ([record](records/2026-12-20T221611715828Z-v5.json)).
+The [repeat run](records/2026-12-20T230042418439Z-v5.json) on 2026-12-20
+passed M1 and M4 on all three tones at both drives, using one ngspice thread
+per leg. It reproduced the conversion gains, diagnostic bins, DC power,
+LO pin swing and device extrema in the
+[original record](records/2026-12-20T221611715828Z-v5.json). The original
+record predates the LO convergence checks and its processing timer stopped
+before the DFTs. The timings below are from the repeat run.
+
+For this run the host had more than 50 GiB available, but ngspice 46's Linux
+memory check uses `MemFree` and stopped an earlier attempt before the first
+leg finished. The repeat used a 12 GiB per-process address-space limit
+(`ulimit -v 12582912`) and a worktree-local `SPICE_USERINIT_DIR/.spiceinit`
+containing `set no_mem_check`. All four deck hashes match the original run.
 
 | Quantity | Reading |
 |---|---|
@@ -103,12 +123,15 @@ with margin ([record](records/2026-12-20T221611715828Z-v5.json)).
 | CG at −46 dBm (s1/w1) | −21.141 dB |
 | 6 dB step, worst over legs and windows | 0.0038 dB (< 0.2 dB: linear, not compression) |
 | Following window / step halving, IF tone | 0.0000004 dB / 0.0005 dB (< 0.1 dB) |
-| M1, deck FFT vs Python DFT (IF tone / LO pin) | 0.0000024 dB / 0.0000006 dB (< 0.05 dB) |
+| Following window / step halving, LO at pins | < 0.00000001 dB / 0.023982 dB |
+| Following window / step halving, LO at IF output | 0.00000244 dB / 0.011513 dB |
+| M1, deck FFT vs Python DFT (IF / LO at pins / LO at IF output) | 0.00000241 / 0.00000055 / 0.00000242 dB (< 0.05 dB) |
 | DC power from the block supply, same run | 3.1366 mW (1.80 V × 1.74255 mA) |
 | LO swing at the pins | 0.4447 V peak differential (12.5 ps), 0.4460 V (6.25 ps) |
 | Image bin (15 872) / RF feedthrough (16 000) | −178.7 dBc / −178.7 dBc: no tone is placed there (numerical floor) |
 | LO-frequency component at the IF output | −36.9 dBc at −40 dBm and −30.9 dBc at −46 dBm: a fixed 17.7 µV peak |
-| Wall clock per leg (`ngspice -b`) | 192.8 s, 304.0 s, 166.0 s, 336.3 s (m40-s1, m40-s2, m46-s1, m46-s2); 5.8 s post-processing |
+| Simulator time per leg (m40-s1, m40-s2, m46-s1, m46-s2) | 112.30, 172.43, 99.22, 176.92 s |
+| Four-leg cell elapsed time | 560.87 s simulator + 9.91 s processing = **570.78 s** |
 
 Model validity over the analysis window, worst over the four legs on the
 simulator's own time points (the uniform grid agrees within 7 mV on the
@@ -134,9 +157,18 @@ the bench. Every gate passed, the R3 drive arrives at the pins, the tail stays
 saturated and the RF pair stays inside its model window; where the 31 dB goes
 is not something B-CG measures.
 
-**Cost for V6.** The cell is four legs and took 999 s of simulator time on one
-core: about 8.3 min for one drive at both steps, 16.7 min for the full B-CG
-cell as run here. The 27 nominal-drive cells of the box are about 4 core-hours
-at that cost; running the five LO levels at every corner as well would be 135
-cells, about 19 core-hours. Whether either is affordable is the operator's
-budget call (the validation plan's V6 stop condition).
+**Cost for V6.** A cell covers one PVT point, one RF frequency and one LO
+level. It includes both RF powers for the linearity check and both timesteps
+at each power. The original four simulator legs sum to 999.05 s per cell.
+The repeat took 570.78 s per cell through evaluation, with
+`OMP_THREAD_LIMIT=1` for each simulator process. Multiplying each measured
+cost by the cell count gives the following budgets, before retries.
+
+| B-CG coverage (27 PVT points) | Cells | Original run, simulator only (core-hours) | Repeat run, including processing (core-hours) |
+|---|---:|---:|---:|
+| One RF frequency, nominal LO | 27 | 7.49 | 4.28 |
+| One RF frequency, five LO levels | 135 | 37.46 | 21.40 |
+| All 11 RF frequencies, nominal LO | 297 | 82.4 | 47.1 |
+| All 11 RF frequencies, five LO levels | 1,485 | 412.1 | 235.4 |
+
+The operator sets the V6 budget from the expected host cost and coverage.

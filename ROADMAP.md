@@ -30,19 +30,21 @@ and their evidence under `sim/<bench>/records/`.
    device-coverage probe it depended on is done (`layout/lvs-device-coverage/`).
 3. **V5: first design cell — done** (#226). B-CG at the typ corner with the
    per-HBT peak `vce`, `vbe`, `ic/Nx` report the spec's model-validity rule
-   demands: [`sim/v5-design-cg/`](sim/v5-design-cg/README.md), one record,
-   every gate passed. **Reading**: CG −21.1 dB at −40 dBm (R5 target > 10 dB),
+   demands. The [V5 repeat run](sim/v5-design-cg/README.md#recorded-runs)
+   passed the measurement gates. **Reading**: CG −21.1 dB at −40 dBm (R5 target > 10 dB),
    DC 3.14 mW, the switching quad outside the `vbe` window by construction, no
-   row claimed. Measured cost: 8.3 min per drive at both steps on one core.
+   row claimed. The four-leg repeat took 570.78 s including processing.
 
 ## Later
 
-- **V6, the full PVT box** (T1 items 5 and 8). First question: what does one
-  cell cost, measured in V5, and is the box affordable? Measured in V5: 8.3 min
-  per drive at both steps on one core, so the 27 nominal-drive cells are about
-  4 core-hours, or 135 cells and about 19 core-hours if the LO sweep runs at
-  every corner. The budget call is the operator's (the validation plan's V6
-  stop condition).
+- **V6, the full PVT box** (T1 items 5 and 8). One B-CG cell includes both
+  RF powers at both timesteps. Using the original V5 simulator time of
+  999.05 s per cell, 27 PVT points at one RF frequency cost 7.49 core-hours
+  at nominal LO or 37.46 core-hours at five LO levels. All 11 RF frequencies
+  cost 82.4 or 412.1 core-hours respectively, before processing and retries.
+  The single-thread repeat projects to 47.1 or 235.4 core-hours for all 11
+  frequencies, including processing. The operator sets the budget from the
+  [measured costs and coverage](sim/v5-design-cg/README.md#recorded-runs).
 - **Mismatch row for R10–R12** (D8, T1 item 6). First question: sample count,
   percentile and confidence, set by a decision record; until then the
   isolation rows cannot be graded pass/fail.

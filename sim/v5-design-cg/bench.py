@@ -4,10 +4,11 @@
 Validation step V5 (``spec/target-spec.md``, validation plan): one cell of
 the committed Gilbert mixer (``sg13g2_mixer``, record 0006) at the typical
 corner, measured with the B-CG protocol on the shared bench mechanics
-(record 0002): the 12.5 ps step with a 6.25 ps halved leg, a 2^19-point
-rectangular window of coherent tones, the analysis window and the following
-window, >= 2 us of settling discarded. RF is the R2 50 ohm source at
--40 dBm available and at the 6 dB lower step; the LO is the R3 differential
+(record 0002): the 12.5 ps step with a 6.25 ps halved leg, a 6.5536 us
+rectangular window (2^19 and 2^20 points respectively), and the following
+window of the same length. Both use coherent tones after >= 2 us of settling.
+RF is the R2 50 ohm source at -40 dBm available and at the 6 dB lower step;
+the LO is the R3 differential
 source (2 x 50 ohm, 0 dBm available, low side, sine); the load is R9
 (1 k || 2 pF across IF_P / IF_N). No balun is used: the single-ended RF pin
 drives the on-chip active phase splitter that record 0006 selects.
@@ -81,9 +82,11 @@ EXIT_STOPPED = 2
 class CapExceeded(RuntimeError):
     """A leg reached the wall-clock cap and was killed; nothing converged."""
 
-    def __init__(self, message, finished=None):
-        super().__init__(message)
-        self.finished = finished or {}
+    def __init__(self, tag, cap_s, wall_s):
+        super().__init__(f"{tag}: {cap_s:g} s wall-clock cap reached without a converged leg")
+        self.tag = tag
+        self.wall_s = wall_s
+        self.completed_wall_s = {}
 
 
 def bins():
@@ -116,7 +119,12 @@ def rf_open_circuit_v(dbm):
 def power_gain_db(if_peak_v, dbm):
     """Row-R5 conversion gain: IF-tone power in the R9 load over RF available power."""
     p_if = if_peak_v ** 2 / (2.0 * runner.R_LOAD)
-    return 10.0 * math.log10(p_if / drive_w(dbm))
+    return 10.0 * math.log10(p_if / drive_w(dbm)) if p_if > 0 else None
+
+
+def relative_dbc(peak, reference):
+    """A zero amplitude has no finite dBc representation in the JSON record."""
+    return runner.db20(peak / reference) if peak > 0 and reference > 0 else None
 
 
 def leg_tag(dbm, leg):
@@ -246,10 +254,13 @@ def run_leg(ngspice, deck_text, workdir, tag, cap_s):
         fh.write(deck_text)
     t0 = time.monotonic()
     try:
-        proc = subprocess.run([ngspice, "-b", "-o", log, deck], capture_output=True,
+        # ngspice's spinit may request multiple OpenMP threads. The V6
+        # projection uses one core per leg regardless of that site default.
+        proc = subprocess.run([ngspice, "-b", "-o", log, deck], env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                              capture_output=True,
                               text=True, cwd=workdir, timeout=cap_s)
     except subprocess.TimeoutExpired as exc:
-        raise CapExceeded(f"{tag}: {cap_s:g} s wall-clock cap reached without a converged leg") from exc
+        raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
     wall = time.monotonic() - t0
     if proc.returncode != 0:
         raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
@@ -274,7 +285,8 @@ def run_cell(ngspice, workdir, cap_s, watch=None):
             try:
                 log, wall = run_leg(ngspice, deck, workdir, tag, cap_s)
             except CapExceeded as exc:
-                raise CapExceeded(str(exc), legs) from exc
+                exc.completed_wall_s = {name: run["wall_s"] for name, run in legs.items()}
+                raise
             if watch:
                 watch(f"leg {tag}: ngspice done in {wall:.1f} s; reading back")
             stem = os.path.join(workdir, f"samples-{tag}")
@@ -335,45 +347,52 @@ def keyed(mapping):
     return {f"{dbm:g}": value for dbm, value in mapping.items()}
 
 
-def evaluate(legs, *, cap_s, toolchain, post_s):
+def evaluate(legs, *, cap_s, toolchain):
     """Grade the legs and build the evidence record (pure: no simulator)."""
     drives = sorted({leg["dbm"] for leg in legs.values()})
-    deltas = {"m1_deck_vs_python_db": 0.0, "following_window_db": 0.0, "step_halving_db": 0.0,
-              "step_6db_db": None, "lo_deck_vs_python_db": 0.0,
+    deltas = {"step_6db_db": None,
               "dc_power_following_window_db": 0.0, "dc_power_step_halving_db": 0.0}
     failures = []
-    cg, floor, lo, dc = {}, {}, {}, {}
+    cg, other_bins, lo, dc, tone_peaks = {}, {}, {}, {}, {}
+    by_tone = {name: {} for name in ("if", "lofeed", "lo")}
     for dbm in drives:
         runs = {leg: legs[leg_tag(dbm, leg)] for leg in runner.leg_steps()}
         readings = runner.tone_readings(runs, bins())
-        d, f = runner.grade_tones(readings, ("if",))
-        for name in ("m1_deck_vs_python_db", "following_window_db", "step_halving_db"):
-            deltas[name] = max(deltas[name], d[name])
-        failures.extend(f"{dbm:g} dBm {line}" for line in f)
+        lo_runs = {leg: {**run, "samples": run["lo_samples"]} for leg, run in runs.items()}
+        pin_readings = runner.tone_readings(lo_runs, lo_bins())
+        tone_peaks[dbm] = readings
+        for leg, windows in readings.items():
+            for window, tones in windows.items():
+                tones.update(pin_readings[leg][window])
+        for name, worst in by_tone.items():
+            # Missing tones cannot pass a relative dB test. Preserve a failed
+            # record even if one method prints exactly zero.
+            if any(value <= 0 for windows in readings.values()
+                   for tones in windows.values() for value in tones[name].values()):
+                failures.append(f"{dbm:g} dBm {name}: missing positive tone for M1/M4")
+                continue
+            graded, errors = runner.grade_tones(readings, (name,))
+            for metric, delta in graded.items():
+                worst[metric] = max(worst.get(metric, 0.0), delta)
+            failures.extend(f"{dbm:g} dBm {line}" for line in errors)
         cg[dbm] = {leg: {window: power_gain_db(tones["if"]["python_dft_v"], dbm)
                          for window, tones in windows.items()}
                    for leg, windows in readings.items()}
-        floor[dbm] = {leg: {window: {tone: runner.db20(tones[tone]["python_dft_v"]
-                                                     / tones["if"]["python_dft_v"])
-                                     for tone in bins() if tone != "if"}
-                            for window, tones in windows.items()}
-                      for leg, windows in readings.items()}
-        lo[dbm], dc[dbm] = {}, {}
+        other_bins[dbm] = {
+            leg: {window: {tone: relative_dbc(tones[tone]["python_dft_v"], tones["if"]["python_dft_v"])
+                           for tone in bins() if tone != "if"}
+                  for window, tones in windows.items()} for leg, windows in readings.items()
+        }
+        lo[dbm] = {leg: {window: tones["lo"]["python_dft_v"] for window, tones in windows.items()}
+                   for leg, windows in pin_readings.items()}
+        dc[dbm] = {}
         for leg, run in runs.items():
-            lo[dbm][leg], dc[dbm][leg] = {}, {}
-            for window, samples in zip(WINDOWS, runner.windows(run["lo_samples"], run["n_window"])):
-                deck_v = run["prints"][f"a_{window}_lo"]
-                python_v = coherent.dft_amplitude(samples, runner.BIN_LO)
-                m1 = abs(runner.db20(deck_v / python_v))
-                deltas["lo_deck_vs_python_db"] = max(deltas["lo_deck_vs_python_db"], m1)
-                if m1 >= coherent.DECK_VS_PYTHON_MAX_DB:
-                    failures.append(f"{dbm:g} dBm {leg}/{window} LO deck FFT vs DFT: {m1:.4f} dB "
-                                    f">= {coherent.DECK_VS_PYTHON_MAX_DB}")
-                lo[dbm][leg][window] = {"deck_fft_v": deck_v, "python_dft_v": python_v}
+            dc[dbm][leg] = {}
             for window, samples in zip(WINDOWS, runner.windows(run["isup"], run["n_window"])):
                 dc[dbm][leg][window] = {"supply_current_a": mean(samples),
                                         "power_w": VDD_V * mean(samples)}
-    if len(drives) == 2:
+    if len(drives) == 2 and all(value is not None for steps in cg.values()
+                                for windows in steps.values() for value in windows.values()):
         high, low = drives
         deltas["step_6db_db"] = max(abs(cg[high][leg][window] - cg[low][leg][window])
                                     for leg in cg[high] for window in cg[high][leg])
@@ -405,6 +424,9 @@ def evaluate(legs, *, cap_s, toolchain, post_s):
                                        f"> {VCE_RELIABILITY_V} V")
             if not report["tail"]["saturated_throughout"]:
                 tails.append(f"{tag}/{grid}: tail sink margin {report['tail']['margin_min_v'] * 1e3:.4f} mV")
+    deltas.update(by_tone["if"])
+    deltas["lo_deck_vs_python_db"] = by_tone["lo"].get("m1_deck_vs_python_db")
+    deltas["by_tone"] = by_tone
     nominal = cg[NOMINAL_DBM]["s1"]["w1"] if NOMINAL_DBM in cg else None
     record = {
         "schema": 1,
@@ -421,6 +443,8 @@ def evaluate(legs, *, cap_s, toolchain, post_s):
         "protocol": {
             **runner.protocol_common(),
             "window": "rectangular (coherent tones)",
+            "ngspice_thread_limit": 1,
+            "window_points_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in runner.leg_steps().items()},
             "integration": "ngspice default options, no .options card; the tran tstep is the maximum step",
             "bins": bins(),
             "tones_hz": {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
@@ -444,11 +468,10 @@ def evaluate(legs, *, cap_s, toolchain, post_s):
             "cg_db_nominal": nominal,
             "cg_db": keyed(cg),
             "step_6db_delta_db": deltas["step_6db_db"],
-            "other_bins_dbc": keyed(floor),
-            "lo_pin_diff_peak_v": keyed({dbm: {leg: {window: reading["python_dft_v"]
-                                                     for window, reading in windows.items()}
-                                               for leg, windows in legs_.items()}
-                                         for dbm, legs_ in lo.items()}),
+            "other_bins_dbc": keyed(other_bins),
+            "numerical_floor_bins": ["image", "rffeed"],
+            "tone_peak_v": keyed(tone_peaks),
+            "lo_pin_diff_peak_v": keyed(lo),
             "dc_power_w": keyed(dc),
         },
         "hbt_extrema": extrema,
@@ -467,10 +490,8 @@ def evaluate(legs, *, cap_s, toolchain, post_s):
         "tolerances_db": {"step_6db": STEP_MAX_DB, **runner.protocol_tolerances()},
         "pass": not failures,
         "failures": failures,
-        "wall_clock_s": {
-            **{f"ngspice_{tag}_{runner.step_ps(leg['dt_s'])}ps": leg["wall_s"] for tag, leg in legs.items()},
-            "post_processing": post_s,
-        },
+        "wall_clock_s": {f"ngspice_{tag}_{runner.step_ps(leg['dt_s'])}ps": leg["wall_s"]
+                         for tag, leg in legs.items()},
         "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
         "command": "sim/v5-design-cg/run.sh",
         "date": runner.record_date(),
@@ -478,7 +499,7 @@ def evaluate(legs, *, cap_s, toolchain, post_s):
     return record
 
 
-def stopped_record(cap_s, exc, toolchain, post_s):
+def stopped_record(cap_s, exc, toolchain):
     """The record of a run the cap stopped: what finished, and no CG at all."""
     return {
         "schema": 1,
@@ -487,7 +508,7 @@ def stopped_record(cap_s, exc, toolchain, post_s):
         "kind": "simulated",
         "status": "stopped",
         "stopped": {"reason": "wall-clock cap exceeded without a converged leg",
-                    "detail": str(exc), "cap_s_per_leg": cap_s, "cg_reported": False,
+                    "detail": str(exc), "leg": exc.tag, "cap_s_per_leg": cap_s, "cg_reported": False,
                     "note": "no partial number is reported as CG (validation plan, V5 stop condition)"},
         "row_claim": "none",
         "corner": CORNER,
@@ -495,8 +516,8 @@ def stopped_record(cap_s, exc, toolchain, post_s):
         "protocol": runner.protocol_common(),
         "pass": False,
         "failures": [str(exc)],
-        "wall_clock_s": {**{f"ngspice_{tag}": leg["wall_s"] for tag, leg in exc.finished.items()},
-                         "post_processing": post_s},
+        "wall_clock_s": {**{f"ngspice_{tag}": wall for tag, wall in exc.completed_wall_s.items()},
+                         f"ngspice_{exc.tag}": exc.wall_s},
         "command": "sim/v5-design-cg/run.sh",
         "date": runner.record_date(),
     }
@@ -523,12 +544,30 @@ def pins(version):
 def summary_line(record):
     measured, validity = record["measured"], record["model_validity"]
     nominal = measured["cg_db"][f"{NOMINAL_DBM:g}"]
+    if measured["step_6db_delta_db"] is None:
+        return "V5 B-CG: incomplete conversion-gain reading (see failures)"
     return (f"V5 B-CG (simulated, typ corner): CG at {NOMINAL_DBM:g} dBm = {nominal['s1']['w1']:.3f} dB "
             f"(s1/w1; halved step {nominal['s2']['w1']:.3f} dB); 6 dB step "
             f"{measured['step_6db_delta_db']:.4f} dB; DC power "
             f"{measured['dc_power_w'][f'{NOMINAL_DBM:g}']['s1']['w1']['power_w'] * 1e3:.4f} mW; "
             f"model validity: {'inside' if validity['inside'] else 'OUTSIDE'} "
             f"({len(validity['findings'])} findings); no row claimed")
+
+
+def measure_cell(ngspice, work, cap_s, toolchain, watch=None):
+    """Time all four legs, readback and grading through the final DFT."""
+    t0 = time.monotonic()
+    try:
+        legs = run_cell(ngspice, work, cap_s, watch=watch)
+    except CapExceeded as exc:
+        record = stopped_record(cap_s, exc, toolchain)
+    else:
+        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain)
+    elapsed = time.monotonic() - t0
+    times = record["wall_clock_s"]
+    times["post_processing"] = elapsed - sum(times.values())
+    record["cell_elapsed_s"] = elapsed
+    return record
 
 
 def main(argv=None):
@@ -547,6 +586,16 @@ def main(argv=None):
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
 
+    default_discard = runner.DISCARD_S
+    try:
+        if args.discard_windows:
+            runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
+        return run(args)
+    finally:
+        runner.DISCARD_S = default_discard
+
+
+def run(args):
     if args.dump_deck:
         sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt"))
         return 0
@@ -565,8 +614,6 @@ def main(argv=None):
         if not os.path.isfile(binary) or sha256(binary) != digest:
             raise SystemExit(f"missing or mismatched OSDI artifact: {binary}")
     version = runner.require_pinned_ngspice(args.ngspice, "V5 B-CG")
-    if args.discard_windows:
-        runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
     tones = {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
              "image": runner.F_LO - runner.F_IF}
     if not runner.coherence_gate("V5", tones):
@@ -582,18 +629,12 @@ def main(argv=None):
     cap_s = args.cap_minutes * 60.0
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
-    t0 = time.monotonic()
-    try:
-        legs = run_cell(args.ngspice, work, cap_s, watch=lambda message: print(message, flush=True))
-    except CapExceeded as exc:
-        record = stopped_record(cap_s, exc, toolchain, time.monotonic() - t0)
-        path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
-        print(f"STOPPED: {exc}")
+    record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True))
+    path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
+    if record.get("status") == "stopped":
+        print(f"STOPPED: {record['stopped']['detail']}")
         print(f"record: {path}  (stopped by the wall-clock cap; no CG reported)")
         return EXIT_STOPPED
-    post_s = time.monotonic() - t0 - sum(leg["wall_s"] for leg in legs.values())
-    record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, post_s=post_s)
-    path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
     return runner.bench_report(summary_line(record), path, record["failures"])
 
 
