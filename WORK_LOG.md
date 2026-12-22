@@ -8,6 +8,10 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-22
+
+- **PR #229**: chore(loom): resync installed Loom to v0.20.164
+
 ### 2026-12-20
 
 - **PR #227**: feat: add the V5 design-cell B-CG bench and record its reading
@@ -223,13 +227,4 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 ### 2026-11-01
 
 - **PR #16**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-22
-
-- **PR #8**: ci: add headless check workflow and item-10 attestation
-- **Issue #4** (closed): Repo hygiene and CI (T1 item 10): add a CI workflow and reproduction steps
-
-### 2026-10-21
-
-- **PR #11**: Bump Repo Skills 0.24.3 -> 0.24.7
 
