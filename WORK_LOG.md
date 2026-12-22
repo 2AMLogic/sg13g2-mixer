@@ -8,6 +8,10 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-22
+
+- **PR #229**: chore(loom): resync installed Loom to v0.20.164
+
 ### 2026-12-20
 
 - **PR #227**: feat: add the V5 design-cell B-CG bench and record its reading
