@@ -46,6 +46,33 @@ class TestDftAmplitude(unittest.TestCase):
         with self.assertRaises(ValueError):
             coherent.dft_amplitude([], 1)
 
+    def test_phasor_keeps_the_phase_amplitude_drops(self):
+        import cmath
+        n = 256
+        for phase in (0.0, math.pi / 2, 0.7, -2.0):
+            phasor = coherent.dft_phasor(tone(n, 5, 0.3, phase), 5)
+            self.assertAlmostEqual(abs(phasor - 0.3 * cmath.exp(1j * phase)), 0.0, places=12)
+        self.assertAlmostEqual(abs(coherent.dft_phasor(tone(n, 3, 0.5, 0.0), 3) - 0.5), 0.0, places=12)
+        for samples, index in (([0.0] * 8, 4), ([0.0] * 8, -1), ([], 1)):
+            with self.assertRaises(ValueError):
+                coherent.dft_phasor(samples, index)
+
+    def test_window_fft_prints_the_phase_only_on_request(self):
+        plain = coherent.window_fft("if", {"if": 64}, 8, "w1", 0)
+        self.assertNotIn("ph(", plain)
+        self.assertEqual(plain, "setplot $uniform\nlet lin-tstart = time[0]\nlinearize np=8 v(if)\n"
+                               "fft v(if)\nlet am = mag(v(if))\nlet a_w1_if = am[64]\nprint a_w1_if\n")
+        self.assertEqual(coherent.window_fft("if", {"if": 64}, 8, "w1", 0, phase=True),
+                         "setplot $uniform\nlet lin-tstart = time[0]\nlinearize np=8 v(if)\nfft v(if)\n"
+                         "let am = mag(v(if))\nlet ap = ph(v(if))\nlet a_w1_if = am[64]\nprint a_w1_if\n"
+                         "let a_w1_if_ph = ap[64]\nprint a_w1_if_ph\n")
+
+    def test_deck_recipe_names_the_saved_vectors_and_files(self):
+        rendered = coherent.DECK_RECIPE.format(tstep="1", tstop="2", tstart="0.5", n_full=8,
+                                               vectors="v(a) v(b)", wrdata="wrdata a.txt v(a)\nwrdata b.txt v(b)")
+        self.assertIn("linearize np=8 v(a) v(b)\nwrdata a.txt v(a)\nwrdata b.txt v(b)\nset uniform = $curplot\n", rendered)
+        self.assertIn("set specwindow=none\n", rendered)
+
     def test_db(self):
         self.assertAlmostEqual(coherent.db(10.0 ** (6.0 / 20.0)), 6.0, places=12)
         with self.assertRaises(ValueError):

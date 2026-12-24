@@ -111,7 +111,7 @@ def render_deck(bins, body, node, dt_s, samples_path):
     n_full, n_window, tstart, tstop = step_plan(dt_s)
     control = coherent.DECK_RECIPE.format(
         tstep=step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, node=node, samples=samples_path)
+        n_full=n_full, vectors=f"v({node})", wrdata=f"wrdata {samples_path} v({node})")
     first = coherent.window_fft(node, bins, n_window, "w1", 0)
     following = coherent.window_fft(node, bins, n_window, "w2", n_window)
     return f"{body}\n.control\n{control}{first}{following}.endc\n.end\n"
@@ -141,6 +141,48 @@ def run_ngspice(ngspice, deck_text, workdir, tag):
     t0 = time.monotonic()
     proc = subprocess.run([ngspice, "-b", "-o", log, deck],
                           capture_output=True, text=True, cwd=workdir)
+    wall = time.monotonic() - t0
+    if proc.returncode != 0:
+        raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
+    with open(log, "r", encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    for bad in ("Error:", "couldn't find", "failed"):
+        if _real_error(text, bad):
+            raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
+    return text, wall
+
+
+class CapExceeded(RuntimeError):
+    """A leg reached the wall-clock cap and was killed; nothing converged."""
+
+    def __init__(self, tag, cap_s, wall_s):
+        super().__init__(f"{tag}: {cap_s:g} s wall-clock cap reached without a converged leg")
+        self.tag = tag
+        self.wall_s = wall_s
+        self.completed_wall_s = {}
+
+
+def run_capped(ngspice, deck_text, workdir, tag, cap_s):
+    """One ``ngspice -b`` on one thread under ``cap_s`` seconds (a PDK leg).
+
+    The design benches' leg (V5's rule): the cap is stated before the
+    launch, a leg that reaches it is killed and raises :class:`CapExceeded`
+    naming the leg, and the error scan is ``run_ngspice``'s. The behavioural
+    benches keep ``run_ngspice``, which has no cap.
+    """
+    deck = os.path.join(workdir, f"deck-{tag}.cir")
+    log = os.path.join(workdir, f"run-{tag}.log")
+    with open(deck, "w", encoding="utf-8") as fh:
+        fh.write(deck_text)
+    t0 = time.monotonic()
+    try:
+        # ngspice's spinit may request multiple OpenMP threads; a leg uses
+        # one core regardless of that site default.
+        proc = subprocess.run([ngspice, "-b", "-o", log, deck],
+                              env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                              capture_output=True, text=True, cwd=workdir, timeout=cap_s)
+    except subprocess.TimeoutExpired as exc:
+        raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
     wall = time.monotonic() - t0
     if proc.returncode != 0:
         raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")

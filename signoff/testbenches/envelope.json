@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 48/48 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 58/58 attestation checks passed (klt signoff --attest)",
   "source": "signoff/testbenches/inventory.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 48,
-    "passed_count": 48,
+    "check_count": 58,
+    "passed_count": 58,
     "checks": [
       {
         "check": "present",
@@ -42,6 +42,13 @@
       },
       {
         "check": "present",
+        "role": "testbench",
+        "path": "sim/s11-design/testbench/tb.json",
+        "passed": true,
+        "content_hash": "sha256:950e01b5485b0e2ffc2348f24230b035dc42550e44fd73afc74f71c42090db6d"
+      },
+      {
+        "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/lib/coherence.py",
@@ -54,7 +61,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:c34dfd31e0e5a2453c3db4e875342fb62fc3f56696ca062fc0a7bb9e6e76d1a7"
+        "content_hash": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca"
       },
       {
         "check": "present",
@@ -70,7 +77,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c56a377fa5f560b097c1fb595cd243799521d05e263c0ee50c717a950a6d8140"
+        "content_hash": "sha256:97d2ffbef3f4674aea9dd4fb8ba7d6f4d80bac09cd0f1a11d478e1b756e6954c"
       },
       {
         "check": "present",
@@ -110,7 +117,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:c34dfd31e0e5a2453c3db4e875342fb62fc3f56696ca062fc0a7bb9e6e76d1a7"
+        "content_hash": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca"
       },
       {
         "check": "present",
@@ -126,7 +133,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c56a377fa5f560b097c1fb595cd243799521d05e263c0ee50c717a950a6d8140"
+        "content_hash": "sha256:97d2ffbef3f4674aea9dd4fb8ba7d6f4d80bac09cd0f1a11d478e1b756e6954c"
       },
       {
         "check": "present",
@@ -166,7 +173,7 @@
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:c34dfd31e0e5a2453c3db4e875342fb62fc3f56696ca062fc0a7bb9e6e76d1a7"
+        "content_hash": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca"
       },
       {
         "check": "present",
@@ -198,7 +205,7 @@
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c56a377fa5f560b097c1fb595cd243799521d05e263c0ee50c717a950a6d8140"
+        "content_hash": "sha256:97d2ffbef3f4674aea9dd4fb8ba7d6f4d80bac09cd0f1a11d478e1b756e6954c"
       },
       {
         "check": "present",
@@ -238,7 +245,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:c34dfd31e0e5a2453c3db4e875342fb62fc3f56696ca062fc0a7bb9e6e76d1a7"
+        "content_hash": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca"
       },
       {
         "check": "present",
@@ -286,7 +293,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c56a377fa5f560b097c1fb595cd243799521d05e263c0ee50c717a950a6d8140"
+        "content_hash": "sha256:97d2ffbef3f4674aea9dd4fb8ba7d6f4d80bac09cd0f1a11d478e1b756e6954c"
       },
       {
         "check": "present",
@@ -308,6 +315,62 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
+        "path": "sim/toolchain.json",
+        "passed": true,
+        "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/bench/lib/coherence.py",
+        "passed": true,
+        "content_hash": "sha256:31cba32bb32ff9d72b766290e50d7936e9b55fb4887dcd76f0d2701ea1a571bf"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/bench/lib/coherent.py",
+        "passed": true,
+        "content_hash": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/bench/lib/convergence.py",
+        "passed": true,
+        "content_hash": "sha256:322af86c325cd3355c2ecc260c347cdbb5c22d421ab8a58831a8d3e38b9d55b9"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/bench/runner.py",
+        "passed": true,
+        "content_hash": "sha256:97d2ffbef3f4674aea9dd4fb8ba7d6f4d80bac09cd0f1a11d478e1b756e6954c"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/s11-design/bench.py",
+        "passed": true,
+        "content_hash": "sha256:5e64242a6b2193e8c7064228d5ff95326fce42d52f21f83009053b6adb98b751"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/s11-design/run.sh",
+        "passed": true,
+        "content_hash": "sha256:82129a9c91bf687ad940071fca67c7e2023ab46b43d2ae44a3ae49d744ffea8c"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
         "path": "sim/toolchain.json",
         "passed": true,
         "content_hash": "sha256:096aedc7a5820df7c864ce7827784a4a98e1cdd74f8e8f3fe7355e934908d40b"
@@ -377,6 +440,22 @@
         "local_only": true
       },
       {
+        "check": "command",
+        "role": "cold_start",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "argv": [
+          "env",
+          "NGSPICE=.tools/ngspice-46/bin/ngspice",
+          "sim/s11-design/run.sh",
+          "--record",
+          ".tools/attest-s11-record.json"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
@@ -405,12 +484,19 @@
         "passed": true
       },
       {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "sim/s11-design/testbench/tb.json",
+        "declared": 7,
+        "passed": true
+      },
+      {
         "check": "pin",
         "role": "pdk",
         "passed": true,
         "value": {
           "none": true,
-          "reason": "The V3 and V4 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
+          "reason": "The cold starts are behavioural (no semiconductor models): they consume no PDK. The design readings (V5, and s11-design --design) consume it through sim/tools/verify_pdk.py at run time and record the netlist hash in their evidence; they are not cold starts."
         }
       },
       {
@@ -433,7 +519,7 @@
         }
       }
     ],
-    "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 noise bench (check 3) and the first PDK-consuming design bench (V5) extend this inventory."
+    "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements, and the B-S11 bench's known-answer stage (row R2: four passive fixtures and two negative controls that gate the wave definition and M1's phase path before any design reading). Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3; s11-design adds the closed forms) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The design readings (V5, and s11-design --design) are PDK-consuming capped runs of the V5 kind, not cold starts: they verify the PDK at run time and record the netlist hash in their evidence."
   },
   "provenance": {
     "klt_version": "0.9.3.dev2575+g6bd18bbc8637",
@@ -445,7 +531,7 @@
         "path": "signoff/testbenches/inventory.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:06b55ede3d1d6420989998b45f3e5ca383977e6e7b9b856129e46e95a963ac02"
+      "content_hash": "sha256:5219781bb5655ca6ef60246fb96c00d48eeb36210953e762b62a5f917453735b"
     }
   }
 }

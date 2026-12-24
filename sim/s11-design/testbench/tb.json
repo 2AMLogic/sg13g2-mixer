@@ -1,0 +1,13 @@
+{
+  "name": "s11-design",
+  "kind": "known-answer",
+  "check": "spec/target-spec.md B-S11 (row R2): S11 = a_reflected / a_incident at the RF frequency from a single-tone transient at -40 dBm available. Known answers on passive loads: 50 ohm below -40 dB, 100 ohm -9.54 dB, an RC load within 0.1 dB and 0.6635 deg of its closed form, a resistor switched at the LO frequency at the mean reflection coefficient; two negative controls (reference impedance, wave sign) must fail. --design reads design/mixer.spice: S11 with the LO at the R3 level at band low, middle and high, and the LO-off S11 beside it; a reading of R2 at one corner, no row claimed",
+  "validation_step": "B-S11",
+  "dut": "known answers: passive loads (resistors, capacitor, a behavioural conductance and a pulse source; no semiconductor models, no PDK). --design: design/mixer.spice sg13g2_mixer (2 x npn13G2 Nx=2 RF pair, 4 x npn13G2 Nx=1 switching quad, sg13_lv_nmos tail sink, rppd, cap_cmim); PDK models hbt_typ / mos_tt / res_typ / cap_typ",
+  "corner": "single corner: hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V; RF bins 15729, 16000 and 16275 (band low, middle, high), LO at the R3 level and LO off",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/s11-design/run.sh (known answers and negative controls; no PDK). PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/s11-design/run.sh --design adds the typ-corner reading",
+  "entrypoint": "sim/s11-design/bench.py",
+  "deck_dump": "python3 sim/s11-design/bench.py --dump-deck [--design | --fixture NAME [--fault z0|wave]]",
+  "records_dir": "sim/s11-design/records",
+  "wall_clock_cap": "20 min per ngspice leg (sim/s11-design/README.md, stated before the first launch)"
+}

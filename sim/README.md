@@ -18,6 +18,7 @@ spec is owned by `spec/` (issue #2).
 | `ka3-ideal-multiplier-noise/` | V4 check 3: ideal multiplier from a 290 K 50 Ω source, SSB NF 3.01 dB / DSB NF 0 dB within the stated statistical error; added output noise of known PSD returns the closed-form NF |
 | `ka4-polynomial-iip3/` | V4 check 4: ideal multiplier behind a cubic, IIP3 within 0.5 dB with the 3:1 slope |
 | `v5-design-cg/` | V5 first design cell: B-CG of `design/mixer.spice` at the typ corner (−40 and −46 dBm, 12.5 and 6.25 ps legs) with the per-HBT model-validity report, the LO-on saturation margins of every MOS device, the DC power and a gain floor that fails a collapsed cell; `--vbias-en` runs a control at another enable bias; a reading of R5 at one corner, no row claimed; each `ngspice -b` leg under a wall-clock cap its README states |
+| `s11-design/` | B-S11 (R2): RF input match from a single-tone transient. Known answers on passive loads (50 Ω, 100 Ω, RC, a switched resistor) with two negative controls, then `--design` reads `design/mixer.spice` at the typ corner at band low, middle and high with the LO at the R3 level and with it off, with the V5 model-validity report; a reading of R2 at one corner, no row claimed; each leg under the same 20 min cap |
 
 Pins are the reproducibility contract: any recorded result must trace to
 `pdk-artifact.json` and `toolchain.json` at the commit it was produced from.
