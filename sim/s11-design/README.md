@@ -122,8 +122,14 @@ The [design reading](records/2026-12-24T130959000000Z-s11.json) on
 and all six design points, with 36 `ngspice -b` legs under the 20 min cap
 (the longest took 378 s while sharing the host). ngspice 46, PDK commit
 `5cccb161f749`, `design/mixer.spice` at
-`sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69`
-(`#234` re-sizes the core; re-run on the new netlist).
+`sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69`.
+
+**This reading is of the netlist before the `#234` re-size.** That change
+(decision record
+[0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)) is now in
+`design/mixer.spice`, so none of the design figures below describes the
+current cell, and the design reading has not been re-run on it. The known
+answers and negative controls use no design netlist and are unaffected.
 
 **Known answers** (12.5 ps leg, analysis window, Python half; the deck half
 agrees within M1):

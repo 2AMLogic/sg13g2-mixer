@@ -17,14 +17,14 @@
         "role": "source",
         "path": "design/generate.py",
         "passed": true,
-        "content_hash": "sha256:76bd6a62833d3f6b30d43924079c8e193ab9548395a4b96c8533426e61abeccc"
+        "content_hash": "sha256:092ad3bc2ddea84b53022cc5e14611bb3e72605aae1bd7d2e1d757c59d8f1237"
       },
       {
         "check": "present",
         "role": "derived",
         "path": "design/mixer.spice",
         "passed": true,
-        "content_hash": "sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69"
+        "content_hash": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
       },
       {
         "check": "command",
@@ -55,14 +55,14 @@
             "path": "design/generate.py",
             "scope": "repo"
           },
-          "content_hash": "sha256:76bd6a62833d3f6b30d43924079c8e193ab9548395a4b96c8533426e61abeccc"
+          "content_hash": "sha256:092ad3bc2ddea84b53022cc5e14611bb3e72605aae1bd7d2e1d757c59d8f1237"
         },
         {
           "path": {
             "path": "design/mixer.spice",
             "scope": "repo"
           },
-          "content_hash": "sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69"
+          "content_hash": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
         },
         {
           "path": {
@@ -72,7 +72,7 @@
           "content_hash": "sha256:a6fc31125c9307fcebb4a940463375f919709f9c02e261fa474a77785306e58f"
         }
       ],
-      "content_hash": "sha256:0e798761b3760ede806dc3947e75d2d70e3957ad1d900ff6fe045e5c1fad57ee"
+      "content_hash": "sha256:15f7de59651f58d9b3d077ad49ddfa5ef25e0c336d49a2d2c53667793d235c72"
     }
   }
 }

@@ -2,7 +2,8 @@
 """V5 -- first design cell: B-CG conversion gain of ``design/mixer.spice``.
 
 Validation step V5 (``spec/target-spec.md``, validation plan): one cell of
-the committed Gilbert mixer (``sg13g2_mixer``, record 0006) at the typical
+the committed Gilbert mixer (``sg13g2_mixer``: topology record 0006, sizing
+record 0007) at the typical
 corner, measured with the B-CG protocol on the shared bench mechanics
 (record 0002): the 12.5 ps step with a 6.25 ps halved leg, a 6.5536 us
 rectangular window (2^19 and 2^20 points respectively), and the following
@@ -31,8 +32,14 @@ step, whose gains must agree within ``STEP_MAX_DB`` (0.2 dB, B-CG);
 2 x 50 ohm; ``MODEL_WINDOW`` is the npn13G2 model-card window of
 ``spec/target-spec.md``.
 
+The enable bias is ``VBIAS_EN_V`` of ``design/generate.py`` unless
+``--vbias-en`` overrides it; the record states the value used and marks a
+non-nominal bias as a control run rather than design evidence. A reading
+below ``CG_FLOOR_DB`` is a collapsed cell, not a conversion gain: the bench
+reports it and fails (the VBIAS_EN-at-0 V negative control must not pass).
+
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
-       bench.py [--discard-windows K] [--cap-minutes M]
+       bench.py [--discard-windows K] [--cap-minutes M] [--vbias-en V]
        bench.py --dump-deck
 """
 
@@ -55,7 +62,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from design.generate import HBTS, NETLIST, PORTS, check_netlist   # noqa: E402
+from design.generate import HBTS, MOSS, NETLIST, PORTS, VBIAS_EN_V   # noqa: E402
+from design.generate import check_netlist, describe, mos_probe   # noqa: E402
 from sim.bench import runner                                     # noqa: E402
 from sim.bench.lib import coherent                              # noqa: E402
 from sim.bench.lib import convergence                           # noqa: E402
@@ -67,7 +75,9 @@ DRIVES_DBM = (NOMINAL_DBM, NOMINAL_DBM - 6.0)
 STEP_MAX_DB = 0.2
 CAP_MINUTES = 20
 VDD_V = 1.80
-VBIAS_EN_V = 0.34
+# An enabled cell converts within a few dB of the first design cell's -21.1 dB
+# reading (every gate passing). Far below it the mixer is off, not converting.
+CG_FLOOR_DB = -30.0
 LO_COMMON_MODE_V = 1.74
 LO_OC_SIDE_V = math.sqrt(0.2)
 CORNER = {"hbt": "hbt_typ", "mos": "mos_tt", "res": "res_typ", "cap": "cap_typ",
@@ -127,7 +137,7 @@ def leg_tag(dbm, leg):
     return f"m{abs(dbm):g}-{leg}"
 
 
-def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V):
+def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V):
     """The DUT fixture at one RF/LO bin plan; ``lo_side_v`` of 0 leaves the LO off.
 
     ``plan`` defaults to the protocol's mid-band point (RF at bin 16 000,
@@ -162,7 +172,7 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V):
 .include mixer.spice
 .temp {CORNER['temp_c']}
 Vsupply VDD 0 {VDD_V}
-Venable VBIAS_EN 0 {VBIAS_EN_V}
+Venable VBIAS_EN 0 {vbias_en_v:g}
 vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)
 rsrf srcrf RF {runner.RS_RF:g}
 {_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
@@ -180,10 +190,11 @@ def derived_vectors():
         out.extend([(f"vce_{name}", f"{voltage(collector)}-{voltage(emitter)}"),
                     (f"vbe_{name}", f"{voltage(base)}-{voltage(emitter)}"),
                     (f"ic_{name}", f"@q.xdut.x{name}.qnpn13g2[ic]")])
-    out.extend([("tail_vds", voltage("tail")),
-                ("tail_vdss", "@n.xdut.xtail.nsg13_lv_nmos[vdss]"),
-                ("tail_margin", "tail_vds - tail_vdss"),
-                ("isup", "-i(vsupply)")])
+    for mos, _, _, head, foot in MOSS:
+        out.extend([(f"{mos}_vds", f"{voltage(head)}-{voltage(foot)}"),
+                    (f"{mos}_vdss", mos_probe(mos, "vdss")),
+                    (f"{mos}_margin", f"{mos}_vds - {mos}_vdss")])
+    out.append(("isup", "-i(vsupply)"))
     return out
 
 
@@ -196,9 +207,10 @@ def extrema_specs():
                       (f"vbe_max_{name}", "vecmax", f"vbe_{name}"),
                       (f"vbe_min_{name}", "vecmin", f"vbe_{name}"),
                       (f"ic_max_{name}", "vecmax", f"ic_{name}")])
-    specs.extend([("tail_vds_min", "vecmin", "tail_vds"), ("tail_vds_max", "vecmax", "tail_vds"),
-                  ("tail_vdss_min", "vecmin", "tail_vdss"), ("tail_vdss_max", "vecmax", "tail_vdss"),
-                  ("tail_margin_min", "vecmin", "tail_margin")])
+    for mos, _, _, _, _ in MOSS:
+        specs.extend([(f"{mos}_vds_min", "vecmin", f"{mos}_vds"), (f"{mos}_vds_max", "vecmax", f"{mos}_vds"),
+                      (f"{mos}_vdss_min", "vecmin", f"{mos}_vdss"), (f"{mos}_vdss_max", "vecmax", f"{mos}_vdss"),
+                      (f"{mos}_margin_min", "vecmin", f"{mos}_margin")])
     return specs
 
 
@@ -246,11 +258,11 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
 def prelude():
     """Control lines before the transient: the OSDI models and the saved device currents."""
     saved = " ".join([f"@q.xdut.x{name}.qnpn13g2[ic]" for name in (hbt[0] for hbt in HBTS)]
-                     + ["@n.xdut.xtail.nsg13_lv_nmos[vdss]"])
+                     + [mos_probe(mos, "vdss") for mos, _, _, _, _ in MOSS])
     return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
 
 
-def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None):
+def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_en_v=VBIAS_EN_V):
     """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
     n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
     stem = samples[:-4] if samples.endswith(".txt") else samples
@@ -260,17 +272,19 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None):
     reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
              + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
-    return f"{deck_body(dbm)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
+    return f"{deck_body(dbm, vbias_en_v=vbias_en_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
 
 
-def run_cell(ngspice, workdir, cap_s, watch=None):
+
+
+def run_cell(ngspice, workdir, cap_s, watch=None, vbias_en_v=VBIAS_EN_V):
     """Every leg in order: each drive, the protocol step, then its halving."""
     legs = {}
     for dbm in DRIVES_DBM:
         for leg, dt in runner.leg_steps().items():
             tag = leg_tag(dbm, leg)
             samples = f"samples-{tag}.txt"
-            deck = compose_deck(dbm, dt, samples)
+            deck = compose_deck(dbm, dt, samples, vbias_en_v=vbias_en_v)
             if watch:
                 watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
             try:
@@ -322,11 +336,14 @@ def device_report(prints, grid):
                                    entry["vbe_max_v"], entry["ic_nx_max_a"])
         entry["vce_above_reliability_limit"] = entry["vce_max_v"] > VCE_RELIABILITY_V
         hbts[name] = entry
-    tail = {"vds_min_v": value("tail_vds_min"), "vds_max_v": value("tail_vds_max"),
-            "vdss_min_v": value("tail_vdss_min"), "vdss_max_v": value("tail_vdss_max"),
-            "margin_min_v": value("tail_margin_min")}
-    tail["saturated_throughout"] = tail["margin_min_v"] > 0
-    return {"hbt": hbts, "tail": tail}
+    mos = {}
+    for name, _, _, _, _ in MOSS:
+        entry = {"vds_min_v": value(f"{name}_vds_min"), "vds_max_v": value(f"{name}_vds_max"),
+                 "vdss_min_v": value(f"{name}_vdss_min"), "vdss_max_v": value(f"{name}_vdss_max"),
+                 "margin_min_v": value(f"{name}_margin_min")}
+        entry["saturated_throughout"] = entry["margin_min_v"] > 0
+        mos[name] = entry
+    return {"hbt": hbts, "mos": mos, "tail": mos["tail"]}
 
 
 def mean(values):
@@ -334,13 +351,14 @@ def mean(values):
 
 
 def validity_summary(extrema):
-    """The three finding lists over every leg and grid of ``device_report`` output.
+    """The four finding lists over every leg and grid of ``device_report`` output.
 
-    Model-window faults, peak ``vce`` above the reliability limit, and the
-    tail sink leaving saturation. The cell is inside the window when the
-    first list is empty; the other two are reported separately.
+    Model-window faults, peak ``vce`` above the reliability limit, the tail
+    sink leaving saturation, and any other MOS device (the bleed sources)
+    leaving saturation. The cell is inside the window when the first list is
+    empty; the other three are reported separately.
     """
-    findings, reliability, tails = [], [], []
+    findings, reliability, tails, bleeds = [], [], [], []
     for tag, grids in extrema.items():
         for grid, report in grids.items():
             for name, entry in report["hbt"].items():
@@ -348,14 +366,16 @@ def validity_summary(extrema):
                 if entry["vce_above_reliability_limit"]:
                     reliability.append(f"{tag}/{grid} {name}: peak vce {entry['vce_max_v']:.4f} V "
                                        f"> {VCE_RELIABILITY_V} V")
-            if not report["tail"]["saturated_throughout"]:
-                tails.append(f"{tag}/{grid}: tail sink margin {report['tail']['margin_min_v'] * 1e3:.4f} mV")
-    return findings, reliability, tails
+            for mos, entry in report["mos"].items():
+                if not entry["saturated_throughout"]:
+                    line = f"{tag}/{grid}: {mos} margin {entry['margin_min_v'] * 1e3:.4f} mV"
+                    (tails if mos == "tail" else bleeds).append(line)
+    return findings, reliability, tails, bleeds
 
 
 def model_validity(extrema):
     """The record's model-validity block: the window, and the findings over ``extrema``."""
-    findings, reliability, tails = validity_summary(extrema)
+    findings, reliability, tails, bleeds = validity_summary(extrema)
     return {
         "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
                    "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
@@ -366,6 +386,7 @@ def model_validity(extrema):
         "findings": findings,
         "vce_reliability_findings": reliability,
         "tail_sink_leaves_saturation": tails,
+        "bleed_source_leaves_saturation": bleeds,
     }
 
 
@@ -374,7 +395,7 @@ def keyed(mapping):
     return {f"{dbm:g}": value for dbm, value in mapping.items()}
 
 
-def evaluate(legs, *, cap_s, toolchain):
+def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
     """Grade the legs and build the evidence record (pure: no simulator)."""
     drives = sorted({leg["dbm"] for leg in legs.values()})
     deltas = {"step_6db_db": None,
@@ -446,6 +467,10 @@ def evaluate(legs, *, cap_s, toolchain):
     deltas["by_tone"] = by_tone
     validity = model_validity(extrema)
     nominal = cg[NOMINAL_DBM]["s1"]["w1"] if NOMINAL_DBM in cg else None
+    if nominal is not None and nominal < CG_FLOOR_DB:
+        failures.append(f"{NOMINAL_DBM:g} dBm CG {nominal:.3f} dB is below the {CG_FLOOR_DB:g} dB floor "
+                        "of an enabled cell: conversion gain collapsed")
+    control = vbias_en_v != VBIAS_EN_V
     record = {
         "schema": 1,
         "bench": BENCH,
@@ -453,9 +478,11 @@ def evaluate(legs, *, cap_s, toolchain):
         "kind": "simulated",
         "check": "B-CG: conversion gain of design/mixer.spice at the typical corner, "
                  "with the per-HBT model-validity report",
-        "row_claim": "none: R5 is a typ-corner reading; no row is claimed met",
-        "dut": "design/mixer.spice sg13g2_mixer: 2 x npn13G2 Nx=2 (RF pair), 4 x npn13G2 Nx=1 "
-               "(switching quad), 1 x sg13_lv_nmos tail sink, rppd, cap_cmim",
+        "row_claim": ("none: control run at VBIAS_EN "
+                      f"{vbias_en_v:g} V (nominal enable {VBIAS_EN_V:g} V), not design evidence"
+                      if control else "none: R5 is a typ-corner reading; no row is claimed met"),
+        "control": {"vbias_en_v": vbias_en_v, "nominal_enable_v": VBIAS_EN_V, "is_control": control},
+        "dut": describe(),
         "corner": CORNER,
         "toolchain": toolchain,
         "protocol": {
@@ -475,7 +502,7 @@ def evaluate(legs, *, cap_s, toolchain):
                              f"total, low side, {LO_OC_SIDE_V:.7g} V peak per side open circuit, "
                              f"common mode {LO_COMMON_MODE_V} V",
                 "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
-                "enable": f"VBIAS_EN {VBIAS_EN_V} V",
+                "enable": f"VBIAS_EN {vbias_en_v:g} V",
             },
             "sideband": "SSB (image tone absent)",
             "sense_nodes": f"{IF_SENSE} = V(IF_P) - V(IF_N) and {LO_SENSE} = V(LO_P) - V(LO_N) "
@@ -562,15 +589,15 @@ def summary_line(record):
             f"({len(validity['findings'])} findings); no row claimed")
 
 
-def measure_cell(ngspice, work, cap_s, toolchain, watch=None):
+def measure_cell(ngspice, work, cap_s, toolchain, watch=None, vbias_en_v=VBIAS_EN_V):
     """Time all four legs, readback and grading through the final DFT."""
     t0 = time.monotonic()
     try:
-        legs = run_cell(ngspice, work, cap_s, watch=watch)
+        legs = run_cell(ngspice, work, cap_s, watch=watch, vbias_en_v=vbias_en_v)
     except CapExceeded as exc:
         record = stopped_record(cap_s, exc, toolchain)
     else:
-        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain)
+        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, vbias_en_v=vbias_en_v)
     elapsed = time.monotonic() - t0
     times = record["wall_clock_s"]
     times["post_processing"] = elapsed - sum(times.values())
@@ -588,11 +615,16 @@ def main(argv=None):
                          "3.2768 us (lengthen and repeat when the following-window gate fails)")
     ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
                     help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    ap.add_argument("--vbias-en", type=float, default=VBIAS_EN_V,
+                    help="VBIAS_EN gate bias in V (default: the design's nominal enable, "
+                         "%(default)s; 0 disables the tail sink: a negative control)")
     args = ap.parse_args(argv)
     if args.discard_windows < 0:
         ap.error("--discard-windows must be 0 or more")
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
+    if args.vbias_en < 0:
+        ap.error("--vbias-en must be 0 or more")
 
     default_discard = runner.DISCARD_S
     try:
@@ -605,7 +637,8 @@ def main(argv=None):
 
 def run(args):
     if args.dump_deck:
-        sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt"))
+        sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt",
+                                      vbias_en_v=args.vbias_en))
         return 0
 
     check_netlist()
@@ -637,7 +670,8 @@ def run(args):
     cap_s = args.cap_minutes * 60.0
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
-    record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True))
+    record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True),
+                          vbias_en_v=args.vbias_en)
     path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
     if record.get("status") == "stopped":
         print(f"STOPPED: {record['stopped']['detail']}")
