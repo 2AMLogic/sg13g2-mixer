@@ -3,7 +3,7 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-24T14:16:22Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T15:45:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -38,7 +38,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#235**: Build the RF input-match bench (B-S11) with a known-answer check and take a first reading
+- **#239**: Re-take the B-S11 R2 reading on the re-sized Gilbert core
 
 ## PRs Awaiting Review
 
@@ -56,7 +56,7 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#235**: Build the RF input-match bench (B-S11) with a known-answer check and take a first reading *(curated)*
+- **#239**: Re-take the B-S11 R2 reading on the re-sized Gilbert core *(curated)*
 
 ## Proposed (Architect / Hermit)
 
