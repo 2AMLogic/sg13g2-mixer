@@ -3,8 +3,10 @@
 # design cell. Runs four sequential ngspice -b legs (-40 dBm and -46 dBm at
 # 12.5 ps and 6.25 ps), each under the wall-clock cap the README states,
 # gates the result (M2 pre-flight, M1 two-half agreement, M4 convergence on
-# the IF tone, LO at the pins and IF output, and DC power, the 6 dB step) and writes
-# records/<UTC-timestamp>-v5.json (append-only). Standard library only.
+# the IF tone, LO at the pins and IF output, and DC power, the 6 dB step, and
+# the gain floor) and writes records/<UTC-timestamp>-v5.json (append-only).
+# --vbias-en V runs a control at another enable bias (0: the negative control).
+# Standard library only.
 #   PDK_ROOT  directory containing ihp-sg13g2/   (required)
 #   NGSPICE   ngspice 46 binary (default: ngspice on PATH; the pinned
 #             major is checked before anything runs -- sim/toolchain.json)

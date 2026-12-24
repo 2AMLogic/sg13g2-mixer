@@ -22,15 +22,17 @@ spec.loader.exec_module(bench)
 SMALL_BINS = {"BIN_IF": 2, "BIN_RF": 1000, "BIN_LO": 998}
 INSIDE = {name: dict(vce_min=0.8, vce_max=1.0, vbe_min=0.775, vbe_max=0.79, ic_max=1.4e-4)
           for name in (hbt[0] for hbt in bench.HBTS)}
-INSIDE_TAIL = dict(tail_vds_min=0.153, tail_vds_max=0.157, tail_vdss_min=0.1378,
-                   tail_vdss_max=0.1378, tail_margin_min=0.0152)
+SATURATED = dict(vds_min=0.153, vds_max=0.157, vdss_min=0.1378, vdss_max=0.1378, margin_min=0.0152)
+INSIDE_MOS = {"tail": SATURATED,
+              "bleed_p": dict(vds_min=0.75, vds_max=0.78, vdss_min=0.46, vdss_max=0.46, margin_min=0.29),
+              "bleed_n": dict(vds_min=0.75, vds_max=0.78, vdss_min=0.46, vdss_max=0.46, margin_min=0.29)}
 
 
 def tone(peak, index, n):
     return [peak * math.cos(2 * math.pi * index * i / n) for i in range(n)]
 
 
-def extrema_prints(grid, hbts, tail):
+def extrema_prints(grid, hbts, mos):
     prints = {}
     for quantity, _, vector in bench.extrema_specs():
         if vector.startswith(("vce_", "vbe_", "ic_")):
@@ -38,18 +40,20 @@ def extrema_prints(grid, hbts, tail):
             name = vector.split("_", 1)[1]
             prints[f"a_{grid}_{quantity}"] = hbts[name][f"{kind}_{agg}"]
         else:
-            prints[f"a_{grid}_{quantity}"] = tail[quantity]
+            mos_name, kind = vector.rsplit("_", 1)
+            agg = quantity.rsplit("_", 1)[1]
+            prints[f"a_{grid}_{quantity}"] = mos[mos_name][f"{kind}_{agg}"]
     return prints
 
 
 def synthetic_leg(dbm, dt_s, *, if_peak, others=None, deck_error_db=0.0, lo_peak=0.42,
-                  isup=1.7425e-3, hbts=None, tail=None):
+                  isup=1.7425e-3, hbts=None, mos=None):
     """One leg as ``run_cell`` hands it to ``evaluate``: coherent tones on a tiny plan."""
     others = {"lofeed": 17.7e-6} if others is None else others
     hbts = INSIDE if hbts is None else hbts
-    tail = INSIDE_TAIL if tail is None else tail
+    mos = INSIDE_MOS if mos is None else mos
     n = 2048 * round(runner.DT_S / dt_s)
-    samples, prints = [], dict(extrema_prints("raw", hbts, tail), **extrema_prints("uni", hbts, tail))
+    samples, prints = [], dict(extrema_prints("raw", hbts, mos), **extrema_prints("uni", hbts, mos))
     lo_samples = []
     for window in ("w1", "w2"):
         values = [0.0] * n
@@ -77,8 +81,8 @@ def cell(if_peak=None, low_scale_db=0.0, **kwargs):
     return legs
 
 
-def evaluate(legs, **overrides):
-    record = bench.evaluate(legs, cap_s=1200.0, toolchain={"ngspice": "test"})
+def evaluate(legs, vbias_en_v=0.63, **overrides):
+    record = bench.evaluate(legs, cap_s=1200.0, toolchain={"ngspice": "test"}, vbias_en_v=vbias_en_v)
     record.update(overrides)
     return record
 
@@ -97,7 +101,7 @@ class DeckTests(unittest.TestCase):
         for line in ("Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer",
                      "Rload IF_P IF_N 1k", "Cload IF_P IF_N 2p", "rsrf srcrf RF 50",
                      "rlop lop LO_P 50", "rlon lon LO_N 50", "Vsupply VDD 0 1.8",
-                     "Venable VBIAS_EN 0 0.34", ".temp 27", ".include mixer.spice",
+                     "Venable VBIAS_EN 0 0.63", ".temp 27", ".include mixer.spice",
                      ".lib models/cornerHBT.lib hbt_typ", ".lib models/cornerMOSlv.lib mos_tt",
                      ".lib models/cornerRES.lib res_typ", ".lib models/cornerCAP.lib cap_typ",
                      "vrf srcrf 0 SIN(0 6.32455532m 2.44140625g)",
@@ -117,6 +121,11 @@ class DeckTests(unittest.TestCase):
                 for quantity, _, _ in bench.extrema_specs():
                     if quantity.endswith(hbt):
                         self.assertIn(f"print a_{grid}_{quantity}", deck)
+
+    def test_vbias_en_override_reaches_the_deck(self):
+        self.assertIn("Venable VBIAS_EN 0 0", dump_deck("--dump-deck", "--vbias-en", "0"))
+        self.assertIn("Venable VBIAS_EN 0 0.5",
+                      bench.compose_deck(-40.0, runner.DT_S, "s.txt", vbias_en_v=0.5))
 
     def test_dump_deck_matches_retry_discard(self):
         self.assertIn("tran 1.25e-11 2.62144e-05 1.31072e-05 1.25e-11",
@@ -171,7 +180,32 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(record["protocol"]["bins"], {"if": 2, "image": 996, "lofeed": 998, "rffeed": 1000})
         self.assertEqual(sorted(record["hbt_extrema"]), ["m40-s1", "m40-s2", "m46-s1", "m46-s2"])
         self.assertIn("ngspice_m40-s1_12.5ps", record["wall_clock_s"])
+        self.assertEqual(record["dut"], "design/mixer.spice sg13g2_mixer: 2 x npn13G2 Nx=8 (RF pair), "
+                        "4 x npn13G2 Nx=1 (switching quad), 1 x sg13_lv_nmos tail sink, "
+                        "2 x sg13_lv_pmos bleed sources, rppd, cap_cmim")
+        self.assertEqual(record["protocol"]["ports"]["enable"], "VBIAS_EN 0.63 V")
+        self.assertEqual(record["control"], {"vbias_en_v": 0.63, "nominal_enable_v": 0.63, "is_control": False})
+        self.assertEqual(set(record["hbt_extrema"]["m40-s1"]["raw"]["mos"]), {"tail", "bleed_p", "bleed_n"})
+        self.assertEqual(record["hbt_extrema"]["m40-s1"]["raw"]["tail"],
+                         record["hbt_extrema"]["m40-s1"]["raw"]["mos"]["tail"])
         json.dumps(record, allow_nan=False)
+
+    def test_collapsed_conversion_gain_fails_instead_of_reading(self):
+        record = evaluate(cell(if_peak=1e-9))
+        self.assertFalse(record["pass"])
+        self.assertLess(record["measured"]["cg_db_nominal"], bench.CG_FLOOR_DB)
+        self.assertTrue(any("conversion gain collapsed" in line for line in record["failures"]))
+        floor_v = math.sqrt(2 * runner.R_LOAD * 1e-7) * 10 ** (bench.CG_FLOOR_DB / 20)
+        self.assertTrue(evaluate(cell(if_peak=floor_v * 10 ** (0.01 / 20)))["pass"])
+        self.assertFalse(evaluate(cell(if_peak=floor_v * 10 ** (-0.01 / 20)))["pass"])
+
+    def test_non_nominal_enable_bias_is_marked_as_a_control_run(self):
+        record = evaluate(cell(), vbias_en_v=0.0)
+        self.assertEqual(record["control"], {"vbias_en_v": 0.0, "nominal_enable_v": 0.63, "is_control": True})
+        self.assertEqual(record["protocol"]["ports"]["enable"], "VBIAS_EN 0 V")
+        self.assertIn("control run at VBIAS_EN 0 V (nominal enable 0.63 V), not design evidence",
+                      record["row_claim"])
+        self.assertTrue(record["pass"])
 
     def test_compression_fails_the_six_db_step(self):
         record = evaluate(cell(low_scale_db=0.3))
@@ -275,15 +309,30 @@ class EvaluateTests(unittest.TestCase):
         hbts = {name: dict(values) for name, values in INSIDE.items()}
         hbts["gm_p"].update(ic_max=2.8e-4)
         record = evaluate(cell(hbts=hbts))
+        nx = dict((hbt[0], hbt[4]) for hbt in bench.HBTS)["gm_p"]
+        self.assertEqual(nx, 8)
         self.assertAlmostEqual(record["hbt_extrema"]["m40-s1"]["raw"]["hbt"]["gm_p"]["ic_nx_max_a"],
-                               1.4e-4, places=12)
+                               2.8e-4 / nx, places=12)
         self.assertTrue(record["model_validity"]["inside"])
 
     def test_tail_sink_margin_is_reported(self):
-        tail = dict(INSIDE_TAIL, tail_margin_min=-0.002)
-        record = evaluate(cell(tail=tail))
+        mos = {name: dict(values) for name, values in INSIDE_MOS.items()}
+        mos["tail"]["margin_min"] = -0.002
+        record = evaluate(cell(mos=mos))
         self.assertFalse(record["hbt_extrema"]["m40-s1"]["raw"]["tail"]["saturated_throughout"])
         self.assertEqual(len(record["model_validity"]["tail_sink_leaves_saturation"]), 8)
+        self.assertEqual(record["model_validity"]["bleed_source_leaves_saturation"], [])
+        self.assertTrue(record["pass"])
+
+    def test_bleed_source_margin_is_reported(self):
+        mos = {name: dict(values) for name, values in INSIDE_MOS.items()}
+        mos["bleed_n"]["margin_min"] = -0.01
+        record = evaluate(cell(mos=mos))
+        self.assertFalse(record["hbt_extrema"]["m46-s2"]["uni"]["mos"]["bleed_n"]["saturated_throughout"])
+        self.assertEqual(record["model_validity"]["tail_sink_leaves_saturation"], [])
+        self.assertEqual(record["model_validity"]["bleed_source_leaves_saturation"],
+                         [f"{tag}/{grid}: bleed_n margin -10.0000 mV"
+                          for tag in ("m40-s1", "m40-s2", "m46-s1", "m46-s2") for grid in ("raw", "uni")])
         self.assertTrue(record["pass"])
 
 

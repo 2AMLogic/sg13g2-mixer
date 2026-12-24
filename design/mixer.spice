@@ -5,20 +5,27 @@ Xr_rf RF VSS VSS rppd w=4u l=0.5u
 Xc_rf RF bp cap_cmim w=50u l=50u
 Xc_ref bn VSS cap_cmim w=50u l=50u
 * Equal DC base networks. VBIAS_EN sets the shared tail current.
-Xr_hi_bp VDD bp VSS rppd w=1u l=4.3u
-Xr_lo_bp bp VSS VSS rppd w=1u l=4.65u
-Xr_hi_bn VDD bn VSS rppd w=1u l=4.3u
-Xr_lo_bn bn VSS VSS rppd w=1u l=4.65u
+* The bp string also taps the bleed gate bias pg; the bn tap is unused.
+Xr_hi_bp VDD bp VSS rppd w=1u l=8.55u
+Xr_mid_bp bp pg VSS rppd w=1u l=6.38u
+Xr_lo_bp pg VSS VSS rppd w=1u l=12.27u
+Xr_hi_bn VDD bn VSS rppd w=1u l=8.55u
+Xr_mid_bn bn pg_bn VSS rppd w=1u l=6.38u
+Xr_lo_bn pg_bn VSS VSS rppd w=1u l=12.27u
 Xtail tail VBIAS_EN VSS VSS sg13_lv_nmos w=120u l=0.5u ng=24
 * RF transconductors and cross-connected Gilbert switching quad.
-Xgm_p left bp tail VSS npn13G2 Nx=2
-Xgm_n right bn tail VSS npn13G2 Nx=2
+Xgm_p left bp tail VSS npn13G2 Nx=8
+Xgm_n right bn tail VSS npn13G2 Nx=8
 Xsw_lp IF_P LO_P left VSS npn13G2 Nx=1
 Xsw_ln IF_N LO_N left VSS npn13G2 Nx=1
 Xsw_rp IF_N LO_P right VSS npn13G2 Nx=1
 Xsw_rn IF_P LO_N right VSS npn13G2 Nx=1
+* PMOS current bleeding: each source feeds part of the RF leg current
+* at the gm collector, so the quad and the IF loads carry only the rest.
+Xbl_p left pg VDD VDD sg13_lv_pmos w=84u l=0.5u ng=4
+Xbl_n right pg VDD VDD sg13_lv_pmos w=84u l=0.5u ng=4
 * Differential LO termination and DC-fed IF collector loads.
 Xr_lo LO_P LO_N VSS rppd w=2u l=0.5u
-Xr_IF_P VDD IF_P VSS rppd w=1u l=0.5u
-Xr_IF_N VDD IF_N VSS rppd w=1u l=0.5u
+Xr_IF_P VDD IF_P VSS rppd w=1u l=2.36u
+Xr_IF_N VDD IF_N VSS rppd w=1u l=2.36u
 .ends sg13g2_mixer
