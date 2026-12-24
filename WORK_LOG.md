@@ -8,6 +8,12 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-24
+
+- **PR #236**: feat: re-size the Gilbert core with PMOS current bleeding for conversion gain (+6.8 dB at 9.4 mW)
+- **PR #233**: chore(loom): resync installed Loom to v0.20.176
+- **Issue #234** (closed): Re-size the Gilbert core for conversion gain: the first cell reads −21.1 dB against a > 10 dB target
+
 ### 2026-12-22
 
 - **PR #231**: chore(loom): resync installed Loom to v0.20.165
