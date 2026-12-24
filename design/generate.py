@@ -1,20 +1,51 @@
-"""Editable SG13G2 mixer circuit. Dimensions below are drawn micrometres."""
+"""Editable SG13G2 mixer circuit. Dimensions below are drawn micrometres.
+
+Sizing per spec/decision-records/0007-pmos-bleed-sizing.md; the option
+comparison is design/SIZING.md. Resistor comments give the res_typ value of
+the rppd subcircuit (260 ohm/sq, 35 ohm*um end contacts, +6 nm width offset).
+"""
 
 import argparse
 from pathlib import Path
 
 NETLIST = Path(__file__).with_name("mixer.spice")
 PORTS = "RF LO_P LO_N IF_P IF_N VBIAS_EN VDD VSS"
+VBIAS_EN_V = 0.63   # nominal enabled gate bias of the tail sink, in V
 
 # Instance, collector, base, emitter, number of emitter stripes.
+GM_NX, SW_NX = 8, 1
 HBTS = (
-    ("gm_p", "left",  "bp",   "tail", 2),
-    ("gm_n", "right", "bn",   "tail", 2),
-    ("sw_lp", "IF_P", "LO_P", "left", 1),
-    ("sw_ln", "IF_N", "LO_N", "left", 1),
-    ("sw_rp", "IF_N", "LO_P", "right", 1),
-    ("sw_rn", "IF_P", "LO_N", "right", 1),
+    ("gm_p", "left",  "bp",   "tail", GM_NX),
+    ("gm_n", "right", "bn",   "tail", GM_NX),
+    ("sw_lp", "IF_P", "LO_P", "left", SW_NX),
+    ("sw_ln", "IF_N", "LO_N", "left", SW_NX),
+    ("sw_rp", "IF_N", "LO_P", "right", SW_NX),
+    ("sw_rn", "IF_P", "LO_N", "right", SW_NX),
 )
+
+# Name, instance, PSP model node, and the node pair whose difference is the
+# saturation headroom (first minus second: drain-source for the NMOS sink,
+# source-drain for the PMOS sources).
+MOSS = (
+    ("tail", "xtail", "sg13_lv_nmos", "tail", "VSS"),
+    ("bleed_p", "xbl_p", "sg13_lv_pmos", "VDD", "left"),
+    ("bleed_n", "xbl_n", "sg13_lv_pmos", "VDD", "right"),
+)
+
+def mos_probe(name, param):
+    """The ngspice operating-point reference of one MOS device's ``param``."""
+    for mos, instance, model, _, _ in MOSS:
+        if mos == name:
+            return f"@n.xdut.{instance}.n{model}[{param}]"
+    raise KeyError(name)
+
+
+TAIL = "w=120u l=0.5u ng=24"
+BLEED = "w=84u l=0.5u ng=4"
+BIAS_HI = "w=1u l=8.55u"     # VDD to base: 2.28 kohm
+BIAS_MID = "w=1u l=6.38u"    # base to tap: 1.72 kohm
+BIAS_LO = "w=1u l=12.27u"    # tap to VSS: 3.24 kohm
+IF_PULLUP = "w=1u l=2.36u"   # VDD to IF pin: 680 ohm
 
 
 def netlist():
@@ -26,24 +57,42 @@ def netlist():
         "Xc_rf RF bp cap_cmim w=50u l=50u",
         "Xc_ref bn VSS cap_cmim w=50u l=50u",
         "* Equal DC base networks. VBIAS_EN sets the shared tail current.",
-    ]
-    for base in ("bp", "bn"):
-        lines.extend([
-            f"Xr_hi_{base} VDD {base} VSS rppd w=1u l=4.3u",
-            f"Xr_lo_{base} {base} VSS VSS rppd w=1u l=4.65u",
-        ])
-    lines.extend([
-        "Xtail tail VBIAS_EN VSS VSS sg13_lv_nmos w=120u l=0.5u ng=24",
+        "* The bp string also taps the bleed gate bias pg; the bn tap is unused.",
+        f"Xr_hi_bp VDD bp VSS rppd {BIAS_HI}",
+        f"Xr_mid_bp bp pg VSS rppd {BIAS_MID}",
+        f"Xr_lo_bp pg VSS VSS rppd {BIAS_LO}",
+        f"Xr_hi_bn VDD bn VSS rppd {BIAS_HI}",
+        f"Xr_mid_bn bn pg_bn VSS rppd {BIAS_MID}",
+        f"Xr_lo_bn pg_bn VSS VSS rppd {BIAS_LO}",
+        f"Xtail tail VBIAS_EN VSS VSS sg13_lv_nmos {TAIL}",
         "* RF transconductors and cross-connected Gilbert switching quad.",
-    ])
+    ]
     for name, collector, base, emitter, nx in HBTS:
         lines.append(f"X{name} {collector} {base} {emitter} VSS npn13G2 Nx={nx}")
-    lines.append("* Differential LO termination and DC-fed IF collector loads.")
-    lines.append("Xr_lo LO_P LO_N VSS rppd w=2u l=0.5u")
-    for port in ("IF_P", "IF_N"):
-        lines.append(f"Xr_{port} VDD {port} VSS rppd w=1u l=0.5u")
-    lines.append(".ends sg13g2_mixer")
+    lines.extend([
+        "* PMOS current bleeding: each source feeds part of the RF leg current",
+        "* at the gm collector, so the quad and the IF loads carry only the rest.",
+        f"Xbl_p left pg VDD VDD sg13_lv_pmos {BLEED}",
+        f"Xbl_n right pg VDD VDD sg13_lv_pmos {BLEED}",
+        "* Differential LO termination and DC-fed IF collector loads.",
+        "Xr_lo LO_P LO_N VSS rppd w=2u l=0.5u",
+        f"Xr_IF_P VDD IF_P VSS rppd {IF_PULLUP}",
+        f"Xr_IF_N VDD IF_N VSS rppd {IF_PULLUP}",
+        ".ends sg13g2_mixer",
+    ])
     return "\n".join(lines) + "\n"
+
+
+def describe():
+    """The device list of ``netlist()``, for the DUT text of every record."""
+    devices = [f"2 x npn13G2 Nx={GM_NX} (RF pair)",
+               f"4 x npn13G2 Nx={SW_NX} (switching quad)"]
+    counts = {}
+    for _, _, model, _, _ in MOSS:
+        counts[model] = counts.get(model, 0) + 1
+    roles = {"sg13_lv_nmos": "tail sink", "sg13_lv_pmos": "bleed sources"}
+    devices.extend(f"{count} x {model} {roles.get(model, '')}".rstrip() for model, count in counts.items())
+    return "design/mixer.spice sg13g2_mixer: " + ", ".join(devices) + ", rppd, cap_cmim"
 
 
 def check_netlist():
