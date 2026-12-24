@@ -10,6 +10,8 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-24
 
+- **PR #241**: sim(s11-design): re-take the R2 reading on the re-sized Gilbert core
+- **Issue #239** (closed): Re-take the B-S11 R2 reading on the re-sized Gilbert core
 - **PR #237**: sim: B-S11 RF input-match bench with known answers and a first R2 reading
 - **Issue #235** (closed): Build the RF input-match bench (B-S11) with a known-answer check and take a first reading
 - **PR #236**: feat: re-size the Gilbert core with PMOS current bleeding for conversion gain (+6.8 dB at 9.4 mW)
