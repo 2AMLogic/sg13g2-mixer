@@ -117,19 +117,22 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-The [design reading](records/2026-12-24T130959000000Z-s11.json) on
+The [design reading](records/2026-12-24T162613142313Z-s11.json) on
 2026-12-24 passed every gate: the four known answers, both negative controls
 and all six design points, with 36 `ngspice -b` legs under the 20 min cap
-(the longest took 378 s while sharing the host). ngspice 46, PDK commit
+(the longest took 393 s while sharing the host). ngspice 46, PDK commit
 `5cccb161f749`, `design/mixer.spice` at
-`sha256:f3829fb40ba85ffff555e29533337525e313353e348c097011543c5e90c79d69`.
+`sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e`:
+the cell of decision record
+[0007](../../spec/decision-records/0007-pmos-bleed-sizing.md), the `#234`
+re-size (RF pair Nx 2 → 8, tail 0.267 → 4.73 mA).
 
-**This reading is of the netlist before the `#234` re-size.** That change
-(decision record
-[0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)) is now in
-`design/mixer.spice`, so none of the design figures below describes the
-current cell, and the design reading has not been re-run on it. The known
-answers and negative controls use no design netlist and are unaffected.
+The [earlier record](records/2026-12-24T130959000000Z-s11.json) read the
+netlist before that re-size (`sha256:f3829fb4…`). It stays as evidence of
+the pre-re-size cell, which read −27.9 dB with the LO on and off alike;
+those figures do not describe the cell in the tree (see "Reading"). The
+known answers and negative controls use no design netlist: the new record
+reproduces them unchanged.
 
 **Known answers** (12.5 ps leg, analysis window, Python half; the deck half
 agrees within M1):
@@ -146,49 +149,61 @@ halved step: the trapezoidal rule's frequency warping at the protocol step,
 which the step-halving leg bounds.
 
 **Negative controls.** With the reference impedance mistaken for 75 Ω the
-four fixtures read −15.56, −19.09, −11.35 and −25.04 dB; with the reflected
+four fixtures read −15.56, −19.08, −11.35 and −25.04 dB; with the reflected
 wave's sign wrong, +6.02, +7.36, +7.14 and +6.58 dB. Every known answer failed
 (8 or 16 failures each) while the M1 and M4 gates still passed: the controls
 break the wave definition, not the measurement.
 
-**First reading** (typ corner, 12.5 ps leg, analysis window, Python half;
+**Reading** (typ corner, 12.5 ps leg, analysis window, Python half;
 simulated; **no row is claimed met**):
 
 | Point | f_RF | LO | S11 | Halved step | Following window | LO swing at the pins |
 |---|---|---|---|---|---|---|
-| band low | 2.400055 GHz | on, R3 level | **−27.897 dB**, −173.333° | −27.897 dB, −173.342° | −27.897 dB, −173.333° | 0.4448 V / 0.4460 V peak differential |
-| mid | 2.441406 GHz | on, R3 level | **−27.897 dB**, −173.268° | −27.897 dB, −173.278° | −27.897 dB, −173.268° | 0.4447 V / 0.4460 V |
-| band high | 2.483368 GHz | on, R3 level | **−27.896 dB**, −173.200° | −27.896 dB, −173.211° | −27.896 dB, −173.200° | 0.4447 V / 0.4459 V |
-| band low | 2.400055 GHz | off (does not satisfy R2) | −27.897 dB, −173.390° | −27.897 dB | −27.897 dB | — |
-| mid | 2.441406 GHz | off (does not satisfy R2) | −27.897 dB, −173.326° | −27.897 dB | −27.897 dB | — |
-| band high | 2.483368 GHz | off (does not satisfy R2) | −27.896 dB, −173.261° | −27.896 dB | −27.896 dB | — |
+| band low | 2.400055 GHz | on, R3 level | **−26.349 dB**, −131.534° | −26.366 dB, −131.575° | −26.349 dB, −131.534° | 0.4448 V / 0.4460 V peak differential |
+| mid | 2.441406 GHz | on, R3 level | **−26.238 dB**, −131.259° | −26.256 dB, −131.301° | −26.238 dB, −131.260° | 0.4447 V / 0.4460 V |
+| band high | 2.483368 GHz | on, R3 level | **−26.125 dB**, −130.992° | −26.144 dB, −131.035° | −26.125 dB, −130.992° | 0.4447 V / 0.4459 V |
+| band low | 2.400055 GHz | off (does not satisfy R2) | −27.168 dB, −132.625° | −27.178 dB | −27.168 dB | — |
+| mid | 2.441406 GHz | off (does not satisfy R2) | −27.078 dB, −132.307° | −27.089 dB | −27.078 dB | — |
+| band high | 2.483368 GHz | off (does not satisfy R2) | −26.987 dB, −131.993° | −26.999 dB | −26.987 dB | — |
 
-Worst step-halving delta of S11 with the LO on: 0.00016 dB and 0.0106°
-(complex 7.5e−6 against a bound of 4.6e−4); worst following-window delta:
-0.00000 dB and 0.0001°. Deck FFT and Python DFT agree on S11 to within
-2e−10 dB and 2e−8° at every point. The incident wave reads 3.1506 mV peak
-against the
-3.1623 mV open-circuit half (the record's uniform-grid interpolation at
+Worst step-halving delta of S11 with the LO on: 0.019 dB and 0.043°
+(complex 1.14e−4 against a bound of 5.7e−4); worst following-window delta:
+0.00003 dB and 0.0002°. With the LO off the step-halving delta is at most
+0.012 dB and 0.039°. The LO pin swing's step-halving delta is at most
+0.025 dB. Deck FFT and Python DFT agree on S11 to within 3.5e−10 dB and
+8e−9° at every point. The incident wave reads 3.1502–3.1510 mV peak against
+the 3.1623 mV open-circuit half (the record's uniform-grid interpolation at
 12.5 ps, which the ratio cancels).
 
-**Reading.** S11 with the LO at the R3 level is −27.9 dB at all three
-points, 18 dB inside the R2 target, and it is the same with the LO off to
-within 0.001 dB: at this cell the RF pin sees the shunt `rppd` termination
-(Γ ≈ −0.040 − j0.005, about 46 Ω), and the LO-pumped transistor network
-behind the coupling capacitor barely moves it. Record 0006's question is
-answered for one corner; R2 still needs the PVT box, and the cell is
-outside model validity (below), so no row is claimed.
+**Reading.** S11 with the LO at the R3 level is −26.35, −26.24 and −26.13 dB
+at band low, middle and high, 16 dB inside the R2 target, and it is
+0.82–0.86 dB higher than with the LO off (−27.17, −27.08 and −26.99 dB),
+where the pre-re-size cell showed no difference (0.001 dB, earlier record).
+At either state the RF pin still sees mostly the shunt `rppd` termination
+(Γ ≈ −0.032 − j0.037 with the LO on, about 46.8 − j3.4 Ω at 2.44 GHz), but
+the re-sized transistor network behind the coupling capacitor now moves it
+measurably, and the LO-pumped quad moves it further. The record does not
+decompose that admittance; it does record the RF pair at about four times
+the earlier cell's per-stripe current and, with the LO on, its collectors
+swinging 0.54–0.73 V at the LO rate (0.52–0.55 V with it off), both
+consistent with the shift. Record 0006's question is answered for one
+corner: the LO-on input impedance is not the LO-off one. R2 still needs the
+PVT box, and the cell is outside model validity (below), so no row is
+claimed.
 
 **Model validity** (the V5 report, over the six LO-on and six LO-off legs
-on both grids): the RF pair stays inside the window (`vce` 0.80–1.01 V,
-`vbe` 0.777–0.780 V, peak `ic/Nx` 0.073 mA); each switch of the LO-on legs
-is cut off part of every LO cycle (`vbe` 0.352–0.810 V), so **the cell is
-reported outside model validity** exactly as V5 found. No peak `vce`
-reaches 1.6 V; the tail sink keeps at least 15.1 mV of saturation margin.
+on both grids): the RF pair stays inside the window (`vce` 0.525–0.733 V,
+`vbe` 0.823–0.827 V, peak `ic/Nx` 0.312 mA); each switch of the LO-on legs
+is cut off part of every LO cycle (`vbe` 0.380–0.856 V, `vce` down to
+0.358 V; with the LO off they sit inside at `vbe` 0.790–0.811 V), so **the
+cell is reported outside model validity** exactly as V5 found. No peak
+`vce` reaches 1.6 V (highest 0.810 V); the tail sink keeps at least 97.6 mV
+of saturation margin and each bleed source 203 mV.
 
-**Cost.** Known answers and negative controls: 24 passive legs, 721 s of
-simulator time. The reading: 12 legs, 1923 s with the LO on and off
-(1074 s on, 849 s off; 78–378 s per leg), 116 s of processing. One
-`--design` run is about 46 min on this host when it shares the machine
-with one other simulator.
+**Cost.** Known answers and negative controls: 24 passive legs, 431 s of
+simulator time. The reading: 12 legs, 3051 s with the LO on and off
+(1680 s on, 1371 s off; 170–393 s per leg), 78 s of processing. One
+`--design` run is about 59 min on this host (16 vCPUs at a load average of
+about 14–25, shared with other simulators); the pre-re-size run took 46 min
+on a host sharing the machine with one other simulator.
 
