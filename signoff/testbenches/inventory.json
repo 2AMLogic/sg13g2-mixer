@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "t1-attestation-inventory",
   "t1_item": 9,
-  "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements. Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The V4 noise bench (check 3) and the first PDK-consuming design bench (V5) extend this inventory.",
+  "description": "T1 item 9 (Testbenches shipped), V3 and V4 scope: the four known-answer benches of validation steps V3 and V4 (spec/target-spec.md 'Known-answer validation' checks 1, 2, 4 and 5) on behavioural elements, and the B-S11 bench's known-answer stage (row R2: four passive fixtures and two negative controls that gate the wave definition and M1's phase path before any design reading). Each cold start runs both protocol legs (12.5 ps, 6.25 ps) and gates the result (M1 two-half agreement, M2 pre-flight, M4 convergence; KA4 adds the stamped M5 slope fit for B-IP3; s11-design adds the closed forms) before writing its record; the committed records under sim/<bench>/records/ are the append-only evidence. The design readings (V5, and s11-design --design) are PDK-consuming capped runs of the V5 kind, not cold starts: they verify the PDK at run time and record the netlist hash in their evidence.",
   "testbenches": [
     {
       "path": "sim/ka1-ideal-multiplier/testbench/tb.json",
@@ -81,12 +81,30 @@
         "sim/bench/lib/nfcommon.py",
         "sim/toolchain.json"
       ]
+    },
+    {
+      "path": "sim/s11-design/testbench/tb.json",
+      "cold_start": {
+        "argv": ["env", "NGSPICE=.tools/ngspice-46/bin/ngspice",
+                 "sim/s11-design/run.sh",
+                 "--record", ".tools/attest-s11-record.json"],
+        "local_only": true
+      },
+      "depends_on": [
+        "sim/s11-design/bench.py",
+        "sim/s11-design/run.sh",
+        "sim/bench/runner.py",
+        "sim/bench/lib/coherent.py",
+        "sim/bench/lib/coherence.py",
+        "sim/bench/lib/convergence.py",
+        "sim/toolchain.json"
+      ]
     }
   ],
   "pins": {
     "pdk": {
       "none": true,
-      "reason": "The V3 and V4 known-answer benches are behavioural (no semiconductor models): they consume no PDK. The first PDK-consuming bench lands with validation step V5."
+      "reason": "The cold starts are behavioural (no semiconductor models): they consume no PDK. The design readings (V5, and s11-design --design) consume it through sim/tools/verify_pdk.py at run time and record the netlist hash in their evidence; they are not cold starts."
     },
     "tools": {
       "ngspice": {"from": "sim/toolchain.json", "key": "ngspice.version"},

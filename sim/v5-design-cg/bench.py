@@ -48,6 +48,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import namedtuple
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,19 +75,14 @@ CORNER = {"hbt": "hbt_typ", "mos": "mos_tt", "res": "res_typ", "cap": "cap_typ",
 MODEL_WINDOW = {"vce_v": (0.4, 2.0), "vbe_v": (0.65, 0.96), "ic_nx_max_a": 0.003, "nx": (1, 10)}
 VCE_RELIABILITY_V = 1.6
 IF_SENSE, LO_SENSE = "ifd", "lod"
+Plan = namedtuple("Plan", "rf_bin lo_bin")
 GRIDS = ("raw", "uni")
 WINDOWS = ("w1", "w2")
 EXIT_STOPPED = 2
 
 
-class CapExceeded(RuntimeError):
-    """A leg reached the wall-clock cap and was killed; nothing converged."""
-
-    def __init__(self, tag, cap_s, wall_s):
-        super().__init__(f"{tag}: {cap_s:g} s wall-clock cap reached without a converged leg")
-        self.tag = tag
-        self.wall_s = wall_s
-        self.completed_wall_s = {}
+CapExceeded = runner.CapExceeded
+run_leg = runner.run_capped
 
 
 def bins():
@@ -131,16 +127,33 @@ def leg_tag(dbm, leg):
     return f"m{abs(dbm):g}-{leg}"
 
 
-def deck_body(dbm):
-    _RF_GHZ = runner.source_frequency(runner.F_RF, 1e9)
-    _LO_GHZ = runner.source_frequency(runner.F_LO, 1e9)
+def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V):
+    """The DUT fixture at one RF/LO bin plan; ``lo_side_v`` of 0 leaves the LO off.
+
+    ``plan`` defaults to the protocol's mid-band point (RF at bin 16 000,
+    LO at bin 15 936); B-S11 retunes both to keep f_IF at bin 64.
+    """
+    plan = Plan(runner.BIN_RF, runner.BIN_LO) if plan is None else plan
+    _RF_GHZ = runner.source_frequency(plan.rf_bin * runner.BIN_HZ, 1e9)
+    _LO_GHZ = runner.source_frequency(plan.lo_bin * runner.BIN_HZ, 1e9)
+    if lo_side_v == 0:
+        _LO_COMMENT = f"* LO: off: both pins at the {LO_COMMON_MODE_V} V common mode, no drive.\n"
+        _LO_SOURCE = (f"vlop lop 0 {LO_COMMON_MODE_V}\n"
+                      f"rlop lop LO_P {runner.RS_RF:g}\n"
+                      f"vlon lon 0 {LO_COMMON_MODE_V}\n"
+                      f"rlon lon LO_N {runner.RS_RF:g}\n")
+    else:
+        _LO_COMMENT = (f"* LO: differential, {runner.RS_RF:g} ohm per leg, 0 dBm available total, low-side sine at f_LO =\n"
+                       f"*     {_LO_GHZ} GHz (bin {plan.lo_bin}); {lo_side_v:.7g} V peak per side open circuit, common mode {LO_COMMON_MODE_V} V.\n")
+        _LO_SOURCE = (f"vlop lop 0 SIN({LO_COMMON_MODE_V} {lo_side_v:.7g} {_LO_GHZ}g)\n"
+                      f"rlop lop LO_P {runner.RS_RF:g}\n"
+                      f"vlon lon 0 SIN({LO_COMMON_MODE_V} -{lo_side_v:.7g} {_LO_GHZ}g)\n"
+                      f"rlon lon LO_N {runner.RS_RF:g}\n")
     return f"""* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).
 * RF: {dbm:g} dBm available from {runner.RS_RF:g} ohm single-ended ({rf_open_circuit_v(dbm) * 1e3:.9g} mV peak, open circuit)
-*     at f_RF = {_RF_GHZ} GHz (bin {runner.BIN_RF}). No balun: the single-ended RF pin drives the
+*     at f_RF = {_RF_GHZ} GHz (bin {plan.rf_bin}). No balun: the single-ended RF pin drives the
 *     on-chip active phase splitter (spec/decision-records/0006).
-* LO: differential, {runner.RS_RF:g} ohm per leg, 0 dBm available total, low-side sine at f_LO =
-*     {_LO_GHZ} GHz (bin {runner.BIN_LO}); {LO_OC_SIDE_V:.7g} V peak per side open circuit, common mode {LO_COMMON_MODE_V} V.
-* IF: R9 load {runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF across IF_P / IF_N; IF tone at bin {runner.BIN_IF}.
+{_LO_COMMENT}* IF: R9 load {runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF across IF_P / IF_N; IF tone at bin {runner.BIN_IF}.
 * {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.
 .lib models/cornerHBT.lib {CORNER['hbt']}
 .lib models/cornerMOSlv.lib {CORNER['mos']}
@@ -152,11 +165,7 @@ Vsupply VDD 0 {VDD_V}
 Venable VBIAS_EN 0 {VBIAS_EN_V}
 vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)
 rsrf srcrf RF {runner.RS_RF:g}
-vlop lop 0 SIN({LO_COMMON_MODE_V} {LO_OC_SIDE_V:.7g} {_LO_GHZ}g)
-rlop lop LO_P {runner.RS_RF:g}
-vlon lon 0 SIN({LO_COMMON_MODE_V} -{LO_OC_SIDE_V:.7g} {_LO_GHZ}g)
-rlon lon LO_N {runner.RS_RF:g}
-Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
+{_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
 Cload IF_P IF_N {runner.C_LOAD * 1e12:g}p
 Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
 e{IF_SENSE} {IF_SENSE} 0 IF_P IF_N 1
@@ -204,8 +213,11 @@ def extrema_lines(grid, bounds):
                    for quantity, call, vector in extrema_specs())
 
 
-def post_block(dt_s, lo_samples, isup_samples):
+def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     """Control lines after the shared record: HBT extrema, tail margin, DC current, LO drive.
+
+    ``lo_read`` names the bins read on the LO sense node; the default is
+    V5's LO bin (``lo_bins``). B-S11 retunes the LO and passes its own.
 
     ``tran1`` is the one transient of this deck, and it keeps the simulator's
     own time points: its analysis-window slice (scale bounds) gives the
@@ -226,8 +238,16 @@ def post_block(dt_s, lo_samples, isup_samples):
     lines.append(extrema_lines("uni", f"[0,{n_window - 1}]"))
     lines.append("set uniform = $extra")
     for name, start in (("w1", 0), ("w2", n_window)):
-        lines.append(coherent.window_fft(LO_SENSE, lo_bins(), n_window, name, start).rstrip("\n"))
+        lines.append(coherent.window_fft(LO_SENSE, lo_bins() if lo_read is None else lo_read,
+                                         n_window, name, start).rstrip("\n"))
     return "\n".join(lines) + "\n"
+
+
+def prelude():
+    """Control lines before the transient: the OSDI models and the saved device currents."""
+    saved = " ".join([f"@q.xdut.x{name}.qnpn13g2[ic]" for name in (hbt[0] for hbt in HBTS)]
+                     + ["@n.xdut.xtail.nsg13_lv_nmos[vdss]"])
+    return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
 
 
 def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None):
@@ -236,40 +256,11 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None):
     stem = samples[:-4] if samples.endswith(".txt") else samples
     control = coherent.DECK_RECIPE.format(
         tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, node=IF_SENSE, samples=samples)
+        n_full=n_full, vectors=f"v({IF_SENSE})", wrdata=f"wrdata {samples} v({IF_SENSE})")
     reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
              + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
-    saved = " ".join([f"@q.xdut.x{name}.qnpn13g2[ic]" for name in (hbt[0] for hbt in HBTS)]
-                     + ["@n.xdut.xtail.nsg13_lv_nmos[vdss]"])
-    prelude = f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
-    return f"{deck_body(dbm)}\n.control\n{prelude}{control}{reads}{post}.endc\n.end\n"
-
-
-def run_leg(ngspice, deck_text, workdir, tag, cap_s):
-    """One ``ngspice -b`` under the cap; return (log_text, wall_s)."""
-    deck = os.path.join(workdir, f"deck-{tag}.cir")
-    log = os.path.join(workdir, f"run-{tag}.log")
-    with open(deck, "w", encoding="utf-8") as fh:
-        fh.write(deck_text)
-    t0 = time.monotonic()
-    try:
-        # ngspice's spinit may request multiple OpenMP threads. The V6
-        # projection uses one core per leg regardless of that site default.
-        proc = subprocess.run([ngspice, "-b", "-o", log, deck], env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-                              capture_output=True,
-                              text=True, cwd=workdir, timeout=cap_s)
-    except subprocess.TimeoutExpired as exc:
-        raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
-    wall = time.monotonic() - t0
-    if proc.returncode != 0:
-        raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
-    with open(log, "r", encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
-    for bad in ("Error:", "couldn't find", "failed"):
-        if runner._real_error(text, bad):
-            raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
-    return text, wall
+    return f"{deck_body(dbm)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
 
 
 def run_cell(ngspice, workdir, cap_s, watch=None):
@@ -340,6 +331,42 @@ def device_report(prints, grid):
 
 def mean(values):
     return math.fsum(values) / len(values)
+
+
+def validity_summary(extrema):
+    """The three finding lists over every leg and grid of ``device_report`` output.
+
+    Model-window faults, peak ``vce`` above the reliability limit, and the
+    tail sink leaving saturation. The cell is inside the window when the
+    first list is empty; the other two are reported separately.
+    """
+    findings, reliability, tails = [], [], []
+    for tag, grids in extrema.items():
+        for grid, report in grids.items():
+            for name, entry in report["hbt"].items():
+                findings.extend(f"{tag}/{grid} {name}: {fault}" for fault in entry["faults"])
+                if entry["vce_above_reliability_limit"]:
+                    reliability.append(f"{tag}/{grid} {name}: peak vce {entry['vce_max_v']:.4f} V "
+                                       f"> {VCE_RELIABILITY_V} V")
+            if not report["tail"]["saturated_throughout"]:
+                tails.append(f"{tag}/{grid}: tail sink margin {report['tail']['margin_min_v'] * 1e3:.4f} mV")
+    return findings, reliability, tails
+
+
+def model_validity(extrema):
+    """The record's model-validity block: the window, and the findings over ``extrema``."""
+    findings, reliability, tails = validity_summary(extrema)
+    return {
+        "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
+                   "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
+                   "vce_reliability_limit_v": VCE_RELIABILITY_V},
+        "grid_note": "raw: the simulator's own time points within the analysis window; "
+                     "uni: the uniform protocol grid over the same window. Flags take the worst.",
+        "inside": not findings,
+        "findings": findings,
+        "vce_reliability_findings": reliability,
+        "tail_sink_leaves_saturation": tails,
+    }
 
 
 def keyed(mapping):
@@ -414,19 +441,10 @@ def evaluate(legs, *, cap_s, toolchain):
                                                              name=f"{dbm:g} dBm DC power {leg}/{window}"))
     extrema = {tag: {grid: device_report(leg["prints"], grid) for grid in GRIDS}
                for tag, leg in legs.items()}
-    findings, reliability, tails = [], [], []
-    for tag, grids in extrema.items():
-        for grid, report in grids.items():
-            for name, entry in report["hbt"].items():
-                findings.extend(f"{tag}/{grid} {name}: {fault}" for fault in entry["faults"])
-                if entry["vce_above_reliability_limit"]:
-                    reliability.append(f"{tag}/{grid} {name}: peak vce {entry['vce_max_v']:.4f} V "
-                                       f"> {VCE_RELIABILITY_V} V")
-            if not report["tail"]["saturated_throughout"]:
-                tails.append(f"{tag}/{grid}: tail sink margin {report['tail']['margin_min_v'] * 1e3:.4f} mV")
     deltas.update(by_tone["if"])
     deltas["lo_deck_vs_python_db"] = by_tone["lo"].get("m1_deck_vs_python_db")
     deltas["by_tone"] = by_tone
+    validity = model_validity(extrema)
     nominal = cg[NOMINAL_DBM]["s1"]["w1"] if NOMINAL_DBM in cg else None
     record = {
         "schema": 1,
@@ -475,17 +493,7 @@ def evaluate(legs, *, cap_s, toolchain):
             "dc_power_w": keyed(dc),
         },
         "hbt_extrema": extrema,
-        "model_validity": {
-            "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
-                       "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
-                       "vce_reliability_limit_v": VCE_RELIABILITY_V},
-            "grid_note": "raw: the simulator's own time points within the analysis window; "
-                         "uni: the uniform protocol grid over the same window. Flags take the worst.",
-            "inside": not findings,
-            "findings": findings,
-            "vce_reliability_findings": reliability,
-            "tail_sink_leaves_saturation": tails,
-        },
+        "model_validity": validity,
         "deltas": deltas,
         "tolerances_db": {"step_6db": STEP_MAX_DB, **runner.protocol_tolerances()},
         "pass": not failures,

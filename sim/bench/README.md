@@ -7,7 +7,7 @@ a stamped mechanic anywhere in this repo.
 
 | Mechanic | Master | Where |
 |---|---|---|
-| M1 coherent single-bin DFT (both halves) | written here | [`lib/coherent.py`](lib/coherent.py) |
+| M1 coherent single-bin DFT (both halves; `dft_phasor` / `window_fft(phase=True)` keep the phase for benches that divide two tones) | written here | [`lib/coherent.py`](lib/coherent.py) |
 | M2 tone placement / coherence pre-flight | stamped copy | [`lib/coherence.py`](lib/coherence.py) |
 | M3 window / PSD normalisation + cross-checks | stamped copy | [`lib/psd.py`](lib/psd.py) |
 | shared preamble (constants, exceptions) for M3/M6 | stamped copy | [`lib/nfcommon.py`](lib/nfcommon.py) |
@@ -33,8 +33,8 @@ third-party Python dependency, declared in
 bench cold start does the same via `sim/bench/mkenv.sh` (worktree-local
 `.tools/`, never a host-wide install). Everything else — `coherent.py`,
 `convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
-`lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py` — is standard
-library only.
+`lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py`, and every bench
+under `sim/` including `s11-design` — is standard library only.
 
 ## Benches (V4: known-answer checks 3 and 4)
 
@@ -56,6 +56,12 @@ library only.
 | Bench | Validation step | What it measures |
 |---|---|---|
 | [`../v5-design-cg/`](../v5-design-cg/) | V5 | B-CG of `design/mixer.spice` at the typ corner on the same mechanics (M1, M2, M4), with the per-HBT model-validity report. A reading, not a known answer: nothing in it is graded against a row |
+
+## Bench (B-S11: the first reading of R2)
+
+| Bench | Validation step | What it measures |
+|---|---|---|
+| [`../s11-design/`](../s11-design/) | B-S11 | Known answers on passive loads (50 Ω below −40 dB, 100 Ω −9.54 dB, an RC load in magnitude and phase, a switched resistor with an LO present) and two negative controls, then `--design`: S11 of `design/mixer.spice` at the typ corner with the LO at the R3 level and with it off, on M1's phase path and M4 as a complex bound. A reading: no row is claimed |
 
 Each bench README documents its cold-start command; results land
 append-only in `sim/<bench>/records/`. The benches are behavioural

@@ -26,6 +26,11 @@ Python half
     library (no numpy), so every bench that reads coherent tones can run
     without third-party dependencies.
 
+    :func:`dft_phasor` is the same sum without the modulus: the complex
+    peak amplitude (cosine-referenced to the window's first sample), whose
+    angle is the tone's phase at that sample. :func:`dft_amplitude` is its
+    modulus; B-S11 divides two such phasors (sim/s11-design).
+
 Deck half
     :data:`DECK_RECIPE` -- the ngspice control-block expression that
     evaluates the same quantity in the simulator. With ``set
@@ -37,6 +42,9 @@ Deck half
     making the linearised length exactly a power of two; a record of any
     other length is padded to the next power of two and the bin amplitude
     is diluted by ``N_padded / length``, so the benches never do that.
+    :func:`window_fft` reads the bins; with ``phase`` it also prints
+    ``ph(v(x))[k]`` (radians, referenced to the window's first sample like
+    the Python half) for the benches that divide two tones.
 """
 
 from __future__ import annotations
@@ -49,34 +57,44 @@ DECK_RECIPE = """\
 set filetype=ascii
 set specwindow=none
 tran {tstep} {tstop} {tstart} {tstep}
-linearize np={n_full} v({node})
-wrdata {samples} v({node})
+linearize np={n_full} {vectors}
+{wrdata}
 set uniform = $curplot
 """
-"""Prepare the shared uniform record used by the deck FFTs and Python DFTs."""
+"""Prepare the shared uniform record used by the deck FFTs and Python DFTs.
+
+``{vectors}`` names the saved node voltages (``v(x)``, or several on one
+grid) and ``{wrdata}`` one ``wrdata <file> v(<node>)`` line per vector.
+"""
 
 
-def window_fft(node, bins, n_window, window, start_index):
-    """Read the named bins from one window of the saved uniform plot."""
+def window_fft(node, bins, n_window, window, start_index, phase=False):
+    """Read the named bins from one window of the saved uniform plot.
+
+    With ``phase``, also print each bin's phase in radians as
+    ``a_<window>_<name>_ph`` (``ph()``, referenced to the window's first
+    sample, as :func:`dft_phasor` is).
+    """
     lines = ["setplot $uniform", f"let lin-tstart = time[{start_index}]",
              f"linearize np={n_window} v({node})", f"fft v({node})",
              f"let am = mag(v({node}))"]
+    if phase:
+        lines.append(f"let ap = ph(v({node}))")
     for name, index in bins.items():
         label = f"a_{window}_{name}"
         lines.extend((f"let {label} = am[{index}]", f"print {label}"))
+        if phase:
+            lines.extend((f"let {label}_ph = ap[{index}]", f"print {label}_ph"))
     return "\n".join(lines) + "\n"
 
 
-def dft_amplitude(samples, bin_index):
-    """Peak amplitude of ``bin_index`` over uniformly spaced ``samples``.
+def dft_phasor(samples, bin_index):
+    """Complex peak amplitude of ``bin_index`` over uniformly spaced ``samples``.
 
-    ``samples`` is any sequence of ``N`` values taken at equal intervals,
-    with every analysed tone on an exact bin centre (checked before this
-    is called by the M2 stamp, ``coherence.coherence_problems``). Pure
-    standard library: the complex phasor is advanced by recurrence, one
-    multiply-add per sample, so no third-party dependency is needed to
-    read a coherent tone. Returns the peak amplitude (volts for a voltage
-    record), phase-independent for exact-bin tones.
+    The same single-bin DFT as :func:`dft_amplitude` before the modulus:
+    ``(2/N) * sum x[n] * exp(-2j*pi*k*n/N)``, so ``x[n] = Re(P *
+    exp(2j*pi*k*n/N))`` for a tone of phasor ``P`` exactly at the bin. Its
+    angle is the tone's cosine-referenced phase at the first sample.
     """
     n = len(samples)
     if n <= 0:
@@ -90,7 +108,21 @@ def dft_amplitude(samples, bin_index):
     for x in samples:
         acc += z * x
         z *= step
-    return 2.0 * abs(acc) / n
+    return 2.0 * acc / n
+
+
+def dft_amplitude(samples, bin_index):
+    """Peak amplitude of ``bin_index`` over uniformly spaced ``samples``.
+
+    ``samples`` is any sequence of ``N`` values taken at equal intervals,
+    with every analysed tone on an exact bin centre (checked before this
+    is called by the M2 stamp, ``coherence.coherence_problems``). Pure
+    standard library: the complex phasor is advanced by recurrence, one
+    multiply-add per sample, so no third-party dependency is needed to
+    read a coherent tone. Returns the peak amplitude (volts for a voltage
+    record), phase-independent for exact-bin tones.
+    """
+    return abs(dft_phasor(samples, bin_index))
 
 
 def db(ratio):
