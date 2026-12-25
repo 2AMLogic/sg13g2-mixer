@@ -90,3 +90,5 @@ simulator: `python3 -m unittest discover -s sim/p1db-design/tests -v`.
 
 ## Recorded runs
 
+None yet. The bench has not run with the pinned ngspice 46, the design deck has
+not run against the PDK, and `fleet-job.sh` has not run on a fleet host.
