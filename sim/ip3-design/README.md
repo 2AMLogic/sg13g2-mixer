@@ -48,14 +48,14 @@ is claimed met.
 **−48, −44 and −40 dBm available per tone.** The probe
 (`run.sh --probe -40 -32 -24`, 12.5 ps legs, no record) on 2026-12-25 read:
 
-| Per tone | IF tone gain (small signal 6.804 dB) | IM3 (floor) | Point IIP3, low / high |
-|---|---|---|---|
-| −40 dBm | 6.740 dB | −73.9 dBm (−192 dBm) | −19.70 / −19.66 dBm |
-| −32 dBm | 6.159 dB | −53.6 dBm (−185 dBm) | −18.14 / −18.17 dBm |
-| −24 dBm | 3.508 dB | −40.6 dBm (−177 dBm) | −13.93 / −14.00 dBm |
+| Per tone | IF tone gain (small signal 6.804 dB) | IM3, low sideband (floor) |
+|---|---|---|
+| −40 dBm | 6.740 dB | −73.9 dBm (−192 dBm) |
+| −32 dBm | 6.159 dB | −53.6 dBm (−185 dBm) |
+| −24 dBm | 3.508 dB | −40.6 dBm (−177 dBm) |
 
-The point intercept rises with drive as the cell compresses, so the levels sit
-at and below the lowest probed one.
+IM3 sits far above the floor at every level and the gain falls as drive rises,
+so the levels sit at and below the lowest probed one.
 
 ## Wall-clock cap (stated before the first launch)
 
@@ -97,5 +97,38 @@ need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-- [First run](records/2026-12-25T110142473865Z-ip3.json), 12.5 / 6.25 ps:
-  `gate-failed`, no IIP3.
+**No IIP3 reading: both runs are `gate-failed` on the halved-step gate.**
+Simulated, typ corner, 2026-12-25, ngspice 46, PDK commit `5cccb161f749`,
+`design/mixer.spice` at `sha256:64db115b…`. KA4 passed before each run (worst
+error 0.0936 dB against 0.5 dB).
+
+| Record | Step / check | IF tones, halved step | IM3 slope, low / high | Failures |
+|---|---|---|---|---|
+| [first](records/2026-12-25T110142473865Z-ip3.json) | 12.5 / 6.25 ps | 0.16–0.19 dB | 2.916 / 2.917 | 24 |
+| [refined](records/2026-12-25T121035187298Z-ip3.json) | 6.25 / 3.125 ps | 0.07–0.13 dB | 2.914 / 2.915 | 10 |
+
+The "IF tones" column is the worst change over the four IF bins, which is set
+by the two IM3 bins. Refined, −48 and −44 dBm are inside 0.1 dB (0.096 and
+0.074 dB); −40 dBm is at 0.120–0.131 dB, and the low-sideband intercept moves
+0.111 dB. The change does not fall by the factor of four a second-order
+discretisation error would give, and the record does not say why. Everything
+else passed on both runs: M1 (below 3e−6 dB), the following window (below
+3e−4 dB), the LO pin swing, the fundamental slopes (0.990) and the IM3 slopes
+(inside 3 ± 0.3), with no level compressed.
+
+**Model validity: outside** (96 findings). The switching quad is cut off for
+part of every LO cycle (`vbe` 0.37–0.86 V, `vce` down to 0.338 V); the RF
+pair stays inside. No bleed source or tail sink leaves saturation and no peak
+`vce` reaches 1.6 V. A reading from this cell would claim no row even with
+every gate passing.
+
+**Measured run time per leg** (shared 16 vCPU host, load average about 8–50):
+
+| Per tone | 12.5 ps | 6.25 ps | 6.25 ps (refined run) | 3.125 ps |
+|---|---|---|---|---|
+| −48 dBm | 225 s | 383 s | 288 s | 575 s |
+| −44 dBm | 227 s | 392 s | 303 s | 615 s |
+| −40 dBm | 166 s | 306 s | 319 s | 639 s |
+
+KA4 adds about 2–5 minutes. The first run took about 29 min of PDK simulator
+time and the refined run about 46 min.
