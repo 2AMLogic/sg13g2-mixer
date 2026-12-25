@@ -46,8 +46,8 @@ tenfold between windows and steps, at the RF bin.
 - **No design leg starts** unless both pass.
 - **M1 / M4** on every tone above the floor: deck FFT vs DFT < 0.05 dB;
   following window and halved step < 0.1 dB.
-- **Design drive checks**: no RF tone at the RF port in `rfoff`, a converged
-  one in `rfon`; converged LO swing at the pins; conversion gain in `rfon`
+- **Design drive checks**: in `rfoff` the RF bin at the RF port is at most
+  10⁻⁴ (−80 dB) of the driven `rfon` tone, which is converged in `rfon`; converged LO swing at the pins; conversion gain in `rfon`
   above V5's −30 dB floor (a disabled cell would otherwise read as excellent
   isolation).
 

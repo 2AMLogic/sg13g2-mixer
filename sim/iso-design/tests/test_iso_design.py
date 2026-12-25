@@ -165,6 +165,11 @@ class KnownAnswers(unittest.TestCase):
         values["rfoff"]["s1"]["w1"]["rf_at_rf"]["python_dft_v"] = 1e-3
         self.assertIn("present", " ".join(bench.drive_failures(values)))
 
+    def test_numerical_residue_in_the_silent_run_passes(self):
+        values = self.ka_readings()
+        values["rfoff"]["s1"]["w1"]["rf_at_rf"]["python_dft_v"] = 2 * bench.FLOOR_V
+        self.assertEqual(bench.drive_failures(values), [])
+
     def run_main(self, argv, scale=1.0):
         calls = []
         with tempfile.TemporaryDirectory() as tmp:

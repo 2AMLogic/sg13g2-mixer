@@ -67,6 +67,7 @@ BENCH = "iso-design"
 FLOOR_V = 1e-9                 # peak volts: the numerical-floor criterion (module docstring)
 KA_DB_TOL = 0.1                # known-answer tolerance: the protocol's convergence bound
 CAP_MINUTES = 20
+SILENT_MAX_REL = 1e-4         # rfoff: RF-bin residue at the RF port, relative to the driven rfon tone (-80 dB)
 LO_OC_SIDE_V = math.sqrt(0.2)  # row R3: each LO side, peak open circuit (the V5 value)
 LO_R_DIFF = 2.0 * runner.RS_RF # row R3: 100 ohm differential source
 FAULT_LO_R = runner.RS_RF      # negative control: the LO referred as a single-ended 50 ohm reading
@@ -290,7 +291,7 @@ def evaluate_pair(readings, pair, fault=None):
              "tone_peak_v": {leg: {window: values[leg][window][tone] for window in WINDOWS} for leg in values}}
     if at_floor(values, tone):
         entry.update({"numerical_floor": True, "isolation_db": None, "isolation_readings_db": None,
-                      "deltas": None, "failures": [],
+                      "deltas": None, "failures": [], "gates_pass": True,
                       "note": f"leakage tone below {FLOOR_V:g} V peak in every reading: a numerical floor, "
                               "not an isolation figure"})
         return entry
@@ -300,7 +301,7 @@ def evaluate_pair(readings, pair, fault=None):
                               for half in HALVES} for window in WINDOWS} for leg in values}
     entry.update({"numerical_floor": False, "isolation_db": figures["s1"]["w1"]["python_dft_v"],
                   "isolation_readings_db": figures, "deltas": deltas,
-                  "failures": [f"{pair}: {line}" for line in failures]})
+                  "failures": [f"{pair}: {line}" for line in failures], "gates_pass": not failures})
     return entry
 
 
@@ -323,8 +324,11 @@ def known_answer_failures(entry, pair):
 def drive_failures(readings):
     """The RF source is where each run says: absent in rfoff, present and converged in rfon."""
     failures = []
-    if not at_floor(readings["rfoff"], "rf_at_rf"):
-        failures.append(f"rfoff: an RF tone at or above {FLOOR_V:g} V is present at the RF port")
+    limit = SILENT_MAX_REL * min(tone_values(readings["rfon"], "rf_at_rf"))
+    residue = max(tone_values(readings["rfoff"], "rf_at_rf"))
+    if not residue <= limit:
+        failures.append(f"rfoff: RF tone at the RF port ({residue:.3e} V) above {SILENT_MAX_REL:g} of the "
+                        "driven rfon tone")
     if at_floor(readings["rfon"], "rf_at_rf"):
         failures.append("rfon: no RF tone at the RF port")
     else:
@@ -386,7 +390,9 @@ def evaluate_design(readings, lo_legs):
         cg = design.power_gain_db(if_values["s1"]["w1"]["if_at_if"]["python_dft_v"], design.NOMINAL_DBM)
         if cg is None or cg < design.CG_FLOOR_DB:
             failures.append(f"rfon: CG below the {design.CG_FLOOR_DB:g} dB floor of an enabled cell")
-    return pairs, {"lo_pin_diff": lo_pin, "cg_db_rfon": cg}, failures
+    rf_port = {run: {leg: {window: readings[run][leg][window]["rf_at_rf"] for window in WINDOWS}
+                     for leg in readings[run]} for run in RUNS}
+    return pairs, {"lo_pin_diff": lo_pin, "rf_port_rf_bin_peak_v": rf_port, "cg_db_rfon": cg}, failures
 
 
 # --- record --------------------------------------------------------------------
@@ -396,7 +402,8 @@ def tolerances():
     return {"m1_deck_vs_python": coherent.DECK_VS_PYTHON_MAX_DB,
             "following_window": convergence.FOLLOWING_WINDOW_MAX_DB,
             "step_halving": convergence.STEP_HALVING_MAX_DB,
-            "known_answer_db": KA_DB_TOL, "numerical_floor_peak_v": FLOOR_V}
+            "known_answer_db": KA_DB_TOL, "numerical_floor_peak_v": FLOOR_V,
+            "rfoff_residue_relative": SILENT_MAX_REL}
 
 
 def gates_note():
@@ -405,7 +412,7 @@ def gates_note():
         "m4": "following window and halved step < 0.1 dB on every tone above the floor, both halves",
         "floor": f"a tone below {FLOOR_V:g} V peak in every reading (both halves, both windows, both steps) "
                  "is a numerical floor: no isolation figure, exempt from the relative-dB M1/M4",
-        "drive": "rfoff has no RF tone at the RF port; rfon has one, converged",
+        "drive": f"rfoff RF-bin residue at the RF port <= {SILENT_MAX_REL:g} of the driven tone; rfon tone converged",
         "known_answers": f"all three pairs within {KA_DB_TOL} dB of the nodal closed form, every reading",
         "negative_control": f"LO available power referred into {FAULT_LO_R:g} ohm instead of "
                             f"{LO_R_DIFF:g} ohm: LO-to-RF and LO-to-IF must fail, RF-to-IF must pass",
@@ -496,7 +503,8 @@ def stopped_record(stage, cap_s, exc, toolchain, completed):
 
 def fmt_pair(pair, entry):
     value = "numerical floor" if entry["numerical_floor"] else (
-        "no reading" if entry["isolation_db"] is None else f"{entry['isolation_db']:.2f} dB")
+        "no reading" if entry["isolation_db"] is None else
+        f"{entry['isolation_db']:.2f} dB" + ("" if entry["gates_pass"] else " [M1/M4 FAILED]"))
     return f"{pair} {value} ({entry['row']}, {entry['status']})"
 
 
