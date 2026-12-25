@@ -5,14 +5,16 @@ import importlib.util
 import io
 import json
 import math
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 SIM = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SIM.parent))
-from sim.bench import runner
+from sim.bench import preflight, runner
 from sim.bench.lib import coherent
 
 spec = importlib.util.spec_from_file_location("s11-bench", SIM / "s11-design" / "bench.py")
@@ -358,6 +360,38 @@ class PhasePathTests(unittest.TestCase):
         for line in ("let ap = ph(v(a))", "let a_w1_a_ph = ap[64]", "print a_w1_a_ph"):
             self.assertIn(line, phased)
         self.assertIn("print a_w1_a\n", phased)
+
+
+class PreflightTests(unittest.TestCase):
+    """The entry point on the design-stage gate (sim/bench/preflight.py)."""
+
+    def test_a_refused_gate_stops_the_design_reading_before_any_leg(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(runner, "require_pinned_ngspice", return_value="ngspice-46"), \
+             mock.patch.object(bench.v5(), "pins", return_value={}), \
+             mock.patch.object(bench, "coherence_gate", return_value=True), \
+             mock.patch.object(preflight, "prepare", side_effect=SystemExit("gate")) as prepare, \
+             mock.patch.object(bench, "run_case") as run_case, \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                bench.main(["--design", "--record", str(Path(tmp, "r.json")), "--workdir", tmp])
+            work = prepare.call_args.args[0]
+            self.assertEqual(Path(work).parent, Path(tmp).absolute())
+            self.assertEqual(list(Path(work).iterdir()), [])
+        prepare.assert_called_once_with(work, flag="--design")
+        run_case.assert_not_called()
+
+    def test_loading_the_bench_leaves_the_gate_and_the_design_out_of_the_module(self):
+        """The known-answer closure stays free of the design files: the gate,
+        which imports the generator, is loaded on the design path only."""
+        probe = ("import importlib.util, sys; sys.path.insert(0, sys.argv[1]); "
+                 "spec = importlib.util.spec_from_file_location('s11', sys.argv[2]); "
+                 "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); "
+                 "print(sorted(name for name in sys.modules "
+                 "if name in ('sim.bench.preflight', 'design', 'design.generate')))")
+        loaded = subprocess.run([sys.executable, "-c", probe, str(SIM.parent), str(SIM / "s11-design" / "bench.py")],
+                                capture_output=True, text=True)
+        self.assertEqual((loaded.returncode, loaded.stdout), (0, "[]\n"), loaded.stderr)
 
 
 class WrapTests(unittest.TestCase):

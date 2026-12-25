@@ -33,8 +33,24 @@ third-party Python dependency, declared in
 bench cold start does the same via `sim/bench/mkenv.sh` (worktree-local
 `.tools/`, never a host-wide install). Everything else — `coherent.py`,
 `convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
-`lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py`, and every bench
-under `sim/` including `s11-design` — is standard library only.
+`lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py`, `preflight.py`,
+and every bench under `sim/` including `s11-design` — is standard library
+only.
+
+## Design-stage preflight
+
+[`preflight.py`](preflight.py) is the one master of the gate every design
+entry point runs before a simulator starts: V5, `s11-design --design` and
+the DC smoke call it directly, and B-ISO and B-IP3 go through B-S11's
+`design_preflight`. In order, stopping at the first failure:
+`design/mixer.spice` is `design/generate.py`'s output, `PDK_ROOT` is set,
+`verify_pdk.py --profile mixer` accepts the SPICE library closures, and
+every `mixer_osdi` file pinned in `sim/toolchain.json` is present with its
+sha256. `verify()` returns the resolved paths; `link()` symlinks the three
+paths a deck names (`models/`, `osdi/`, `mixer.spice`) into a run directory;
+`prepare()` is the two in sequence. The module imports the design generator,
+so a bench whose known-answer stage is kept free of the design files
+(`s11-design`) imports it on the design path only.
 
 ## Benches (V4: known-answer checks 3 and 4)
 
