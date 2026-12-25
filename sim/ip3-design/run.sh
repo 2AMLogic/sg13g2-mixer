@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Cold start for the ip3-design bench (B-IP3, row R7). Runs the KA4 polynomial
+# known answer first and refuses a design reading if it fails, then the two-tone
+# reading of design/mixer.spice at the typ corner: three drive levels, two
+# sequential ngspice -b legs each (12.5 ps, 6.25 ps), each under the wall-clock
+# cap the README states. Writes records/<UTC-timestamp>-ip3.json (append-only).
+# A reading: no row is claimed met. Standard library only.
+#   NGSPICE    ngspice 46 binary (default: ngspice on PATH; checked)
+#   PDK_ROOT   directory containing ihp-sg13g2/ (required)
+# Scratch (decks, samples, logs) lands in .tools/ip3-work/ (gitignored).
+# Exit: 0 an IIP3 was recorded, 1 no IIP3 (gate, compression, unavailable:
+#       failed record written; or a precondition refused), 2 stopped by the
+#       wall-clock cap (stopped record written). See README.md.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+python3 "$here/bench.py" "$@"

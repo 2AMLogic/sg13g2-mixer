@@ -8,6 +8,13 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-25
+
+- **PR #250**: Build the isolation bench (B-ISO) with known answers and first R10-R12 readings
+- **PR #248**: docs(sizing): compare PMOS bleed variants; no variant adopted, design unchanged
+- **Issue #245** (closed): Build the isolation bench (B-ISO) with known answers and take first R10, R11 and R12 readings
+- **Issue #243** (closed): Try a narrower, higher-overdrive PMOS bleed source to raise the Gilbert core's conversion gain above +6.8 dB
+
 ### 2026-12-24
 
 - **PR #241**: sim(s11-design): re-take the R2 reading on the re-sized Gilbert core
