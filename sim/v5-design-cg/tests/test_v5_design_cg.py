@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import math
+import os
 import stat
 import sys
 import tempfile
@@ -391,6 +392,47 @@ class CapTests(unittest.TestCase):
         self.assertNotIn("hbt_extrema", record)
         self.assertEqual((record["pass"], record["failures"]), (False, [str(cap)]))
         json.dumps(record, allow_nan=False)
+
+
+class PreflightTests(unittest.TestCase):
+    """The entry point on the design-stage gate (sim/bench/preflight.py)."""
+
+    def run_main(self, tmp, paths):
+        record = {"measured": {"cg_db": {"-40": {}}, "step_6db_delta_db": None},
+                  "model_validity": {}, "failures": []}
+        with mock.patch.object(bench.preflight, "verify", return_value=paths) as verify, \
+             mock.patch.object(bench.preflight, "link") as link, \
+             mock.patch.object(runner, "require_pinned_ngspice", return_value="ngspice-46"), \
+             mock.patch.object(bench, "pins", return_value={}), \
+             mock.patch.object(bench, "measure_cell", return_value=record) as measure, \
+             mock.patch.object(runner, "save_bench_record", return_value=Path(tmp, "record.json")), \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rc = bench.main(["--workdir", tmp])
+        return rc, verify, link, measure
+
+    def test_a_refused_gate_stops_the_bench_before_the_simulator_is_touched(self):
+        with mock.patch.object(bench.preflight, "verify", side_effect=SystemExit("gate")) as verify, \
+             mock.patch.object(runner, "require_pinned_ngspice") as pin, \
+             mock.patch.object(bench, "measure_cell") as measure:
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(SystemExit):
+                    bench.main(["--workdir", tmp])
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+        verify.assert_called_once_with()
+        pin.assert_not_called()
+        measure.assert_not_called()
+
+    def test_the_verified_paths_are_linked_into_a_fresh_run_directory(self):
+        paths = bench.preflight.Paths("pdk", "osdi", "netlist")
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, verify, link, measure = self.run_main(tmp, paths)
+            work = link.call_args.args[1]
+            self.assertEqual(os.path.dirname(work), os.path.abspath(tmp))
+        self.assertEqual(rc, 0)
+        verify.assert_called_once_with()
+        link.assert_called_once_with(paths, work)
+        measure.assert_called_once()
+        self.assertEqual(measure.call_args.args[1], work)
 
 
 if __name__ == "__main__":
