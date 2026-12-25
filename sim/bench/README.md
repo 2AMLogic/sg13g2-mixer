@@ -62,7 +62,7 @@ under `sim/` including `s11-design` — is standard library only.
 | Bench | Validation step | What it measures |
 |---|---|---|
 | [`../s11-design/`](../s11-design/) | B-S11 | Known answers on passive loads (50 Ω below −40 dB, 100 Ω −9.54 dB, an RC load in magnitude and phase, a switched resistor with an LO present) and two negative controls, then `--design`: S11 of `design/mixer.spice` at the typ corner with the LO at the R3 level and with it off, on M1's phase path and M4 as a complex bound. A reading: no row is claimed |
-| [`../p1db-design/`](../p1db-design/) | B-P1 | Compressive cubic ahead of an ideal multiplier (1 dB point within 0.1 dB of its closed form) and a linear control, then `--design`: single-tone input P1dB of `design/mixer.spice` at the typ corner. A reading: no row is claimed |
+| [`../p1db-design/`](../p1db-design/) | B-P1 | Compressive cubic ahead of an ideal multiplier (1 dB point within 0.1 dB of its closed form) and a linear control, then `--design`: single-tone input P1dB of `design/mixer.spice` at the typ corner. Bench only, no record yet: no row is claimed |
 
 Each bench README documents its cold-start command; results land
 append-only in `sim/<bench>/records/`. The benches are behavioural
