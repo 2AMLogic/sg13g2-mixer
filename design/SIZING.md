@@ -96,9 +96,10 @@ Reading of the rows:
 - **PMOS bleed (chosen).** A saturated PMOS source holds its current against
   the collector's LO swing: 1.98–2.12 mA per leg in the probe against
   0.10–0.66 mA for the resistor. What modulation remains (switch current
-  0.24–0.38 mA) is the displacement current of the source's own output
-  capacitance at twice the LO frequency, plus a ±8 mV wobble of its gate,
-  which hangs on the bias string. The quad's `Vce` stays above 0.36 V.
+  0.24–0.38 mA) is capacitive current at twice the LO frequency, drawn by the
+  source's output capacitance and the RF device's collector
+  ([Bleed variants](#bleed-variants)), plus a ±8 mV wobble of the source's
+  gate, which hangs on the bias string. The quad's `Vce` stays above 0.36 V.
 
 ## The chosen design
 
@@ -118,6 +119,107 @@ Reading of the rows:
 DC power at the typical corner is 9.40 mW: 8.5 mW in the tail path (4.73 mA,
 of which 4.14 mA is bled to ground) and 0.9 mW in the two bias strings.
 
+## Bleed variants
+
+[Issue #243](https://github.com/2AMLogic/sg13g2-mixer/issues/243). **All
+figures in this section are probe legs** (simulated, typical corner, the
+method of "Three sources of numbers"), not evidence. The committed design is
+unchanged. The probe run on the committed cell, the control, reads
+**+6.804 dB**, as its V5 record does. `Vce` ranges here are read on the
+simulator's own time points, so the control's quad minimum is 0.359 V (the V5
+record's worst), where the table above and the issue quote 0.364 V.
+
+### Variants
+
+| Label | Change to the committed cell |
+|---|---|
+| control | none: bleed `w=84u l=0.5u ng=4`, gate at 0.80 V |
+| narrow, 0.65 V | bleed `w=42u ng=2`; both bias strings re-divided, `l` 6.38/12.27 µm → 8.80/9.85 µm (total unchanged) |
+| cap | `cap_cmim` `w=50u l=50u` from the bleed gate node `pg` to VSS |
+| both | narrow, 0.65 V, plus cap |
+| narrow, 0.55 / 0.52 / 0.50 V | as narrow, strings at 10.35/8.30, 10.83/7.82 and 11.14/7.51 µm, to win back the bleed current |
+| ideal | not buildable: a DC current source of 2.047 mA per leg in place of each PMOS, as a bound |
+
+Half the width at 0.65 V delivers 1.57 mA per leg, not the control's
+2.05 mA. The difference goes through the quad and the pull-ups, which is why
+the lower gate voltages were added.
+
+### Adoption rule
+
+A variant is adopted only if all four hold:
+
+1. its probe gain is higher than the control's;
+2. the bleed and tail devices stay saturated throughout, under LO drive;
+3. the pull-up drop, averaged under LO drive, is at most 0.25 V;
+4. its quad `Vce` minimum is not below the control's (0.359 V). The 0.25 V
+   allowance exists to keep the quad at or above 0.4 V, and the control is
+   already under that floor, so gain bought by going further under it does
+   not count.
+
+The drop under LO drive is used because that is when the headroom matters. On
+the control it is 211 mV (196 mV at DC with the LO off), so the rule allows
+about 804 Ω, not only the committed 680 Ω.
+
+### At the committed 680 Ω pull-up
+
+DC power is 9.40 mW in every row (R13 target < 10 mW). "Margin" is the
+minimum of `Vds` − `Vdss` under LO drive.
+
+| Variant | CG (dB) | Drop (mV) | Quad `Vce` (V) | RF pair `Vce` (V) | Bleed / tail margin (mV) | Bleed mean current (mA) | Switch peak (mA) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| control | +6.80 | 211 | 0.359–0.790 | 0.538–0.733 | 203 / 98 | 2.05 | 0.58 |
+| narrow, 0.65 V | +7.08 | **535** | **0.116**–0.490 | 0.496–0.685 | 143 / 97 | 1.57 | 1.02 |
+| cap | +6.70 | 212 | 0.355–0.793 | 0.535–0.738 | 195 / 98 | 2.05 | 0.66 |
+| both | +7.07 | **535** | **0.116**–0.486 | 0.493–0.689 | 134 / 97 | 1.57 | 1.05 |
+| narrow, 0.55 V | +7.00 | **290** | 0.298–0.725 | 0.524–0.720 | 38 / 97 | 1.93 | 0.67 |
+| narrow, 0.52 V | +6.69 | 216 | 0.358–0.781 | 0.538–0.731 | 5 / 98 | 2.04 | 0.56 |
+| narrow, 0.52 V, plus cap | +6.61 | 217 | 0.361–0.780 | 0.533–0.735 | **−6** / 97 | 2.04 | 0.60 |
+| narrow, 0.50 V | +6.38 | 169 | 0.396–0.804 | 0.550–0.739 | **−17** / 98 | 2.11 | 0.49 |
+| ideal | +7.41 | 211 | 0.410–0.720 | 0.524–0.744 | — / 97 | 2.05 | 0.53 |
+
+### With the pull-up picked by the 0.25 V rule
+
+| Variant | Pull-up (Ω) | Drop (mV) | CG (dB) | Quad `Vce` (V) | RF pair `Vce` (V) | Bleed / tail margin (mV) | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| control | 804 | 250 | +7.39 | 0.302–0.778 | 0.538–0.733 | 203 / 98 | fails 4 |
+| narrow, 0.65 V | 316 | 249 | +3.88 | 0.420–0.706 | 0.498–0.693 | 136 / 97 | fails 1 |
+| cap | 801 | 250 | +7.28 | 0.295–0.782 | 0.535–0.738 | 195 / 98 | fails 4 |
+| both | 316 | 249 | +3.88 | 0.424–0.703 | 0.495–0.695 | 128 / 97 | fails 1 |
+| narrow, 0.55 V | 584 | 250 | +6.42 | 0.351–0.745 | 0.524–0.720 | 38 / 97 | fails 1, 4 |
+| narrow, 0.52 V | 786 | 249 | +7.20 | 0.311–0.769 | 0.538–0.731 | 5 / 98 | fails 4 |
+| narrow, 0.50 V | 1003 | 250 | +7.65 | 0.273–0.784 | 0.550–0.738 | −17 / 98 | fails 2, 4 |
+| ideal | 804 | 250 | +8.00 | 0.365–0.693 | 0.524–0.744 | — / 97 | bound, not a device |
+
+### Result
+
+**No variant is adopted.**
+
+- The gate bypass cuts the PMOS channel current's ripple from 0.15 to
+  0.06 mA peak to peak, but not the capacitive current at its drain (0.11 →
+  0.13 mA peak at 2 f_LO). The gain falls by 0.10 dB and the switch peak rises.
+- Half the width has to be driven 0.25–0.3 V harder to carry the same
+  current, which leaves the PMOS with 5 mV of saturation margin or none, and
+  no usable reduction of the switch peak.
+- Even the ideal source leaves a switch peak of 0.53 mA, so the peak cannot
+  be brought near its average by changing the bleed.
+- The 1.2 kΩ pull-up of the earlier estimate does not fit the 0.25 V rule at
+  this pin current: 0.31 mA × 1.2 kΩ is about 0.37 V.
+
+One change does raise the gain without touching the bleed: an 804 Ω pull-up
+reads +7.39 dB (+0.6 dB) inside the 0.25 V average drop, at a quad `Vce`
+minimum of 0.302 V instead of 0.359 V. Condition 4 rejects it. Accepting a
+deeper excursion outside model validity for that gain would be a decision
+for its own record.
+
+**RF drive and match.** Moving the gate voltage or adding the capacitor
+changes what `bp` sees through the bias string. The driven-base voltage over
+open-circuit source voltage, `k_in`, is 0.4695 on the control, 0.4692 with
+the capacitor and 0.471–0.477 on the narrow variants (at most +0.14 dB of
+their gain readings is drive rather than bleed). The RF pin voltage over the
+same source voltage moves from 0.482 to at most 0.486. Both `bp` and `bn`
+strings were re-divided together, so record 0007's identical base networks
+hold in every row; the capacitor sits on `pg` only.
+
 ## What limits the gain
 
 The chosen cell converts at +6.804 dB in its V5 record (+6.80 dB in the
@@ -130,28 +232,32 @@ probe), 27.9 dB above the control and 3.2 dB under the R5 target of
    number: a 1 kΩ pull-up would need the switch current below 0.25 mA.
 2. **The 50 Ω shunt termination**, −6.4 dB, and the single-ended drive's
    factor 1/2, −6.0 dB. Both belong to the topology of record 0006.
-3. **Bleed modulation at twice the LO frequency.** The bleed source's output
-   capacitance draws about 0.24 mA when the collector swings 0.16 V at
-   4.86 GHz (about 85 fF by that current). That is why the switch current
-   peaks at 0.58 mA although its average is 0.29 mA, why the pull-up had to
-   stay at 680 Ω rather than about 1.2 kΩ, and why the quad's `Vce` dips to
-   0.36 V. With the peak current near its 0.29 mA average, a 1.2 kΩ pull-up
-   would fit the allowance and add 1.8 dB.
+3. **Current at twice the LO frequency through the quad.** The gm collector
+   swings 0.15 V peak to peak at 4.86 GHz, and the capacitance on that node
+   draws its current through the quad: the switch current peaks at 0.58 mA
+   although its average is near 0.3 mA, the IF pins move, and the quad's `Vce`
+   dips to 0.36 V. The bleed source's drain is only part of that capacitance:
+   0.11 mA peak of 2 f_LO current (about 50 fF), against 0.07 mA (about 32 fF)
+   into the Nx=8 RF device's collector (magnitudes from a probe leg with 0 V
+   ammeters in series with each). See [Bleed variants](#bleed-variants).
 
 What would move it. None is done here.
 
-- A bleed source of about half the width at a higher overdrive (gate near
-  0.65 V), or a bypass capacitor on its gate, would cut the modulation and
-  allow the 1.2 kΩ pull-up: about +1.8 dB by the same estimate.
+- A different bleed sizing or a gate bypass capacitor was tried and is not
+  adopted ([Bleed variants](#bleed-variants)). An ideal current source in
+  place of the bleed, which no transistor can beat on capacitance, reads
+  only +0.6 dB over the committed cell at the same pull-up.
 - A lower LO common mode would trade RF-pair `Vce` for pull-up drop. At
   1.60 V the RF pair keeps 0.4 V at the crossing and the drop allowance
-  grows to 0.39 V, which fits a 1.3 kΩ pull-up once the modulation is cut:
-  +2.0 dB instead of +1.8 dB. This changes what the block requires of the
-  LO driver and needs its own record.
+  grows to 0.39 V: by the first-order model about +2 dB from a larger
+  pull-up, which the quad's `Vce` under LO drive would have to confirm. This
+  changes what the block requires of the LO driver and needs its own record.
 - More tail current is the remaining lever on `gm`, and 4.7 mA already costs
   8.5 mW of the 10 mW target.
 
-With both pull-up levers the estimate reaches about 9 dB. The R5 target of
+An earlier estimate here gave about +1.8 dB for the bleed change and about
+9 dB with both pull-up levers. The bleed variants do not support the first
+figure, so the second is withdrawn. The R5 target of
 > 10 dB is therefore not a sizing change away on this supply and LO common
 mode: it needs a decision on the load or on the LO interface, which this
 record leaves open.
