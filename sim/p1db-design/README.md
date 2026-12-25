@@ -1,0 +1,92 @@
+# p1db-design
+
+**B-P1** ([target-spec.md](../../spec/target-spec.md), "B-P1 — P1dB"): input
+P1dB from a single-tone drive sweep. Row **R8** asks for > −10 dBm (fallback
+> −15 dBm, stretch > −5 dBm) of available source power. **Simulated, one
+corner: a first reading of R8, not a verdict.** No row is claimed met.
+
+## Method
+
+The IF reading is the Python DFT at bin 64 over the shared coherent window
+(2^19 points at 12.5 ps after 3.2768 µs), converted to SSB power gain in the
+R9 load over RF available power. RF is a 50 Ω single-ended source at bin
+16 000; on the design the LO is the R3 differential source (0 dBm available
+total) at bin 15 936. One procedure (`run_sweep`) serves the known answer and
+the design:
+
+1. Read −40 and −46 dBm at both steps. The two gains must differ by < 0.2 dB.
+   On the design, −40 dBm must also reproduce the same-netlist V5 record
+   within 0.2 dB (the netlist hash is compared first). A failed check stops
+   the sweep with no P1dB.
+2. Step up by 1 dB from −40 dBm until the drop from the −40 dBm gain reaches
+   1 dB. Interpolate linearly in (input dBm, drop dB) inside that bracket.
+3. Before reporting, check step halving (12.5 → 6.25 ps, < 0.1 dB) at both
+   bracket endpoints.
+
+Each leg is gated on M1 (deck FFT against Python DFT, < 0.05 dB) and M4
+(following window, < 0.1 dB). The outcome is one of `crossing`,
+`not_reached` (the sweep completed to its bound), `reference_failed`,
+`gate_failed` or `cap_exceeded`. Only `crossing` carries a P1dB; nothing is
+extrapolated. With `--jobs N` the drives run N at a time, so a few drives
+past the bracket may be evaluated; the record lists them and marks them.
+
+**Pin swing convention:** peak swing = (max − min) / 2 over the analysis
+window on the simulator's own time points, for IF_P, IF_N and the
+differential IF_P − IF_N.
+
+## Known answer (no PDK)
+
+`y = a1·x + a3·x³` ahead of an ideal multiplier, `a1 = 1`, `a3 = −30`. For
+`x = A cos ωt` the fundamental of `y` is `(a1 + 3·a3·A²/4)·A cos ωt`, so the
+gain is 1 dB down where `1 + 3·a3·A²/(4·a1) = 10^(−1/20)`:
+
+    A² = 4·a1·(1 − 10^(−1/20)) / (3·|a3|)
+
+The fixture's input is 50 Ω behind the 50 Ω source, so the open-circuit peak
+is `2A` and the available power `(2A)² / (8·50)`: **−13.16 dBm**. The
+tolerance, fixed in `bench.py` before any run, is **0.1 dB** of input power.
+The linear control (`a3 = 0`) must return `not_reached` with no value. Both
+must pass before a design leg starts.
+
+## Bounds and wall-clock cap (stated before the first launch)
+
+- Sweep bounds: −10 dBm (known answer), 0 dBm (design).
+- **20 minutes per `ngspice -b` leg** (`CAP_MINUTES`; `--cap-minutes`
+  overrides it and the record states the value). A capped leg is named in the
+  record (`stopped_leg`), the bench exits 2 and reports no P1dB.
+
+## Cold start
+
+PDK-free stage, with ngspice 46 built as `sim/smoke-hbt/README.md` step 2
+documents:
+
+```bash
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/p1db-design/run.sh
+```
+
+Design stage, with the mixer cold start
+([design/README.md](../../design/README.md#cold-start-and-nominal-dc-smoke):
+`.tools/pdk` and the pinned OSDI binaries):
+
+```bash
+export PDK_ROOT="$PWD/.tools/pdk" NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
+sim/p1db-design/run.sh --design
+```
+
+### On the batch fleet
+
+`fleet-job.sh` is the whole cold start on an empty host. On a fleet worker it
+runs as one Spot job through `repo-script-submit.py` (2AMLogic/2am
+`infra/aws/`):
+
+```bash
+repo-script-submit.py --source-dir . --script sim/p1db-design/fleet-job.sh \
+  --image-profile sim --timeout 3600 --shard "--jobs 10" \
+  --output sim/p1db-design/records --wait-for-capacity 600
+```
+
+Standard library only. The unit tests under `tests/` need neither a PDK nor a
+simulator: `python3 -m unittest discover -s sim/p1db-design/tests -v`.
+
+## Recorded runs
+
