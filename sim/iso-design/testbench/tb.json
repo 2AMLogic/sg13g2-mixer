@@ -1,0 +1,13 @@
+{
+  "name": "iso-design",
+  "kind": "known-answer",
+  "check": "spec/target-spec.md B-ISO (rows R10-R12): LO-to-RF, LO-to-IF and RF-to-IF isolation at the fundamentals. Known answers: a linear RC network coupling the ports, all three pairs within 0.1 dB of its nodal closed form; negative control (LO available power referred as a single-ended 50 ohm reading) must fail LO-to-RF and LO-to-IF. A tone below 1 nV peak in every reading is a numerical floor. --design reads design/mixer.spice with the RF source silent (R10, R11) and on (R12); a mismatch-free reading at one corner, no row claimed",
+  "validation_step": "B-ISO",
+  "dut": "known answers: resistors and capacitors (no semiconductor models, no PDK). --design: design/mixer.spice sg13g2_mixer on the V5 fixture; PDK models hbt_typ / mos_tt / res_typ / cap_typ",
+  "corner": "single corner: hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V; RF bin 16000, LO bin 15936 at the R3 level",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/iso-design/run.sh (known answers and negative control; no PDK). PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/iso-design/run.sh --design adds the typ-corner reading",
+  "entrypoint": "sim/iso-design/bench.py",
+  "deck_dump": "python3 sim/iso-design/bench.py --dump-deck [--design] [--run rfoff|rfon]",
+  "records_dir": "sim/iso-design/records",
+  "wall_clock_cap": "20 min per ngspice leg (sim/iso-design/README.md, stated before the first launch)"
+}
