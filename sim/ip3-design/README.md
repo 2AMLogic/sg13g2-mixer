@@ -65,6 +65,14 @@ levels, two steps) after KA4's six behavioural legs. A leg that reaches the
 cap is killed, the bench writes a `stopped` record naming it, exits 2 and
 reports no IIP3.
 
+## Step refinement
+
+The first run, at the protocol's 12.5 ps with its 6.25 ps check, **failed the
+halved-step gate on IM3** (0.16–0.19 dB against 0.1 dB; the IF tones moved
+0.005 dB) and recorded no IIP3. `--refine 1` halves both steps: 6.25 ps
+reported, 3.125 ps check. The protocol lets a bench tighten it; no tolerance
+changes. The 20 min cap per leg is unchanged.
+
 ## Cold start (from a clean checkout)
 
 The mixer cold start
@@ -73,7 +81,7 @@ provides `.tools/pdk`, ngspice 46 and the pinned OSDI binaries. Then:
 
 ```bash
 export PDK_ROOT="$PWD/.tools/pdk" NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
-sim/ip3-design/run.sh
+sim/ip3-design/run.sh --refine 1
 ```
 
 Standard library only. Scratch lands in `.tools/ip3-work/`. To inspect a deck:
@@ -83,4 +91,5 @@ need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-None yet.
+- [First run](records/2026-12-25T110142473865Z-ip3.json), 12.5 / 6.25 ps:
+  `gate-failed`, no IIP3.

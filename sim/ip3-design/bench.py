@@ -27,6 +27,7 @@ Compression is judged against a small-signal gain from outside the drive set
 every level.
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
+       bench.py [--refine 1]      (halve both steps when the halved-step gate fails)
        bench.py --probe DBM [DBM ...]     (12.5 ps legs, printout only)
        bench.py --dump-deck [--pin-dbm DBM]
 """
@@ -89,6 +90,11 @@ def ka4():
 def file_sha256(relative):
     with open(os.path.join(ROOT, relative), "rb") as fh:
         return "sha256:" + hashlib.sha256(fh.read()).hexdigest()
+
+
+def leg_steps(refine=0):
+    """The protocol's step pair, or both halved ``refine`` times (a tightening)."""
+    return {leg: dt / 2 ** refine for leg, dt in runner.leg_steps().items()}
 
 
 # --- deck ----------------------------------------------------------------------
@@ -318,12 +324,16 @@ def read_levels(legs):
 # --- record --------------------------------------------------------------------
 
 
-def protocol_block(cap_s, levels):
+def protocol_block(cap_s, levels, steps):
     design, k = v5(), ka4()
     return {
         **runner.protocol_common(),
+        # This run's step pair, over the runner's 12.5 / 6.25 ps defaults.
+        "legs": {leg: f"{runner.step_ps(dt)} ps" for leg, dt in steps.items()},
+        "step_s": steps["s1"], "step_halved_s": steps["s2"],
+        "window_points": runner.step_plan(steps["s1"])[1],
         "window": "rectangular (coherent tones)",
-        "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in runner.leg_steps().items()},
+        "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in steps.items()},
         "ngspice_thread_limit": 1,
         "bins": {name: k.BINS[name] for name in k.REPORT_TONES},
         "floor_bins": {name: k.BINS[name] for name in k.FLOOR_TONES},
@@ -349,7 +359,8 @@ def tolerances():
             "per_point_spread_db": k.MAX_POINT_SPREAD_DB, "compression_db": 1.0}
 
 
-def base_record(cap_s, levels, toolchain, known_answer, reference):
+def base_record(cap_s, levels, toolchain, known_answer, reference, steps):
+    refine = round(math.log2(runner.DT_S / steps["s1"]))
     return {
         "schema": 1,
         "bench": BENCH,
@@ -362,22 +373,22 @@ def base_record(cap_s, levels, toolchain, known_answer, reference):
         "netlist": toolchain.get("design"),
         "known_answer": known_answer,
         "small_signal_reference": reference,
-        "protocol": protocol_block(cap_s, levels),
+        "protocol": protocol_block(cap_s, levels, steps),
         "tolerances": tolerances(),
         "wall_clock_cap_s_per_leg": cap_s,
-        "command": "sim/ip3-design/run.sh",
+        "command": "sim/ip3-design/run.sh" + (f" --refine {refine}" if refine else ""),
         "date": runner.record_date(),
     }
 
 
-def make_record(legs, *, cap_s, toolchain, known_answer, reference):
+def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
     design = v5()
     levels, deltas, gate_failures = read_levels(legs)
     iip3, fits, failures = assess(levels, reference["cg_db"], gate_failures)
     extrema = {tag: {grid: design.device_report(leg["prints"], grid) for grid in design.GRIDS}
                for tag, leg in legs.items()}
     validity = design.model_validity(extrema)
-    record = base_record(cap_s, levels, toolchain, known_answer, reference)
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
     if not validity["inside"]:
         record["row_claim"] = "none: the cell is outside model validity, so this reading claims no row"
     record.update({
@@ -400,8 +411,8 @@ def make_record(legs, *, cap_s, toolchain, known_answer, reference):
     return record
 
 
-def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, levels):
-    record = base_record(cap_s, levels, toolchain, known_answer, reference)
+def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, steps, levels):
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
     record.update({
         "status": "stopped",
         "iip3": {"status": "stopped", "reason": str(exc)},
@@ -460,6 +471,8 @@ def main(argv=None):
     runner.add_bench_args(ap, os.path.join(ROOT, ".tools", "ip3-work"))
     ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
                     help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    ap.add_argument("--refine", type=int, default=0, choices=(0, 1),
+                    help="halve both protocol steps this many times (when the halved-step gate fails)")
     ap.add_argument("--probe", type=float, nargs="+", metavar="DBM",
                     help="12.5 ps legs at these per-tone levels, printout only")
     ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0], help="--dump-deck only")
@@ -467,7 +480,7 @@ def main(argv=None):
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
     if args.dump_deck:
-        sys.stdout.write(compose_deck(args.pin_dbm, runner.DT_S, "samples-s1.txt"))
+        sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt"))
         return 0
 
     version = runner.require_pinned_ngspice(args.ngspice, "B-IP3")
@@ -480,6 +493,7 @@ def main(argv=None):
     toolchain = v5().pins(version)
     reference = small_signal_reference(toolchain["design"]["mixer.spice"])
     cap_s = args.cap_minutes * 60.0
+    steps = leg_steps(args.refine)
     if args.probe:
         try:
             probe(args.ngspice, work, cap_s, args.probe, reference)
@@ -489,13 +503,15 @@ def main(argv=None):
         return 0
 
     print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, "
-          f"{len(PIN_SWEEP_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
-    context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference}
+          f"{len(PIN_SWEEP_DBM) * len(steps)} legs ({', '.join(f'{dt * 1e12:g} ps' for dt in steps.values())}); "
+          f"scratch {work}", flush=True)
+    context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference,
+               "steps": steps}
     legs = {}
     t0 = time.monotonic()
     try:
         for pin in PIN_SWEEP_DBM:
-            for leg, dt in runner.leg_steps().items():
+            for leg, dt in steps.items():
                 tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt)
                 legs[tag] = data
     except runner.CapExceeded as exc:

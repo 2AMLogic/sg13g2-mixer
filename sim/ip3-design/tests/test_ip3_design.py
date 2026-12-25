@@ -130,7 +130,7 @@ def synthetic_leg(pin, leg, **kwargs):
 
 
 CONTEXT = {"cap_s": 1200.0, "toolchain": {"design": {"mixer.spice": "sha256:0"}},
-           "known_answer": {"pass": True}, "reference": {"cg_db": cg_db()}}
+           "known_answer": {"pass": True}, "reference": {"cg_db": cg_db()}, "steps": bench.leg_steps()}
 
 
 class RecordTests(unittest.TestCase):
@@ -151,6 +151,14 @@ class RecordTests(unittest.TestCase):
         self.assertFalse(record["model_validity"]["inside"])
         self.assertIn("outside model validity", record["row_claim"])
         json.dumps(record, allow_nan=False)
+
+    def test_refined_step_pair_is_stated(self):
+        self.assertEqual(bench.leg_steps(1), {"s1": runner.DT_S / 2, "s2": runner.DT_S / 4})
+        record = bench.stopped_record(runner.CapExceeded("m48-s2", 1200.0, 1200.5), {}, levels=PINS,
+                                      **{**CONTEXT, "steps": bench.leg_steps(1)})
+        self.assertEqual(record["protocol"]["legs"], {"s1": "6.25 ps", "s2": "3.125 ps"})
+        self.assertEqual(record["protocol"]["fft_length_by_step"], {"s1": 2 ** 20, "s2": 2 ** 21})
+        self.assertIn("--refine 1", record["command"])
 
     def test_compressed_record_has_no_value(self):
         record = self.record(saturation_dbm=-46.0)
