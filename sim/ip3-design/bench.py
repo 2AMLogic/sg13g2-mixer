@@ -561,6 +561,8 @@ def sweep_setting(ngspice, work, cap_s, pin, steps, name, options):
     as the default setting is there to fail them.
     """
     setting_work = tempfile.mkdtemp(dir=work, prefix="setting-")
+    # preflight.prepare() (sim/bench/preflight.py) makes these three symlinks;
+    # readlink() raises OSError if it ever copies them instead.
     for link in ("models", "osdi", "mixer.spice"):
         os.symlink(os.readlink(os.path.join(work, link)), os.path.join(setting_work, link))
     legs = {}
@@ -684,6 +686,8 @@ def main(argv=None):
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
     settings = None
+    if args.solver_sweep and args.probe:
+        ap.error("--solver-sweep and --probe are separate diagnostics; give one of them")
     if args.solver_sweep:
         try:
             settings = sweep_settings(args.solver_sweep)

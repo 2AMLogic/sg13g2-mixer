@@ -149,6 +149,11 @@ class SolverSweepTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bench.sweep_settings(tokens)
 
+    def test_sweep_and_probe_together_are_refused(self):
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as stop:
+            bench.main(["--solver-sweep", "default", "--probe", "-44"])
+        self.assertEqual(stop.exception.code, 2)
+
     def test_step_deltas_are_signed_per_tone_window_and_method(self):
         moved = levels()
         for window in bench.WINDOWS:
