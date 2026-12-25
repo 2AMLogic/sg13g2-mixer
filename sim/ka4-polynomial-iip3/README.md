@@ -87,6 +87,14 @@ Standard library only (no numpy). The pinned ngspice major (`46`) is checked
 before any simulation runs. Scratch lands in `.tools/ka4-work/` (gitignored),
 and append-only JSON evidence records land in `records/`.
 
+**Solver settings.** The deck carries no `.options` card unless `--options
+NAME=VALUE` is given (repeatable; several settings may share one token,
+comma-separated). The card replaces ngspice's defaults for the whole run and
+the record states it under `protocol.solver_options`. A design bench that
+runs with its own solver settings passes the same ones here, so the known
+answer validates the setting before any design deck runs with it
+([ip3-design](../ip3-design/README.md#solver-settings) does).
+
 To inspect a 12.5 ps deck without running ngspice:
 `python3 sim/ka4-polynomial-iip3/bench.py --dump-deck` (optionally with
 `--case corrupt-im3h` or `--pin-dbm -30`).

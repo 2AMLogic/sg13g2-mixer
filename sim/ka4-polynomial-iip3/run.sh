@@ -8,7 +8,9 @@
 #   NGSPICE   ngspice 46 binary (default: ngspice on PATH; the pinned
 #             major is checked before anything runs -- sim/toolchain.json)
 # Pass `--case corrupt-im3h` or `--case missing-im3` for negative controls
-# (exits 1 with IIP3 unavailable and a reason).
+# (exits 1 with IIP3 unavailable and a reason). Pass `--options NAME=VALUE`
+# (repeatable) for solver settings a design bench runs its decks with; the
+# known answer then validates that setting and the record states it.
 # Scratch (decks, samples, logs) lands in .tools/ka4-work/ (gitignored).
 # See README.md for the from-scratch clone recipe.
 set -euo pipefail

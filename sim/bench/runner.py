@@ -402,6 +402,34 @@ def dump_deck(bins, body, node):
     return 0
 
 
+_OPTION = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=([A-Za-z0-9_.eE+-]+)$")
+
+
+def parse_options(tokens):
+    """Solver options from ``NAME=VALUE`` tokens, as an ordered dict.
+
+    A token may hold several settings separated by commas. A name and a bare
+    value are the only spellings accepted: neither can contain whitespace, so
+    a token can never introduce a card or a control line of its own. A
+    malformed or repeated name is a ``ValueError``.
+    """
+    options = {}
+    for token in tokens:
+        for item in token.split(","):
+            match = _OPTION.match(item.strip())
+            if not match or match.group(1) in options:
+                raise ValueError(f"bad or repeated solver option {item!r}; expected NAME=VALUE")
+            options[match.group(1)] = match.group(2)
+    return options
+
+
+def options_card(options):
+    """The ``.options`` card carrying ``options``; empty when there are none
+    (the simulator's defaults, which is what a deck without the card runs)."""
+    return ".options " + " ".join(f"{name}={value}" for name, value in options.items()) + "\n" \
+        if options else ""
+
+
 def coherence_gate(bench, tones_hz):
     """Return whether the tone plan is coherent and report any problems."""
     problems = coherence.coherence_problems(

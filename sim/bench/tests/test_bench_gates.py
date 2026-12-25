@@ -345,8 +345,8 @@ class TestSharedScaffold(unittest.TestCase):
 
     def test_ka4_registers_the_shared_cli_options(self):
         """KA4 takes the four common options from the runner's one registration,
-        between its own ``--case`` and ``--pin-dbm``, with its scratch default
-        and V4 record help."""
+        between its own ``--case`` and ``--pin-dbm`` (then ``--options``), with
+        its scratch default and V4 record help."""
         ka4 = load_bench("ka4-polynomial-iip3")
         real = runner.add_bench_args
         calls = []
@@ -367,7 +367,31 @@ class TestSharedScaffold(unittest.TestCase):
         usage = out.getvalue().split("\n\n")[0]
         self.assertEqual(re.findall(r"--[a-z-]+", usage),
                          ["--case", "--ngspice", "--record", "--workdir",
-                          "--dump-deck", "--pin-dbm"])
+                          "--dump-deck", "--pin-dbm", "--options"])
+
+    def test_ka4_options_become_the_decks_options_card_and_the_records_entry(self):
+        """``--options`` is the one way a bench hands KA4 its solver settings:
+        the card sits in the deck KA4 runs, the setting in the record it writes."""
+        ka4 = load_bench("ka4-polynomial-iip3")
+        picked = ka4.parse_args(["--options", "reltol=1e-4,method=gear"])
+        self.assertEqual(picked.solver_options, {"reltol": "1e-4", "method": "gear"})
+        deck = ka4.deck_body(-30.0, options=picked.solver_options)
+        self.assertEqual(deck.count("\n.options reltol=1e-4 method=gear\nvrf1 srcrf"), 1)
+        self.assertNotIn(".options", ka4.deck_body(-30.0, options=ka4.parse_args([]).solver_options))
+        for bad in (["reltol"], ["reltol=1e 4"], ["reltol=1e-4;tran"], ["a=1", "a=2"], ["reltol=1e-4,reltol=1e-5"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ka4.parse_args(["--options", *bad])
+
+    def test_solver_option_tokens_cannot_carry_a_card(self):
+        self.assertEqual(runner.parse_options(["trtol=0.1", "maxord=2,method=gear"]),
+                         {"trtol": "0.1", "maxord": "2", "method": "gear"})
+        self.assertEqual(runner.options_card({}), "")
+        self.assertEqual(runner.options_card({"reltol": "1e-4", "method": "gear"}),
+                         ".options reltol=1e-4 method=gear\n")
+        for bad in ("reltol", "reltol=", "=1e-4", "reltol = 1e-4", "reltol=1e-4\n.tran 1u",
+                    "method=gear trap", "reltol=1e-4,x", "1reltol=1", "reltol=1e-4,", "reltol='1e-4'"):
+            with self.subTest(token=bad), self.assertRaises(ValueError):
+                runner.parse_options([bad])
 
     def test_ka4_common_options_parse_like_the_shared_v3_cli(self):
         """Under each environment and path spelling, KA4's four common options
