@@ -10,6 +10,8 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ### 2026-12-25
 
+- **PR #254**: B-IP3 bench for the Gilbert core; first runs are gate-failed, so no IIP3 reading yet
+- **Issue #244** (closed): Take a first IIP3 reading of the Gilbert core with the validated two-tone method (bench B-IP3, row R7)
 - **PR #250**: Build the isolation bench (B-ISO) with known answers and first R10-R12 readings
 - **PR #248**: docs(sizing): compare PMOS bleed variants; no variant adopted, design unchanged
 - **Issue #245** (closed): Build the isolation bench (B-ISO) with known answers and take first R10, R11 and R12 readings
