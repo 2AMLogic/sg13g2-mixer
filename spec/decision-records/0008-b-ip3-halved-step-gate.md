@@ -18,13 +18,17 @@
    costs little (below). It is a tightening of the bench, which the protocol
    allows.
 2. The halved-step gate on IM3 is recorded as **not met** at the protocol's
-   steps on the −40 dBm level: 0.122 dB against 0.1 dB, with every solver
-   setting tried within the bench's 20 min cap. The bench therefore reports
-   no IIP3 for the cell
+   steps on the −40 dBm level with the bench's setting: 0.122 dB against
+   0.1 dB. The bench therefore reports no IIP3 for the cell
    ([third `gate-failed` record](../../sim/ip3-design/records/2026-12-25T211336899278Z-ip3.json)),
    as its contract requires. The cell is outside model validity as well, so a
    passing reading would have claimed no row either.
-3. Nothing is loosened to obtain a number. The gate stays at 0.1 dB, the
+3. `reltol` 1e-5 passes the −40 dBm level on its own (0.054 dB), where 1e-4
+   and 3e-5 do not; at −48 and −44 dBm it is untried. A reading at that setting is
+   the next run
+   to make and is not made by this record; the bench keeps 1e-4, the setting
+   of its latest record.
+4. Nothing is loosened to obtain a number. The gate stays at 0.1 dB, the
    levels stay at −48, −44 and −40 dBm per tone, and no intercept from a
    failed record is quoted anywhere.
 
@@ -68,8 +72,9 @@ Reading the table:
   time points doubles the change.
 - **The step pattern is the lever, and not monotonically.** The one setting
   that lowers the change lets the truncation-error control cut 0.2 % of the
-  steps of the 12.5 ps leg, at the sharpest moments of the switching
-  transitions, and none of the 6.25 ps leg. Cutting 20 % of them
+  steps of the 12.5 ps leg and none of the 6.25 ps leg (the records count
+  them, not place them; a probe outside the records puts them at the LO
+  zero crossings, where the quad switches). Cutting 20 % of them
   (`trtol=0.1`) raises the change to 1.09 dB: a step pattern that the
   truncation check drives differs between the two legs, and the weak
   nonlinear products follow it.
@@ -95,21 +100,39 @@ The change grows with drive. Why the −40 dBm level is the most
 step-sensitive of the three is not established here; it is the level whose
 IF tone gain has started to fall (0.08 dB below the −48 dBm level's).
 
+At −40 dBm the change is not monotonic in `reltol` either. Both steps under
+each setting, the reading's levels otherwise unchanged:
+
+| `reltol` | Time points, 12.5 / 6.25 ps | IM3 low, 12.5 → 6.25 ps (dBm) | IM3 step-halving, low / high | Record |
+|---|---|---|---|---|
+| 1e-3 (defaults) | not recorded | −73.866 → −73.702 | −0.164 / −0.160 dB | [first](../../sim/ip3-design/records/2026-12-25T110142473865Z-ip3.json) |
+| 1e-4 | 1 054 945 / 2 097 153 | −73.856 → −73.734 | −0.122 / −0.120 dB | [reltol](../../sim/ip3-design/records/2026-12-25T211336899278Z-ip3.json) |
+| 3e-5 | 1 126 755 / 2 100 254 | −73.905 → −73.735 | −0.169 / −0.171 dB | [e](../../sim/ip3-design/records/2026-12-25T214326603311Z-solver.json) |
+| 1e-5 | 1 357 635 / 2 135 048 | −73.808 → −73.764 | −0.047 / −0.054 dB | [f](../../sim/ip3-design/records/2026-12-25T214627316277Z-solver.json) |
+
+`reltol` 1e-5 cuts steps at both legs (29 % more at 12.5 ps, 2 % at 6.25 ps)
+and is the one setting that brings the two legs' IM3 within 0.054 dB; 3e-5
+cuts 7 % and 0.2 % and leaves them 0.17 dB apart. Every other gate passes
+under all four settings (M1 below 2e−6 dB, the following window below
+0.004 dB, the LO pin swing below 0.02 dB).
+
 The first record's levels were chosen from a probe before any reading and are
 kept; dropping or moving the −40 dBm level to pass the gate would be choosing
 the drive set after seeing the answer.
 
 ## What a reading would take
 
-- **A smaller maximum step with the same setting.** `--refine 1` (6.25 ps
-  and 3.125 ps) at the defaults left −40 dBm at 0.131 dB; with `reltol=1e-4`
-  it is untried. At the halved pair the 3.125 ps legs took 575–639 s at the
-  defaults on a quiet host, and the 6.25 ps legs took 660–695 s at
-  `reltol=1e-4` on a loaded one, so that run would likely need a cap above
-  the stated 20 min, which the README must state before the launch.
-- **Or a step pattern that resolves the switching transitions at both
-  legs**, which no `.options` tried here gives: the truncation check either
-  never cuts or cuts by a pattern of its own.
+- **A reading at `reltol=1e-5`.** It passes the −40 dBm level alone, inside
+  the stated cap (604 and 791 s a leg on a host at load average 50–80).
+  Whether it also passes at −48 and −44 dBm is untried. The bench's setting
+  moves to it, and the README says so before
+  the launch, only together with such a record.
+- **Or a smaller maximum step.** `--refine 1` (6.25 ps and 3.125 ps) at the
+  defaults left −40 dBm at 0.131 dB; with `reltol=1e-4` it is untried. At the
+  halved pair the 3.125 ps legs took 575–639 s at the defaults on a quiet
+  host, and the 6.25 ps legs took 660–695 s at `reltol=1e-4` on a loaded one,
+  so that run would likely need a cap above the stated 20 min, which the
+  README must state before the launch.
 
 Neither is done by this record. Until one is, R7 has no reading.
 

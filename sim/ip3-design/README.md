@@ -118,24 +118,45 @@ step changes only the step.
 - The integrator is not the lever: Gear's method at the same time points
   doubles the change.
 - The one setting that lowers the change lets the truncation check cut
-  0.2 % of the steps of the 12.5 ps leg, at the sharpest moments of the
-  quad's switching transitions, and none of the 6.25 ps leg. Cutting 20 %
-  of them raises the change to 1.09 dB: a step pattern the truncation check
-  drives differs between the two legs, and the weak products follow it.
+  0.2 % of the steps of the 12.5 ps leg and none of the 6.25 ps leg.
+  Cutting 20 % of them raises the change to 1.09 dB: a step pattern the
+  truncation check drives differs between the two legs, and the weak
+  products follow it.
+
+The records count the cut steps but not where they fall. A 2.5 µs probe
+outside them (not evidence) placed 97 % of the 3 344 shortened steps of a
+`reltol=1e-4` leg in the two eighteenths of the LO period around its zero
+crossings, where the quad switches.
 
 So the gate is reading how the fixed step samples the switching transitions.
 The LO drives the quad through its switching range in a few picoseconds of
 each 411 ps period, and a 12.5 ps step places less than one point in that
 time; the fundamental does not care (0.003 dB), the third-order products do.
 
-**What it buys.** At `reltol=1e-4` the step-halving change of IM3 is 0.055,
-0.080 and 0.122 dB at −48, −44 and −40 dBm, against 0.177, 0.192 and
-0.164 dB at the defaults ([recorded runs](#recorded-runs)). The first two
-levels pass; the third does not, and no setting tried shortens the step the
-same way at both legs. The setting costs little: in record [a] the legs took
-205 and 439 s against 184 and 342 s at the defaults, both pairs sharing the
-host with one other leg. KA4 passes with it (worst error 0.0932 dB against
-0.5 dB; 0.0936 dB at the defaults).
+**What it buys, and where it stops.** At `reltol=1e-4` the step-halving
+change of IM3 is 0.055, 0.080 and 0.122 dB at −48, −44 and −40 dBm, against
+0.177, 0.192 and 0.164 dB at the defaults
+([recorded runs](#recorded-runs)): the first two levels pass the gate, the
+third does not. At −40 dBm the change is not monotonic in `reltol` either,
+both steps under each setting:
+
+| `reltol` | Time points, 12.5 / 6.25 ps | IM3 low, 12.5 → 6.25 ps (dBm) | IM3 step-halving, low / high | Record |
+|---|---|---|---|---|
+| 1e-3 (defaults) | not recorded | −73.866 → −73.702 | −0.164 / −0.160 dB | [first](records/2026-12-25T110142473865Z-ip3.json) |
+| 1e-4 | 1 054 945 / 2 097 153 | −73.856 → −73.734 | −0.122 / −0.120 dB | [reltol](records/2026-12-25T211336899278Z-ip3.json) |
+| 3e-5 | 1 126 755 / 2 100 254 | −73.905 → −73.735 | −0.169 / −0.171 dB | [e](records/2026-12-25T214326603311Z-solver.json) |
+| 1e-5 | 1 357 635 / 2 135 048 | −73.808 → −73.764 | −0.047 / −0.054 dB | [f](records/2026-12-25T214627316277Z-solver.json) |
+
+`reltol=1e-5` passes the −40 dBm level where `1e-4` and `3e-5` do not;
+every other gate passes under all four. At −48 and −44 dBm the setting is untried. A reading at `reltol=1e-5` has
+not been run: the bench keeps `1e-4`, the setting of its latest record, and
+[record 0008](../../spec/decision-records/0008-b-ip3-halved-step-gate.md)
+says what the next run is.
+
+The setting costs little: in record [a] the legs took 205 and 439 s against
+184 and 342 s at the defaults, both pairs sharing the host with one other
+leg. KA4 passes with it (worst error 0.0932 dB against 0.5 dB; 0.0936 dB at
+the defaults).
 
 ## Step refinement
 
@@ -153,8 +174,9 @@ needs a few GB of memory.
 
 Both runs were made at ngspice's default solver settings. The third run,
 at `reltol=1e-4`, passes the gate at −48 and −44 dBm on the protocol's own
-12.5 / 6.25 ps and fails it at −40 dBm. `--refine 1` with the setting is
-untried ([record 0008](../../spec/decision-records/0008-b-ip3-halved-step-gate.md)).
+12.5 / 6.25 ps and fails it at −40 dBm, where `reltol=1e-5` passes it alone
+([Solver settings](#solver-settings)). `--refine 1` is untried with either
+setting ([record 0008](../../spec/decision-records/0008-b-ip3-halved-step-gate.md)).
 
 ## Cold start (from a clean checkout)
 
