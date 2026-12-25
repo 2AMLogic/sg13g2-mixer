@@ -73,6 +73,12 @@ halved-step gate on IM3** (0.16–0.19 dB against 0.1 dB; the IF tones moved
 reported, 3.125 ps check. The protocol lets a bench tighten it; no tolerance
 changes. The 20 min cap per leg is unchanged.
 
+The deck sets `no_mem_check`: ngspice otherwise refuses to build its output
+when `MemFree`, which leaves out reclaimable cache, is below the output size.
+The first attempt at the 3.125 ps leg exited that way (864 MB required, host
+with 55 GB available); it produced no reading and no record. A 3.125 ps leg
+needs a few GB of memory.
+
 ## Cold start (from a clean checkout)
 
 The mixer cold start

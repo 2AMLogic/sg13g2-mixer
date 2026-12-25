@@ -132,7 +132,9 @@ def compose_deck(pin_dbm, dt_s, samples):
     reads = "".join(design.coherent.window_fft(design.IF_SENSE, k.BINS, n_window, name, start)
                     for name, start in (("w1", 0), ("w2", n_window)))
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
-    return f"{deck_body(pin_dbm)}\n.control\n{design.prelude()}{control}{reads}{post}.endc\n.end\n"
+    # ngspice refuses to build the output when MemFree (which leaves out reclaimable
+    # cache) is below it, which a shared host trips at the halved refined step.
+    return f"{deck_body(pin_dbm)}\n.control\nset no_mem_check\n{design.prelude()}{control}{reads}{post}.endc\n.end\n"
 
 
 # --- known answer and small-signal reference -----------------------------------
