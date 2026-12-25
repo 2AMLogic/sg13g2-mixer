@@ -357,7 +357,7 @@
         "testbench": "sim/s11-design/testbench/tb.json",
         "path": "sim/s11-design/bench.py",
         "passed": true,
-        "content_hash": "sha256:5e64242a6b2193e8c7064228d5ff95326fce42d52f21f83009053b6adb98b751"
+        "content_hash": "sha256:ecbc02e5f513ef78f7be095d8dbbf6aec3c347323fac7194c1bbb041e3dbcf4a"
       },
       {
         "check": "present",

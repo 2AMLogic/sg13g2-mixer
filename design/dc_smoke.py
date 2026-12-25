@@ -1,6 +1,5 @@
 """Run the nominal, enabled mixer operating point with zero RF and LO tones."""
 
-import json
 import math
 import os
 from pathlib import Path
@@ -10,9 +9,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from design.generate import HBTS, MOSS, NETLIST, PORTS, VBIAS_EN_V, check_netlist, mos_probe
+from design.generate import HBTS, MOSS, PORTS, VBIAS_EN_V, mos_probe
+from sim.bench import preflight
 from sim.bench.runner import ngspice_command, require_pinned_ngspice
-from sim.tools.verify_pdk import sha256
 
 # A conducting base-collector junction is a saturated device. The junction's
 # own small-signal conductance (VBIC gmu) below this fraction of the device
@@ -124,26 +123,12 @@ def report(values):
 
 
 def main():
-    check_netlist()
-    if not os.environ.get("PDK_ROOT"):
-        raise SystemExit("set PDK_ROOT to the directory containing ihp-sg13g2/")
-    pdk = Path(os.environ["PDK_ROOT"]).resolve()
-    subprocess.run([sys.executable, "-I", ROOT / "sim/tools/verify_pdk.py",
-                    "--pdk-root", pdk, "--profile", "mixer"], check=True)
-    tech = pdk / "ihp-sg13g2/libs.tech/ngspice"
-    osdi = ROOT / ".tools/mixer-osdi"
-    pins = json.loads((ROOT / "sim/toolchain.json").read_text())["mixer_osdi"]["files"]
-    for name, expected in pins.items():
-        binary = osdi / name
-        if not binary.is_file() or sha256(binary) != expected:
-            raise SystemExit(f"missing or mismatched OSDI artifact: {binary}")
+    paths = preflight.verify()
     ngspice = ngspice_command(os.environ.get("NGSPICE", "ngspice"))
     print(require_pinned_ngspice(ngspice, "mixer DC smoke"), flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        (work / "models").symlink_to(tech / "models", target_is_directory=True)
-        (work / "osdi").symlink_to(osdi, target_is_directory=True)
-        (work / "mixer.spice").symlink_to(NETLIST)
+        preflight.link(paths, work)
         (work / "dc.cir").write_text(deck())
         sim = subprocess.run([ngspice, "-n", "-b", "dc.cir"], cwd=work,
                              capture_output=True, text=True, timeout=60)

@@ -51,19 +51,18 @@ import json
 import math
 import os
 import platform
-import subprocess
 import sys
 import tempfile
 import time
 from collections import namedtuple
-from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from design.generate import HBTS, MOSS, NETLIST, PORTS, VBIAS_EN_V   # noqa: E402
-from design.generate import check_netlist, describe, mos_probe   # noqa: E402
+from design.generate import describe, mos_probe   # noqa: E402
+from sim.bench import preflight                                 # noqa: E402
 from sim.bench import runner                                     # noqa: E402
 from sim.bench.lib import coherent                              # noqa: E402
 from sim.bench.lib import convergence                           # noqa: E402
@@ -641,19 +640,7 @@ def run(args):
                                       vbias_en_v=args.vbias_en))
         return 0
 
-    check_netlist()
-    if not os.environ.get("PDK_ROOT"):
-        raise SystemExit("set PDK_ROOT to the directory containing ihp-sg13g2/")
-    pdk = Path(os.environ["PDK_ROOT"]).resolve()
-    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "sim/tools/verify_pdk.py"),
-                    "--pdk-root", pdk, "--profile", "mixer"], check=True)
-    osdi = os.path.join(ROOT, ".tools/mixer-osdi")
-    with open(runner.TOOLCHAIN_MANIFEST, encoding="utf-8") as fh:
-        expected = json.load(fh)["mixer_osdi"]["files"]
-    for name, digest in expected.items():
-        binary = os.path.join(osdi, name)
-        if not os.path.isfile(binary) or sha256(binary) != digest:
-            raise SystemExit(f"missing or mismatched OSDI artifact: {binary}")
+    paths = preflight.verify()
     version = runner.require_pinned_ngspice(args.ngspice, "V5 B-CG")
     tones = {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
              "image": runner.F_LO - runner.F_IF}
@@ -663,10 +650,7 @@ def run(args):
 
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
-    tech = pdk / "ihp-sg13g2/libs.tech/ngspice"
-    os.symlink(tech / "models", os.path.join(work, "models"))
-    os.symlink(osdi, os.path.join(work, "osdi"))
-    os.symlink(NETLIST, os.path.join(work, "mixer.spice"))
+    preflight.link(paths, work)
     cap_s = args.cap_minutes * 60.0
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
