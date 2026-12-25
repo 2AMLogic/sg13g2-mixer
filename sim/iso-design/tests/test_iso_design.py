@@ -163,7 +163,7 @@ class KnownAnswers(unittest.TestCase):
     def test_rf_tone_in_the_silent_run_fails(self):
         values = self.ka_readings()
         values["rfoff"]["s1"]["w1"]["rf_at_rf"]["python_dft_v"] = 1e-3
-        self.assertIn("present", " ".join(bench.drive_failures(values)))
+        self.assertIn("RF tone at the RF port", " ".join(bench.drive_failures(values)))
 
     def test_numerical_residue_in_the_silent_run_passes(self):
         values = self.ka_readings()

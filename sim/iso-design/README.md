@@ -47,7 +47,8 @@ tenfold between windows and steps, at the RF bin.
 - **M1 / M4** on every tone above the floor: deck FFT vs DFT < 0.05 dB;
   following window and halved step < 0.1 dB.
 - **Design drive checks**: in `rfoff` the RF bin at the RF port is at most
-  10⁻⁴ (−80 dB) of the driven `rfon` tone, which is converged in `rfon`; converged LO swing at the pins; conversion gain in `rfon`
+  10⁻⁴ (−80 dB) of the driven `rfon` tone, which is converged in `rfon`;
+  converged LO swing at the pins; conversion gain in `rfon`
   above V5's −30 dB floor (a disabled cell would otherwise read as excellent
   isolation).
 
@@ -82,3 +83,60 @@ Unit tests (no PDK, no simulator):
 `python3 -m unittest discover -s sim/iso-design/tests -v`.
 
 ## Recorded runs
+
+### Design reading: typ corner, 2026-12-25
+
+[Record](records/2026-12-25T104948911904Z-iso.json), **simulated**,
+`hbt_typ / mos_tt / res_typ / cap_typ`, 27 °C, 1.80 V, RF bin 16 000, LO bin
+15 936 at the R3 level, ngspice 46. **The record is `pass: false`** (R11,
+below). No row is claimed met and no target changes.
+
+| Row | Pair (target) | Reading | Label |
+|---|---|---|---|
+| R10 | LO-to-RF (> 40 dB) | **numerical floor**: 0.008 to 0.74 nV peak at the RF port; no isolation figure | mismatch-free, not gradable |
+| R11 | LO-to-IF (> 30 dB) | 70.08 dB at 12.5 ps, 69.97 dB at 6.25 ps (0.443 / 0.449 mV peak at the IF port); **not converged, fails M4** | mismatch-free, not gradable |
+| R12 | RF-to-IF (> 30 dB) | **numerical floor**: 0.0075 to 0.23 nV peak at the IF port; no isolation figure | mismatch-free |
+
+- **R11 fails the step-halving gate**: the tone moves 0.1019 dB against the
+  0.1 dB limit. M1 (< 10⁻⁹ dB) and the following window (< 10⁻⁶ dB) pass. The
+  limit is unchanged and the figure is not a validated reading. The protocol's
+  answer is to fix the bench (a finer pair of steps, or different integration
+  settings); that changes the protocol's step and is not done here.
+- **The LO-to-IF tone depends on the RF drive.** With RF silent it is 0.443 mV
+  peak; the V5 record reads 0.423 mV with RF at −40 dBm and 0.438 mV at
+  −46 dBm, where its step-halving delta was 0.0917 dB.
+- **The floor margin is thin for R10.** The largest LO-to-RF reading is
+  0.74 nV against the 1 nV criterion, and the RF bin in `rfoff` reads up to
+  1.05 nV. A run that lands above 1 nV would be gated and would fail M4 on
+  solver residue. The criterion is left as stated before the run.
+- **Floors are a nominal-symmetry result.** They say nothing about a
+  fabricated part, where mismatch sets the leakage (D8).
+- Conversion gain in `rfon` is 6.804 dB, the V5 figure. LO swing at the pins
+  is 0.445 to 0.446 V peak differential.
+- **Model validity: outside** (64 findings). The switching quad leaves the
+  window (`vbe` 0.380–0.855 V, `vce` down to 0.359 V), as in the V5 record; the
+  RF pair stays inside. Every MOS device stays saturated and no `vce` passes
+  1.6 V.
+
+Known answers in the same record (all pass; control fails as required):
+
+| Pair | Bench, 12.5 ps | Closed form | Worst error | With the LO-referral fault |
+|---|---:|---:|---:|---|
+| LO-to-RF | 36.456 dB | 36.450 dB | 0.006 dB | 39.466 dB, fails |
+| LO-to-IF | 57.899 dB | 57.844 dB | 0.055 dB | 60.910 dB, fails |
+| RF-to-IF | 48.297 dB | 48.265 dB | 0.033 dB | 48.297 dB, passes (no LO referral) |
+
+Simulator time: 944 s for the four design legs, 38 s for the four
+known-answer legs. The run used the `ulimit -v 12582912` and
+`SPICE_USERINIT_DIR` / `set no_mem_check` procedure of the
+[V5 README](../v5-design-cg/README.md#first-sizing-record-0006-the-control).
+
+### First run: a defect in the silent-source check
+
+[Record](records/2026-12-25T102510700151Z-iso.json). The bench then tested
+"RF source silent" against the 1 nV leakage floor, and solver residue of
+1.05 nV at the RF bin (129 dB under the driven 3.05 mV) failed it. The check
+now grades the residue against the driven tone (−80 dB). That change was made
+after seeing this record; the leakage floor and the M1/M4 limits did not
+change. All three pairs' tone readings are identical in the two records,
+including the R11 failure.
