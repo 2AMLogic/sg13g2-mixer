@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""B-IP3 on ``design/mixer.spice`` -- two-tone IIP3 at the typical corner.
+
+A first reading of row R7 (``spec/target-spec.md``). Simulated, one corner:
+no row is claimed met.
+
+Order of a run: the KA4 polynomial known answer (``sim/ka4-polynomial-iip3``,
+behavioural) runs first with the KA4 code and fit modules in the tree; if it
+does not pass, no design leg is launched. The design legs then use the V5
+design fixture (``sim/v5-design-cg``) with its single RF source replaced by
+two series tones, one ``ngspice -b`` per drive level and timestep, each under
+a wall-clock cap. The fit is the stamped M5 mechanic through its cross-check
+wrapper, with KA4's fit policy; there is no second fit here.
+
+An IIP3 value is recorded only when every gate and every fit path passes.
+Otherwise the record's ``iip3.status`` says which of these happened:
+
+``gate-failed``              M1 or M4 (following window, halved step) failed
+``compression-contaminated`` a drive level is compressed, or the levels do not
+                             hold the 1:3 region (B-IP3's slope check)
+``unavailable``              a tone is missing or IM3 is at the floor
+``stopped``                  a leg reached the wall-clock cap
+
+Compression is judged against a small-signal gain from outside the drive set
+(the passing V5 record of the same netlist), because ``fit_iip3`` measures its
+1 dB from the lowest drive step and so cannot see a set that is compressed at
+every level.
+
+Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
+       bench.py --probe DBM [DBM ...]     (12.5 ps legs, printout only)
+       bench.py --dump-deck [--pin-dbm DBM]
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import glob
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from sim.bench import runner                                     # noqa: E402
+from sim.bench.lib import convergence, iip3_crosscheck          # noqa: E402
+
+BENCH = "ip3-design"
+# Per-tone available drive levels, chosen from the probe the README reports.
+PIN_SWEEP_DBM = (-48.0, -44.0, -40.0)
+CAP_MINUTES = 20
+EXIT_STOPPED = 2
+WINDOWS = ("w1", "w2")
+METHODS = ("deck_fft_v", "python_dft_v")
+SIDES = ("low", "high")
+# Every source file the KA4 known answer runs through: hashed into the record.
+KA4_SOURCES = ("sim/ka4-polynomial-iip3/bench.py", "sim/bench/runner.py", "sim/bench/lib/coherent.py",
+               "sim/bench/lib/coherence.py", "sim/bench/lib/convergence.py", "sim/bench/lib/iip3.py",
+               "sim/bench/lib/iip3_crosscheck.py")
+
+
+@functools.lru_cache(maxsize=None)
+def load(directory):
+    """A sibling bench module, imported by path (their directories are not packages)."""
+    name = directory.replace("-", "_") + "_bench"
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "sim", directory, "bench.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def v5():
+    return load("v5-design-cg")
+
+
+def ka4():
+    return load("ka4-polynomial-iip3")
+
+
+def file_sha256(relative):
+    with open(os.path.join(ROOT, relative), "rb") as fh:
+        return "sha256:" + hashlib.sha256(fh.read()).hexdigest()
+
+
+# --- deck ----------------------------------------------------------------------
+
+
+def deck_body(pin_dbm):
+    """The V5 fixture with its one RF source replaced by the two B-IP3 tones."""
+    k = ka4()
+    lines = v5().deck_body(pin_dbm).split("\n")
+    sources = [i for i, line in enumerate(lines) if line.startswith("vrf ")]
+    if len(sources) != 1:
+        raise ValueError(f"V5 fixture has {len(sources)} 'vrf' sources, expected 1")
+    v_oc = k.source_oc_amplitude_v(pin_dbm)
+    f1 = runner.source_frequency(k.F_RF1, 1e9)
+    f2 = runner.source_frequency(k.F_RF2, 1e9)
+    lines[sources[0]] = (f"vrf1 srcrf srcmid SIN(0 {v_oc:.12g} {f1}g)\n"
+                         f"vrf2 srcmid 0 SIN(0 {v_oc:.12g} {f2}g)")
+    # V5's header comments describe its single tone; replace them.
+    rest = [line for line in lines if not line.startswith("*")]
+    header = [f"* B-IP3 on design/mixer.spice, typ corner (simulated; a reading, no row claim).",
+              f"* RF: two series tones, {pin_dbm:g} dBm available per tone from {runner.RS_RF:g} ohm "
+              f"({v_oc * 1e3:.9g} mV peak each, open circuit): bins {k.BIN_RF1} and {k.BIN_RF2}.",
+              f"* LO: R3 differential sine at bin {runner.BIN_LO}. IF: R9 load across IF_P / IF_N."]
+    return "\n".join(header + rest)
+
+
+def compose_deck(pin_dbm, dt_s, samples):
+    """One leg: the two-tone fixture, the shared M1 record, V5's device and LO reads."""
+    design, k = v5(), ka4()
+    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
+    stem = samples[:-4] if samples.endswith(".txt") else samples
+    control = design.coherent.DECK_RECIPE.format(
+        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
+        n_full=n_full, vectors=f"v({design.IF_SENSE})", wrdata=f"wrdata {samples} v({design.IF_SENSE})")
+    reads = "".join(design.coherent.window_fft(design.IF_SENSE, k.BINS, n_window, name, start)
+                    for name, start in (("w1", 0), ("w2", n_window)))
+    post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
+    return f"{deck_body(pin_dbm)}\n.control\n{design.prelude()}{control}{reads}{post}.endc\n.end\n"
+
+
+# --- known answer and small-signal reference -----------------------------------
+
+
+def check_ka4(exit_code, path):
+    """The KA4 summary for the record; SystemExit unless the run just made passed."""
+    if exit_code != 0 or not os.path.isfile(path):
+        raise SystemExit(f"KA4 known answer failed (exit {exit_code}): no design reading")
+    with open(path, "rb") as fh:
+        payload = fh.read()
+    record = json.loads(payload)
+    if record.get("pass") is not True or record.get("case") != "nominal":
+        raise SystemExit("KA4 known answer did not pass: no design reading")
+    return {"pass": True, "case": "nominal", "run": "executed by this run, before the design legs",
+            "record_sha256": "sha256:" + hashlib.sha256(payload).hexdigest(),
+            "expected_iip3_dbm": record["expected"]["iip3_avail_dbm"],
+            "iip3_error_db": record["deltas"]["iip3_error_db"],
+            "tolerance_db": record["tolerances_db"]["iip3"],
+            "source_sha256": {name: file_sha256(name) for name in KA4_SOURCES}}
+
+
+def run_ka4(ngspice, work):
+    path = os.path.join(work, "ka4-record.json")
+    proc = subprocess.run([sys.executable, os.path.join(ROOT, "sim/ka4-polynomial-iip3/bench.py"),
+                           "--ngspice", ngspice, "--record", path, "--workdir", os.path.join(work, "ka4")])
+    return check_ka4(proc.returncode, path)
+
+
+def small_signal_reference(netlist_sha256, records_dir=None):
+    """The newest passing, non-control V5 record of this netlist: its CG in dB."""
+    records_dir = records_dir or os.path.join(ROOT, "sim/v5-design-cg/records")
+    for path in sorted(glob.glob(os.path.join(records_dir, "*.json")), reverse=True):
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+        if (record.get("pass") is True and not record.get("control", {}).get("is_control", True)
+                and record["toolchain"]["design"]["mixer.spice"] == netlist_sha256):
+            return {"cg_db": record["measured"]["cg_db_nominal"], "record": os.path.relpath(path, ROOT),
+                    "note": "V5 single tone at -40 dBm; its 6 dB step gate shows it is small-signal"}
+    raise SystemExit(f"no passing V5 record for netlist {netlist_sha256}: run sim/v5-design-cg first "
+                     "(the compression check needs a small-signal gain)")
+
+
+# --- fit and grading (pure: no simulator) ---------------------------------------
+
+
+def path_points(levels, leg, window, method):
+    """``fit_iip3`` points of one (step, window, method) path over the drive levels."""
+    k = ka4()
+    points = []
+    for pin in sorted(levels):
+        tones = levels[pin][leg][window]
+        points.append({
+            "pin_dbm": pin,
+            **{f"p_{name}_dbm": k.delivered_power_dbm(tones[name][method]) for name in k.REPORT_TONES},
+            "floor_dbm": k._floor_power_dbm({name: tones[name] for name in k.FLOOR_TONES}, method),
+            "status": "ok",
+        })
+    return points
+
+
+def fit_path(points):
+    """The M5 fit with KA4's policy."""
+    k = ka4()
+    return k._normalize_fit_for_json(iip3_crosscheck.fit_iip3_crosschecked(
+        points, slope_fund=k.SLOPE_FUND_BOUNDS, slope_im3=k.SLOPE_IM3_BOUNDS, min_points=k.MIN_POINTS,
+        floor_margin_db=k.FLOOR_MARGIN_DB, free_fixed_tol_db=k.FREE_FIXED_TOL_DB,
+        max_point_spread_db=k.MAX_POINT_SPREAD_DB))
+
+
+def compressed_steps(points, reference_cg_db, compression_db=1.0):
+    """Drive levels whose fundamental gain is ``compression_db`` below small signal."""
+    out = []
+    for point in points:
+        for tone in ("if1", "if2"):
+            gain = point[f"p_{tone}_dbm"] - point["pin_dbm"]
+            if gain < reference_cg_db - compression_db:
+                out.append(f"{point['pin_dbm']:g} dBm {tone}: gain {gain:.3f} dB is more than "
+                           f"{compression_db:g} dB below the small-signal {reference_cg_db:.3f} dB")
+    return out
+
+
+def at_floor(points):
+    """Whether any IM3 or fundamental is missing or within the floor margin."""
+    k = ka4()
+    return any(not math.isfinite(p[f"p_{name}_dbm"])
+               or p[f"p_{name}_dbm"] < p["floor_dbm"] + k.FLOOR_MARGIN_DB
+               for p in points for name in k.REPORT_TONES)
+
+
+def assess(levels, reference_cg_db, gate_failures=()):
+    """Fit every path and classify the reading.
+
+    ``levels``: {pin_dbm: {leg: {window: {tone: {method: peak_v}}}}}. Returns
+    ``(iip3, fits, failures)``. ``iip3`` holds a value only for status ``ok``;
+    for every other status the fits are stripped of intercepts too.
+    """
+    fits, points_by_path = {}, {}
+    for leg in ("s1", "s2"):
+        for window in WINDOWS:
+            for method in METHODS:
+                path = f"{leg}/{window}/{method}"
+                points_by_path[path] = path_points(levels, leg, window, method)
+                fits[path] = fit_path(points_by_path[path])
+
+    floor = [path for path, points in points_by_path.items() if at_floor(points)]
+    compressed = [f"{path} {line}" for path, points in points_by_path.items()
+                  for line in compressed_steps(points, reference_cg_db)]
+    unfit = [f"{path}: {redact(fit.get('reason', 'unknown'))}" for path, fit in fits.items() if fit["status"] != "ok"]
+    gates = list(gate_failures)
+
+    # M4 on the intercepts themselves, as KA4 does.
+    if not unfit:
+        for side in SIDES:
+            for method in METHODS:
+                value = {(leg, w): fits[f"{leg}/{w}/{method}"]["sidebands"][side]["iip3_free_dbm"]
+                         for leg in ("s1", "s2") for w in WINDOWS}
+                following = max(abs(value[leg, "w1"] - value[leg, "w2"]) for leg in ("s1", "s2"))
+                halving = max(abs(value["s1", w] - value["s2", w]) for w in WINDOWS)
+                gates.extend(convergence.convergence_failures(following, halving,
+                                                              name=f"{side} {method} IIP3"))
+
+    if gates:
+        status, failures = "gate-failed", gates
+    elif compressed:
+        status, failures = "compression-contaminated", compressed
+    elif unfit and floor:
+        status, failures = "unavailable", unfit
+    elif unfit:
+        status, failures = "compression-contaminated", unfit
+    else:
+        status, failures = "ok", []
+
+    iip3 = {"status": status}
+    if status == "ok":
+        head = fits["s1/w1/python_dft_v"]
+        iip3.update({
+            "path": "s1/w1/python_dft_v",
+            "iip3_dbm": head["iip3_dbm"],
+            "iip3_dbm_by_sideband": {side: head["sidebands"][side]["iip3_dbm"] for side in SIDES},
+            "slopes_db_per_db": {side: {"fund": head["sidebands"][side]["slope_fund"],
+                                        "im3": head["sidebands"][side]["slope_im3"]} for side in SIDES},
+            "convention": head["convention"],
+        })
+    else:
+        iip3["reason"] = f"IIP3 not reported ({status}): {failures[0]}"
+        fits = {path: withhold(fit) for path, fit in fits.items()}
+    return iip3, fits, failures
+
+
+def redact(text):
+    """A fit reason with any intercept value removed."""
+    return re.sub(r"-?\d+(\.\d+)? dBm", "(withheld)", text)
+
+
+def withhold(fit):
+    """A fit without any intercept: slopes, residuals and reasons stay as diagnostics."""
+    def clean(mapping):
+        return {key: redact(value) if key == "reason" else value for key, value in mapping.items()
+                if not key.startswith(("iip3_", "per_point_iip3"))}
+    out = clean(fit)
+    if "sidebands" in out:
+        out["sidebands"] = {side: clean(sideband) for side, sideband in out["sidebands"].items()}
+    return out
+
+
+def read_levels(legs):
+    """M1 and M4 on the four IF tones and the LO pin: (levels, deltas, gate failures)."""
+    k, design = ka4(), v5()
+    levels, deltas, failures = {}, {}, []
+    for pin in sorted({leg["pin_dbm"] for leg in legs.values()}):
+        runs = {leg["leg"]: leg for leg in legs.values() if leg["pin_dbm"] == pin}
+        readings = runner.tone_readings(runs, k.BINS)
+        lo_runs = {name: {**run, "samples": run["lo_samples"]} for name, run in runs.items()}
+        lo_readings = runner.tone_readings(lo_runs, design.lo_bins())
+        levels[pin] = readings
+        deltas[f"{pin:g}"] = {}
+        for label, group, tones in (("if", readings, k.REPORT_TONES), ("lo", lo_readings, ("lo",))):
+            if any(value <= 0 for windows in group.values() for read in windows.values()
+                   for tone in tones for value in read[tone].values()):
+                failures.append(f"{pin:g} dBm {label}: missing positive tone for M1/M4")
+                continue
+            graded, errors = runner.grade_tones(group, tones)
+            deltas[f"{pin:g}"][label] = graded
+            failures.extend(f"{pin:g} dBm {line}" for line in errors)
+    return levels, deltas, failures
+
+
+# --- record --------------------------------------------------------------------
+
+
+def protocol_block(cap_s, levels):
+    design, k = v5(), ka4()
+    return {
+        **runner.protocol_common(),
+        "window": "rectangular (coherent tones)",
+        "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in runner.leg_steps().items()},
+        "ngspice_thread_limit": 1,
+        "bins": {name: k.BINS[name] for name in k.REPORT_TONES},
+        "floor_bins": {name: k.BINS[name] for name in k.FLOOR_TONES},
+        "tones_hz": k.coherence_tones_hz(),
+        "pin_sweep_dbm_per_tone": list(levels),
+        "ports": {
+            "rf_source": f"two series tones behind {runner.RS_RF:g} ohm single-ended; per-tone available power",
+            "lo_source": f"row R3: differential sine, {runner.RS_RF:g} ohm per leg, 0 dBm available total, low "
+                         f"side, {design.LO_OC_SIDE_V:.7g} V peak per side open circuit, common mode "
+                         f"{design.LO_COMMON_MODE_V} V",
+            "load": f"R9: {runner.R_LOAD:g} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
+            "enable": f"VBIAS_EN {design.VBIAS_EN_V:g} V",
+        },
+        "sideband": "SSB (no image tone)",
+    }
+
+
+def tolerances():
+    k = ka4()
+    return {**runner.protocol_tolerances(), "slope_fund": list(k.SLOPE_FUND_BOUNDS),
+            "slope_im3": list(k.SLOPE_IM3_BOUNDS), "min_points": k.MIN_POINTS,
+            "floor_margin_db": k.FLOOR_MARGIN_DB, "free_fixed_db": k.FREE_FIXED_TOL_DB,
+            "per_point_spread_db": k.MAX_POINT_SPREAD_DB, "compression_db": 1.0}
+
+
+def base_record(cap_s, levels, toolchain, known_answer, reference):
+    return {
+        "schema": 1,
+        "bench": BENCH,
+        "validation_step": "B-IP3",
+        "kind": "simulated",
+        "check": "spec/target-spec.md B-IP3 (row R7): two-tone IIP3 of design/mixer.spice at the typical corner",
+        "row_claim": "none: R7 is a typ-corner reading; no row is claimed met",
+        "corner": v5().CORNER,
+        "toolchain": toolchain,
+        "netlist": toolchain.get("design"),
+        "known_answer": known_answer,
+        "small_signal_reference": reference,
+        "protocol": protocol_block(cap_s, levels),
+        "tolerances": tolerances(),
+        "wall_clock_cap_s_per_leg": cap_s,
+        "command": "sim/ip3-design/run.sh",
+        "date": runner.record_date(),
+    }
+
+
+def make_record(legs, *, cap_s, toolchain, known_answer, reference):
+    design = v5()
+    levels, deltas, gate_failures = read_levels(legs)
+    iip3, fits, failures = assess(levels, reference["cg_db"], gate_failures)
+    extrema = {tag: {grid: design.device_report(leg["prints"], grid) for grid in design.GRIDS}
+               for tag, leg in legs.items()}
+    validity = design.model_validity(extrema)
+    record = base_record(cap_s, levels, toolchain, known_answer, reference)
+    if not validity["inside"]:
+        record["row_claim"] = "none: the cell is outside model validity, so this reading claims no row"
+    record.update({
+        "iip3": iip3,
+        "fits": fits,
+        "measured": {
+            "tone_peak_v": {f"{pin:g}": value for pin, value in levels.items()},
+            "power_dbm_s1_w1": {f"{p['pin_dbm']:g}": {key: value if math.isfinite(value) else None
+                                                        for key, value in p.items() if key.startswith(("p_", "floor"))}
+                                for p in path_points(levels, "s1", "w1", "python_dft_v")},
+        },
+        "deltas": deltas,
+        "hbt_extrema": extrema,
+        "model_validity": validity,
+        "pass": not failures,
+        "failures": failures,
+        "wall_clock_s": {f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+        "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
+    })
+    return record
+
+
+def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, levels):
+    record = base_record(cap_s, levels, toolchain, known_answer, reference)
+    record.update({
+        "status": "stopped",
+        "iip3": {"status": "stopped", "reason": str(exc)},
+        "stopped": {"reason": "wall-clock cap exceeded", "leg": exc.tag, "cap_s_per_leg": cap_s,
+                    "note": "no partial number is reported as IIP3"},
+        "pass": False,
+        "failures": [str(exc)],
+        "wall_clock_s": {**{f"ngspice_{tag}": wall for tag, wall in completed.items()},
+                         f"ngspice_{exc.tag}": exc.wall_s},
+    })
+    return record
+
+
+# --- simulator -----------------------------------------------------------------
+
+
+def run_leg(ngspice, work, cap_s, pin, leg, dt):
+    tag = f"m{abs(pin):g}-{leg}"
+    samples = f"samples-{tag}.txt"
+    deck = compose_deck(pin, dt, samples)
+    print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, cap {cap_s:g} s)", flush=True)
+    log, wall = runner.run_capped(ngspice, deck, work, tag, cap_s)
+    print(f"leg {tag}: ngspice done in {wall:.1f} s", flush=True)
+    stem = os.path.join(work, f"samples-{tag}")
+    return tag, {"pin_dbm": pin, "leg": leg, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
+                 "prints": runner.parse_prints(log), "samples": runner.parse_samples(stem + ".txt"),
+                 "lo_samples": runner.parse_samples(stem + "-lo.txt"),
+                 "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
+
+
+def probe(ngspice, work, cap_s, pins, reference):
+    """12.5 ps legs only, for choosing drive levels. Writes no record."""
+    k = ka4()
+    for pin in pins:
+        _, leg = run_leg(ngspice, work, cap_s, pin, "s1", runner.DT_S)
+        tones = runner.tone_readings({"s1": leg}, k.BINS)["s1"]
+        point = path_points({pin: {"s1": tones}}, "s1", "w1", "python_dft_v")[0]
+        print(f"probe {pin:g} dBm: " + ", ".join(f"{n} {point[f'p_{n}_dbm']:.3f}" for n in k.REPORT_TONES)
+              + f" dBm; floor {point['floor_dbm']:.1f}; gain {point['p_if1_dbm'] - pin:.3f} dB "
+              f"(small signal {reference['cg_db']:.3f}); point IIP3 low "
+              f"{pin + (point['p_if1_dbm'] - point['p_im3l_dbm']) / 2:.3f}, high "
+              f"{pin + (point['p_if2_dbm'] - point['p_im3h_dbm']) / 2:.3f} dBm (probe only)", flush=True)
+
+
+def summary_line(record):
+    iip3 = record["iip3"]
+    validity = record["model_validity"]
+    head = (f"IIP3 = {iip3['iip3_dbm']:.3f} dBm (low {iip3['iip3_dbm_by_sideband']['low']:.3f}, high "
+            f"{iip3['iip3_dbm_by_sideband']['high']:.3f})" if iip3["status"] == "ok" else iip3["reason"])
+    return (f"B-IP3 (simulated, typ corner; no row claimed): {head}; model validity: "
+            f"{'inside' if validity['inside'] else 'OUTSIDE'}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="B-IP3: two-tone IIP3 of design/mixer.spice.")
+    runner.add_bench_args(ap, os.path.join(ROOT, ".tools", "ip3-work"))
+    ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
+                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    ap.add_argument("--probe", type=float, nargs="+", metavar="DBM",
+                    help="12.5 ps legs at these per-tone levels, printout only")
+    ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0], help="--dump-deck only")
+    args = ap.parse_args(argv)
+    if args.cap_minutes <= 0:
+        ap.error("--cap-minutes must be positive")
+    if args.dump_deck:
+        sys.stdout.write(compose_deck(args.pin_dbm, runner.DT_S, "samples-s1.txt"))
+        return 0
+
+    version = runner.require_pinned_ngspice(args.ngspice, "B-IP3")
+    if not runner.coherence_gate("B-IP3", ka4().coherence_tones_hz()):
+        return 1
+    os.makedirs(args.workdir, exist_ok=True)
+    work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
+    known_answer = run_ka4(args.ngspice, work)          # refuses before any PDK leg
+    load("s11-design").design_preflight(args, work)     # netlist, PDK closure and OSDI hashes
+    toolchain = v5().pins(version)
+    reference = small_signal_reference(toolchain["design"]["mixer.spice"])
+    cap_s = args.cap_minutes * 60.0
+    if args.probe:
+        try:
+            probe(args.ngspice, work, cap_s, args.probe, reference)
+        except runner.CapExceeded as exc:
+            print(f"STOPPED: {exc}")
+            return EXIT_STOPPED
+        return 0
+
+    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, "
+          f"{len(PIN_SWEEP_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
+    context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference}
+    legs = {}
+    t0 = time.monotonic()
+    try:
+        for pin in PIN_SWEEP_DBM:
+            for leg, dt in runner.leg_steps().items():
+                tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt)
+                legs[tag] = data
+    except runner.CapExceeded as exc:
+        record = stopped_record(exc, {tag: leg["wall_s"] for tag, leg in legs.items()},
+                                levels=PIN_SWEEP_DBM, **context)
+    else:
+        record = make_record(legs, **context)
+    record["wall_clock_s"]["post_processing"] = (time.monotonic() - t0
+                                                 - sum(record["wall_clock_s"].values()))
+    path = runner.save_bench_record(HERE, args.record, record, suffix="ip3")
+    if record.get("status") == "stopped":
+        print(f"STOPPED: {record['iip3']['reason']}\nrecord: {path}  (no IIP3 reported)")
+        return EXIT_STOPPED
+    return runner.bench_report(summary_line(record), path, record["failures"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

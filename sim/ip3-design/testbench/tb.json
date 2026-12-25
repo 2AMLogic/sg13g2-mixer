@@ -1,0 +1,13 @@
+{
+  "name": "ip3-design",
+  "kind": "design-reading",
+  "check": "spec/target-spec.md B-IP3 (row R7): two-tone IIP3 of design/mixer.spice. The KA4 polynomial known answer runs first and must pass; three per-tone drive levels, M1 and M4 gates on the four IF tones, the stamped M5 slope fit with its cross-check. A reading at one corner, no row claimed",
+  "validation_step": "B-IP3",
+  "dut": "design/mixer.spice sg13g2_mixer (2 x npn13G2 Nx=8 RF pair, 4 x npn13G2 Nx=1 switching quad, sg13_lv_nmos tail sink, sg13_lv_pmos bleed sources, rppd, cap_cmim); PDK models hbt_typ / mos_tt / res_typ / cap_typ",
+  "corner": "single corner: hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V; RF bins 16000 and 16050, LO at the R3 level",
+  "cold_start": "PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/ip3-design/run.sh",
+  "entrypoint": "sim/ip3-design/bench.py",
+  "deck_dump": "python3 sim/ip3-design/bench.py --dump-deck [--pin-dbm DBM]",
+  "records_dir": "sim/ip3-design/records",
+  "wall_clock_cap": "20 min per ngspice leg (sim/ip3-design/README.md, stated before the first launch)"
+}
