@@ -29,7 +29,14 @@ every level.
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
        bench.py [--refine 1]      (halve both steps when the halved-step gate fails)
        bench.py --probe DBM [DBM ...]     (12.5 ps legs, printout only)
+       bench.py --solver-sweep SETTING [SETTING ...]
+                                    (diagnostic: both steps at --pin-dbm under each
+                                    solver setting; deltas recorded, no IIP3)
        bench.py --dump-deck [--pin-dbm DBM]
+
+Solver settings: every deck a reading runs (``SOLVER_OPTIONS``) carries one
+``.options`` card, the KA4 known answer included, and the bench refuses a
+reading unless KA4 ran with it.
 """
 
 from __future__ import annotations
@@ -63,6 +70,14 @@ EXIT_STOPPED = 2
 WINDOWS = ("w1", "w2")
 METHODS = ("deck_fft_v", "python_dft_v")
 SIDES = ("low", "high")
+# The solver settings of every deck a reading runs: the design legs, and the
+# KA4 known answer before them. At ngspice's defaults the step-halving change
+# of IM3 is 0.16-0.19 dB at the three drive levels; at reltol 1e-4 it is
+# 0.055, 0.080 and 0.122 dB ("Solver settings" in the README; record 0008).
+# An empty mapping is the defaults.
+SOLVER_OPTIONS = {"reltol": "1e-4"}
+# The one solver-sweep token that runs with no .options card.
+DEFAULT_SETTING = "default"
 # Every source file the KA4 known answer runs through: hashed into the record.
 KA4_SOURCES = ("sim/ka4-polynomial-iip3/bench.py", "sim/bench/runner.py", "sim/bench/lib/coherent.py",
                "sim/bench/lib/coherence.py", "sim/bench/lib/convergence.py", "sim/bench/lib/iip3.py",
@@ -100,8 +115,12 @@ def leg_steps(refine=0):
 # --- deck ----------------------------------------------------------------------
 
 
-def deck_body(pin_dbm):
-    """The V5 fixture with its one RF source replaced by the two B-IP3 tones."""
+def deck_body(pin_dbm, options=None):
+    """The V5 fixture with its one RF source replaced by the two B-IP3 tones.
+
+    ``options`` (``SOLVER_OPTIONS`` by default) is the deck's ``.options``
+    card, placed before ``.temp``; an empty mapping adds no card.
+    """
     k = ka4()
     lines = v5().deck_body(pin_dbm).split("\n")
     sources = [i for i, line in enumerate(lines) if line.startswith("vrf ")]
@@ -114,6 +133,12 @@ def deck_body(pin_dbm):
                          f"vrf2 srcmid 0 SIN(0 {v_oc:.12g} {f2}g)")
     # V5's header comments describe its single tone; replace them.
     rest = [line for line in lines if not line.startswith("*")]
+    card = runner.options_card(SOLVER_OPTIONS if options is None else options).rstrip("\n")
+    if card:
+        temps = [i for i, line in enumerate(rest) if line.startswith(".temp ")]
+        if len(temps) != 1:
+            raise ValueError(f"V5 fixture has {len(temps)} '.temp' cards, expected 1")
+        rest.insert(temps[0], card)
     header = [f"* B-IP3 on design/mixer.spice, typ corner (simulated; a reading, no row claim).",
               f"* RF: two series tones, {pin_dbm:g} dBm available per tone from {runner.RS_RF:g} ohm "
               f"({v_oc * 1e3:.9g} mV peak each, open circuit): bins {k.BIN_RF1} and {k.BIN_RF2}.",
@@ -121,7 +146,7 @@ def deck_body(pin_dbm):
     return "\n".join(header + rest)
 
 
-def compose_deck(pin_dbm, dt_s, samples):
+def compose_deck(pin_dbm, dt_s, samples, options=None):
     """One leg: the two-tone fixture, the shared M1 record, V5's device and LO reads."""
     design, k = v5(), ka4()
     n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
@@ -129,19 +154,28 @@ def compose_deck(pin_dbm, dt_s, samples):
     control = design.coherent.DECK_RECIPE.format(
         tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
         n_full=n_full, vectors=f"v({design.IF_SENSE})", wrdata=f"wrdata {samples} v({design.IF_SENSE})")
+    # The simulator's own time points in the transient plot: how far its
+    # truncation-error control cut the step below the tran line's maximum.
+    count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
     reads = "".join(design.coherent.window_fft(design.IF_SENSE, k.BINS, n_window, name, start)
                     for name, start in (("w1", 0), ("w2", n_window)))
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
-    return f"{deck_body(pin_dbm)}\n.control\nset no_mem_check\n{design.prelude()}{control}{reads}{post}.endc\n.end\n"
+    return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
+            f"{design.prelude()}{control}{count}{reads}{post}.endc\n.end\n")
 
 
 # --- known answer and small-signal reference -----------------------------------
 
 
-def check_ka4(exit_code, path):
-    """The KA4 summary for the record; SystemExit unless the run just made passed."""
+def check_ka4(exit_code, path, options=None):
+    """The KA4 summary for the record; SystemExit unless the run just made passed.
+
+    The known answer must also have run with ``options`` (``SOLVER_OPTIONS``
+    by default): its record says which settings its deck carried.
+    """
+    options = SOLVER_OPTIONS if options is None else options
     if exit_code != 0 or not os.path.isfile(path):
         raise SystemExit(f"KA4 known answer failed (exit {exit_code}): no design reading")
     with open(path, "rb") as fh:
@@ -149,19 +183,26 @@ def check_ka4(exit_code, path):
     record = json.loads(payload)
     if record.get("pass") is not True or record.get("case") != "nominal":
         raise SystemExit("KA4 known answer did not pass: no design reading")
+    if record.get("protocol", {}).get("solver_options") != options:
+        raise SystemExit("KA4 known answer did not run with this bench's solver options: no design reading")
     return {"pass": True, "case": "nominal", "run": "executed by this run, before the design legs",
             "record_sha256": "sha256:" + hashlib.sha256(payload).hexdigest(),
             "expected_iip3_dbm": record["expected"]["iip3_avail_dbm"],
             "iip3_error_db": record["deltas"]["iip3_error_db"],
             "tolerance_db": record["tolerances_db"]["iip3"],
-            "source_sha256": {name: file_sha256(name) for name in KA4_SOURCES}}
+            "source_sha256": {name: file_sha256(name) for name in KA4_SOURCES},
+            "solver_options": options}
 
 
-def run_ka4(ngspice, work):
+def run_ka4(ngspice, work, options=None):
+    options = SOLVER_OPTIONS if options is None else options
     path = os.path.join(work, "ka4-record.json")
-    proc = subprocess.run([sys.executable, os.path.join(ROOT, "sim/ka4-polynomial-iip3/bench.py"),
-                           "--ngspice", ngspice, "--record", path, "--workdir", os.path.join(work, "ka4")])
-    return check_ka4(proc.returncode, path)
+    argv = [sys.executable, os.path.join(ROOT, "sim/ka4-polynomial-iip3/bench.py"),
+            "--ngspice", ngspice, "--record", path, "--workdir", os.path.join(work, "ka4")]
+    for name, value in options.items():
+        argv += ["--options", f"{name}={value}"]
+    proc = subprocess.run(argv)
+    return check_ka4(proc.returncode, path, options)
 
 
 def small_signal_reference(netlist_sha256, records_dir=None):
@@ -326,7 +367,7 @@ def read_levels(legs):
 # --- record --------------------------------------------------------------------
 
 
-def protocol_block(cap_s, levels, steps):
+def protocol_block(cap_s, levels, steps, options=None):
     design, k = v5(), ka4()
     return {
         **runner.protocol_common(),
@@ -337,6 +378,8 @@ def protocol_block(cap_s, levels, steps):
         "window": "rectangular (coherent tones)",
         "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in steps.items()},
         "ngspice_thread_limit": 1,
+        # The .options card of every deck a reading ran, the KA4 deck included.
+        "solver_options": SOLVER_OPTIONS if options is None else options,
         "bins": {name: k.BINS[name] for name in k.REPORT_TONES},
         "floor_bins": {name: k.BINS[name] for name in k.FLOOR_TONES},
         "tones_hz": k.coherence_tones_hz(),
@@ -408,6 +451,7 @@ def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
         "pass": not failures,
         "failures": failures,
         "wall_clock_s": {f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+        "raw_time_points": {tag: leg["raw_time_points"] for tag, leg in legs.items()},
         "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
     })
     return record
@@ -431,17 +475,21 @@ def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference,
 # --- simulator -----------------------------------------------------------------
 
 
-def run_leg(ngspice, work, cap_s, pin, leg, dt):
+def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
+    options = SOLVER_OPTIONS if options is None else options
     tag = f"m{abs(pin):g}-{leg}"
     samples = f"samples-{tag}.txt"
-    deck = compose_deck(pin, dt, samples)
-    print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, cap {cap_s:g} s)", flush=True)
+    deck = compose_deck(pin, dt, samples, options)
+    print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, {setting_label(options)}, "
+          f"cap {cap_s:g} s)", flush=True)
     log, wall = runner.run_capped(ngspice, deck, work, tag, cap_s)
     print(f"leg {tag}: ngspice done in {wall:.1f} s", flush=True)
     stem = os.path.join(work, f"samples-{tag}")
+    prints = runner.parse_prints(log)
     return tag, {"pin_dbm": pin, "leg": leg, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
-                 "prints": runner.parse_prints(log), "samples": runner.parse_samples(stem + ".txt"),
+                 "prints": prints, "samples": runner.parse_samples(stem + ".txt"),
                  "lo_samples": runner.parse_samples(stem + "-lo.txt"),
+                 "raw_time_points": prints["a_raw_points"],
                  "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
 
 
@@ -457,6 +505,158 @@ def probe(ngspice, work, cap_s, pins, reference):
               f"(small signal {reference['cg_db']:.3f}); point IIP3 low "
               f"{pin + (point['p_if1_dbm'] - point['p_im3l_dbm']) / 2:.3f}, high "
               f"{pin + (point['p_if2_dbm'] - point['p_im3h_dbm']) / 2:.3f} dBm (probe only)", flush=True)
+
+
+# --- solver sweep (a diagnostic: one drive level, no fit) -----------------------
+
+# The two M4 findings: the sweep's measurement, not a failure of the diagnostic.
+CONVERGENCE_MARKS = ("following-window delta", "step-halving delta")
+
+
+def sweep_settings(tokens):
+    """``(name, options)`` for each sweep token; ``default`` is the empty setting."""
+    settings = []
+    for token in tokens:
+        options = {} if token == DEFAULT_SETTING else runner.parse_options([token])
+        if any(name == token for name, _ in settings):
+            raise ValueError(f"repeated solver setting {token!r}")
+        settings.append((token, options))
+    return settings
+
+
+def step_deltas(levels):
+    """Change of each IF tone from the protocol step to its halving, in dB
+    (positive when the step reads higher), by window and method."""
+    (pin,) = levels
+    return {name: {window: {method: runner.db20(levels[pin]["s1"][window][name][method]
+                                                 / levels[pin]["s2"][window][name][method])
+                            for method in METHODS} for window in WINDOWS}
+            for name in ka4().REPORT_TONES}
+
+
+def power_dbm(levels, leg):
+    """Delivered power of each reported tone in the analysis window, Python DFT."""
+    k = ka4()
+    (pin,) = levels
+    return {name: k.delivered_power_dbm(levels[pin][leg]["w1"][name]["python_dft_v"]) for name in k.REPORT_TONES}
+
+
+def worst_db(deltas, tones):
+    """The largest |step-halving change| over the tones, windows and methods."""
+    return max(abs(value) for tone in tones for window in deltas[tone].values() for value in window.values())
+
+
+def setting_label(options):
+    """A setting as the logs spell it: its card's text, or the defaults."""
+    return runner.options_card(options).removeprefix(".options ").strip() or "ngspice defaults"
+
+
+def sweep_setting(ngspice, work, cap_s, pin, steps, name, options):
+    """Both protocol legs of one solver setting at ``pin``, in a directory of their own.
+
+    Each setting keeps its decks, samples and logs: the leg tags repeat
+    between settings. The returned block carries the tones, their step
+    deltas, the simulator's own time-point count, and the failures of the
+    diagnostic itself (M1, a missing tone); the M4 findings are listed apart,
+    as the default setting is there to fail them.
+    """
+    setting_work = tempfile.mkdtemp(dir=work, prefix="setting-")
+    # preflight.prepare() (sim/bench/preflight.py) makes these three symlinks;
+    # readlink() raises OSError if it ever copies them instead.
+    for link in ("models", "osdi", "mixer.spice"):
+        os.symlink(os.readlink(os.path.join(work, link)), os.path.join(setting_work, link))
+    legs = {}
+    for leg, dt in steps.items():
+        _, legs[leg] = run_leg(ngspice, setting_work, cap_s, pin, leg, dt, options)
+    levels, deltas, failures = read_levels(legs)
+    return {"name": name, "options": options, "pin_dbm_per_tone": pin,
+            "legs": {leg: {"deck_sha256": data["deck_sha256"], "wall_s": data["wall_s"],
+                           "raw_time_points": data["raw_time_points"]} for leg, data in legs.items()},
+            "power_dbm": {leg: power_dbm(levels, leg) for leg in ("s1", "s2")},
+            "deltas": deltas[f"{pin:g}"], "step_halving_db": step_deltas(levels),
+            "failures": [line for line in failures if not any(mark in line for mark in CONVERGENCE_MARKS)],
+            "m4_failures": [line for line in failures if any(mark in line for mark in CONVERGENCE_MARKS)]}
+
+
+def sweep_line(setting):
+    """One setting's result: the IM3 and IF-tone step deltas, and what the legs cost."""
+    deltas, points = setting["step_halving_db"], setting["legs"]
+    first, halved = setting["power_dbm"]["s1"], setting["power_dbm"]["s2"]
+    return (f"{setting['name']} ({setting_label(setting['options'])}): IM3 step-halving "
+            f"{worst_db(deltas, ('im3l', 'im3h')):.4f} dB, IF tones {worst_db(deltas, ('if1', 'if2')):.4f} dB; "
+            f"IM3 low {first['im3l']:.3f} -> {halved['im3l']:.3f} dBm, "
+            f"high {first['im3h']:.3f} -> {halved['im3h']:.3f} dBm; "
+            f"time points {points['s1']['raw_time_points']:.6g} / {points['s2']['raw_time_points']:.6g}; "
+            f"wall {points['s1']['wall_s']:.0f} / {points['s2']['wall_s']:.0f} s")
+
+
+def sweep_record(settings, *, pin, cap_s, toolchain, known_answer, steps, command):
+    """The solver-sweep record: the step deltas of each setting, and no IIP3 anywhere."""
+    protocol = protocol_block(cap_s, (pin,), steps)
+    # Every setting names its own options under "settings"; one value here would read as theirs.
+    del protocol["solver_options"]
+    failures = [f"{setting['name']}: {line}" for setting in settings for line in setting["failures"]]
+    return {
+        "schema": 1,
+        "bench": BENCH,
+        "kind": "simulated",
+        "check": "step-sensitivity diagnostic of sim/ip3-design: the step-halving change of every IF tone of "
+                 "design/mixer.spice at one drive level under each solver setting; not a reading",
+        "validation_step": "B-IP3",
+        "row_claim": "none: a one-level solver diagnostic; no IIP3 is fitted and no row is claimed",
+        "iip3": {"status": "diagnostic", "reason": "one drive level per setting: no slope fit, so no IIP3"},
+        "corner": v5().CORNER,
+        "toolchain": toolchain,
+        "netlist": toolchain.get("design"),
+        "known_answer": known_answer,
+        "protocol": protocol,
+        "tolerances": tolerances(),
+        "wall_clock_cap_s_per_leg": cap_s,
+        "command": command,
+        "date": runner.record_date(),
+        "settings": settings,
+        "pass": not failures,
+        "failures": failures,
+    }
+
+
+def solver_sweep(ngspice, work, pin, steps, settings, record_path, *, cap_s, toolchain, known_answer):
+    """Run every setting in turn and record their step-halving deltas; no IIP3.
+
+    A leg that reaches the cap ends the sweep: the record names the setting
+    and keeps the settings that completed, and the exit code is the stopped
+    one. Otherwise the exit code is the record's ``pass``, which is about the
+    diagnostic itself (every leg completed, M1 clean), never about M4.
+    """
+    command = "sim/ip3-design/run.sh --solver-sweep " + " ".join(name for name, _ in settings)
+    refine = round(math.log2(runner.DT_S / steps["s1"]))
+    command += f" --refine {refine}" if refine else ""
+    if pin != PIN_SWEEP_DBM[0]:
+        command += f" --pin-dbm {pin:g}"
+    results, stopped = [], None
+    for name, options in settings:
+        try:
+            results.append(sweep_setting(ngspice, work, cap_s, pin, steps, name, options))
+        except runner.CapExceeded as exc:
+            stopped = {"reason": "wall-clock cap exceeded", "setting": name, "leg": exc.tag,
+                       "cap_s_per_leg": cap_s, "wall_s": exc.wall_s,
+                       "note": "the settings after the one that stopped are absent"}
+            print(f"STOPPED: {exc}")
+            break
+        print(sweep_line(results[-1]), flush=True)
+    record = sweep_record(results, pin=pin, command=command, cap_s=cap_s, toolchain=toolchain,
+                           known_answer=known_answer, steps=steps)
+    if stopped:
+        record.update({"stopped": stopped, "pass": False,
+                       "failures": [*record["failures"], f"{stopped['setting']}: {stopped['leg']} reached the cap"]})
+    path = runner.save_bench_record(HERE, record_path, record, suffix="solver")
+    if stopped:
+        print(f"record: {path}  (sweep stopped, no IIP3 to report)")
+        return EXIT_STOPPED
+    summary = ("B-IP3 solver sweep (simulated, typ corner; one drive level, no IIP3): " + "; ".join(
+        f"{setting['name']} IM3 step-halving {worst_db(setting['step_halving_db'], ('im3l', 'im3h')):.4f} dB"
+        for setting in results))
+    return runner.bench_report(summary, path, record["failures"])
 
 
 def summary_line(record):
@@ -477,10 +677,22 @@ def main(argv=None):
                     help="halve both protocol steps this many times (when the halved-step gate fails)")
     ap.add_argument("--probe", type=float, nargs="+", metavar="DBM",
                     help="12.5 ps legs at these per-tone levels, printout only")
-    ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0], help="--dump-deck only")
+    ap.add_argument("--solver-sweep", nargs="+", metavar="SETTING",
+                    help="diagnostic: both steps at --pin-dbm under each solver setting in turn ('default', or "
+                         "NAME=VALUE[,NAME=VALUE]); records their step-halving deltas and no IIP3")
+    ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0],
+                    help="--dump-deck only, and the drive level of --solver-sweep (default: %(default)s)")
     args = ap.parse_args(argv)
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
+    settings = None
+    if args.solver_sweep and args.probe:
+        ap.error("--solver-sweep and --probe are separate diagnostics; give one of them")
+    if args.solver_sweep:
+        try:
+            settings = sweep_settings(args.solver_sweep)
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.dump_deck:
         sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt"))
         return 0
@@ -493,9 +705,12 @@ def main(argv=None):
     known_answer = run_ka4(args.ngspice, work)          # refuses before any PDK leg
     load("s11-design").design_preflight(args, work)     # netlist, PDK closure and OSDI hashes
     toolchain = v5().pins(version)
-    reference = small_signal_reference(toolchain["design"]["mixer.spice"])
     cap_s = args.cap_minutes * 60.0
     steps = leg_steps(args.refine)
+    if settings:
+        return solver_sweep(args.ngspice, work, args.pin_dbm, steps, settings, args.record,
+                            cap_s=cap_s, toolchain=toolchain, known_answer=known_answer)
+    reference = small_signal_reference(toolchain["design"]["mixer.spice"])
     if args.probe:
         try:
             probe(args.ngspice, work, cap_s, args.probe, reference)
@@ -504,7 +719,7 @@ def main(argv=None):
             return EXIT_STOPPED
         return 0
 
-    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, "
+    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, {setting_label(SOLVER_OPTIONS)}, "
           f"{len(PIN_SWEEP_DBM) * len(steps)} legs ({', '.join(f'{dt * 1e12:g} ps' for dt in steps.values())}); "
           f"scratch {work}", flush=True)
     context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference,
