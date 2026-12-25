@@ -689,30 +689,18 @@ def main(argv=None):
     runner.add_bench_args(ap, workdir, record_help="output path (default: new UTC-stamped evidence record)")
     ap.add_argument("--design", action="store_true",
                     help="also read design/mixer.spice at the typ corner (needs PDK_ROOT and the OSDI models)")
-    ap.add_argument("--discard-windows", type=int, default=0,
-                    help="settling discard as K whole analysis windows instead of the runner's "
-                         "3.2768 us (lengthen and repeat when the following-window gate fails)")
-    ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
-                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    runner.add_capped_args(ap, CAP_MINUTES)
     ap.add_argument("--fixture", choices=FIXTURES, help="--dump-deck only: which known-answer deck")
     ap.add_argument("--fault", choices=FAULTS, help="--dump-deck only: the negative control's error")
     args = ap.parse_args(argv)
-    if args.dump_deck:
-        return dump_deck(args)
-    if args.discard_windows < 0:
-        ap.error("--discard-windows must be 0 or more")
-    if args.cap_minutes <= 0:
-        ap.error("--cap-minutes must be positive")
-    default_discard = runner.DISCARD_S
-    try:
-        if args.discard_windows:
-            runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
+    runner.check_capped_args(ap, args)
+    with runner.discard_override(args.discard_windows):
         return run(args)
-    finally:
-        runner.DISCARD_S = default_discard
 
 
 def run(args):
+    if args.dump_deck:
+        return dump_deck(args)
     version = runner.require_pinned_ngspice(args.ngspice, "B-S11")
     stage = "design" if args.design else "known-answer"
     toolchain = pins(stage, version)

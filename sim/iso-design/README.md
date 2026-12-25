@@ -79,6 +79,12 @@ export PDK_ROOT="$PWD/.tools/pdk" NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
 sim/iso-design/run.sh --design
 ```
 
+When the following-window gate fails, lengthen the discard and repeat with
+`--discard-windows K` (K whole analysis windows instead of 3.2768 µs; the
+record states the discard). To inspect a deck without running anything:
+`python3 sim/iso-design/bench.py --dump-deck [--design] [--run rfoff|rfon]`,
+adding `--discard-windows K` for the retry deck.
+
 Unit tests (no PDK, no simulator):
 `python3 -m unittest discover -s sim/iso-design/tests -v`.
 

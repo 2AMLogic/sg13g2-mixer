@@ -9,7 +9,9 @@ samples), and slices the record into the analysis window and the
 following window. It also holds the one IF power-gain conversion both
 mixer benches report, and owns the bench entry-point scaffold every V3
 bench shared until it was folded here: the common CLI, the M2 pre-flight
-gate, the protocol keys every record repeats, and the closing report.
+gate, the protocol keys every record repeats, the closing report, and the
+settling-discard override a capped bench retries with (``--discard-windows``:
+the one writer of ``DISCARD_S``).
 One ``ngspice -b`` per run, sequentially, per the host rules; the benches
 are single-corner behavioural decks.
 
@@ -23,6 +25,7 @@ and the following-window / step-halving legs the M4 gate reads.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import decimal
 import json
@@ -394,6 +397,52 @@ def add_bench_args(ap, workdir, *,
 def bench_args(workdir, argv=None):
     """Parse the common V3 bench CLI: ``add_bench_args`` on a bare parser."""
     return add_bench_args(argparse.ArgumentParser(), workdir).parse_args(argv)
+
+
+def add_capped_args(ap, cap_minutes):
+    """Register ``--discard-windows`` and ``--cap-minutes`` on ``ap``, in that order.
+
+    The two options a bench with the settling-discard retry takes beside
+    ``add_bench_args``' four (V5, B-S11 and B-ISO): ``cap_minutes`` is the
+    bench's own default wall-clock cap per leg. ``check_capped_args`` then
+    range-checks the parsed pair and ``discard_override`` applies the
+    discard, so every such bench spells, checks and applies both alike.
+    """
+    ap.add_argument("--discard-windows", type=int, default=0,
+                    help="settling discard as K whole analysis windows instead of the runner's "
+                         "3.2768 us (lengthen and repeat when the following-window gate fails)")
+    ap.add_argument("--cap-minutes", type=float, default=cap_minutes,
+                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    return ap
+
+
+def check_capped_args(ap, args):
+    """Refuse a negative ``--discard-windows`` and a non-positive ``--cap-minutes``."""
+    if args.discard_windows < 0:
+        ap.error("--discard-windows must be 0 or more")
+    if args.cap_minutes <= 0:
+        ap.error("--cap-minutes must be positive")
+
+
+@contextlib.contextmanager
+def discard_override(windows):
+    """``DISCARD_S`` as ``windows`` whole analysis windows for the ``with`` block.
+
+    The one writer of the settling discard outside its definition.
+    ``step_plan``, ``protocol_common`` and ``coherence_gate`` read the module
+    global at call time, so every deck, gate and record composed inside the
+    block follows the same value, ``--dump-deck`` included; ``0`` keeps the
+    protocol's 3.2768 us. The value found on entry is restored however the
+    block ends.
+    """
+    global DISCARD_S
+    saved = DISCARD_S
+    if windows:
+        DISCARD_S = windows * N_WINDOW * DT_S
+    try:
+        yield
+    finally:
+        DISCARD_S = saved
 
 
 def dump_deck(bins, body, node):
