@@ -37,7 +37,6 @@ import json
 import math
 import os
 import platform
-import subprocess
 import sys
 import tempfile
 import time
@@ -470,24 +469,12 @@ def summary_line(record):
 
 
 def design_preflight(work):
-    """V5's gate chain: netlist bytes, PDK closure, OSDI hashes, run links."""
-    design = v5()
-    design.check_netlist()
-    if not os.environ.get("PDK_ROOT"):
-        raise SystemExit("set PDK_ROOT to the directory containing ihp-sg13g2/ (--design)")
-    pdk = Path(os.environ["PDK_ROOT"]).resolve()
-    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "sim/tools/verify_pdk.py"),
-                    "--pdk-root", pdk, "--profile", "mixer"], check=True)
-    osdi = os.path.join(ROOT, ".tools/mixer-osdi")
-    with open(runner.TOOLCHAIN_MANIFEST, encoding="utf-8") as fh:
-        expected = json.load(fh)["mixer_osdi"]["files"]
-    for name, digest in expected.items():
-        binary = os.path.join(osdi, name)
-        if not os.path.isfile(binary) or design.sha256(binary) != digest:
-            raise SystemExit(f"missing or mismatched OSDI artifact: {binary}")
-    os.symlink(pdk / "ihp-sg13g2/libs.tech/ngspice/models", os.path.join(work, "models"))
-    os.symlink(osdi, os.path.join(work, "osdi"))
-    os.symlink(design.NETLIST, os.path.join(work, "mixer.spice"))
+    """The design-stage gate, then the run directory (``sim/bench/preflight.py``).
+
+    Imported here, on the design path only: the gate loads the design generator.
+    """
+    from sim.bench import preflight
+    preflight.prepare(work, flag="--design")
 
 
 def main(argv=None):
