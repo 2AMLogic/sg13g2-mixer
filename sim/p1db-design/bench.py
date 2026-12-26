@@ -32,7 +32,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -46,7 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from sim.bench import runner                                     # noqa: E402
+from sim.bench import runner, sibling                            # noqa: E402
 from sim.bench.lib import coherent, convergence                 # noqa: E402
 
 BENCH = "p1db-design"
@@ -67,18 +66,8 @@ FULL, HALF = "s1", "s2"
 WINDOWS = ("w1", "w2")
 EXIT_STOPPED = 2
 
-_v5 = None
-
-
-def v5():
-    """The V5 bench module, loaded only for the design stage (as B-S11 does)."""
-    global _v5
-    if _v5 is None:
-        spec = importlib.util.spec_from_file_location(
-            "v5_design_cg_bench", os.path.join(ROOT, "sim", "v5-design-cg", "bench.py"))
-        _v5 = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_v5)
-    return _v5
+v5 = sibling.v5
+design_preflight = sibling.design_preflight
 
 
 # --- closed form and conversions --------------------------------------------
@@ -587,15 +576,6 @@ def summary_line(record):
 
 
 # --- entry point ---------------------------------------------------------------
-
-
-def design_preflight(work):
-    """The design-stage gate, then the run directory (``sim/bench/preflight.py``).
-
-    Imported here, on the design path only: the gate loads the design generator.
-    """
-    from sim.bench import preflight
-    preflight.prepare(work, flag="--design")
 
 
 def main(argv=None):

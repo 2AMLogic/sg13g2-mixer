@@ -37,7 +37,6 @@ Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR] [--design]
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import math
 import os
 import sys
@@ -48,20 +47,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from sim.bench import runner                                     # noqa: E402
+from sim.bench import runner, sibling                            # noqa: E402
 from sim.bench.lib import coherent, convergence                 # noqa: E402
 
 
-def _load(name, *path):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "sim", *path))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-# B-S11's leg runner, preflight and clock; loading it pulls in no design file.
-s11 = _load("s11_design_bench", "s11-design", "bench.py")
-v5 = s11.v5   # the V5 bench module, loaded on first use (design stage only)
+# B-S11's leg runner and clock; loading it pulls in no design file.
+s11 = sibling.load("s11-design")
+v5 = sibling.v5   # the V5 bench module, loaded on first use (design stage only)
+design_preflight = sibling.design_preflight
 
 BENCH = "iso-design"
 FLOOR_V = 1e-9                 # peak volts: the numerical-floor criterion (module docstring)
@@ -551,7 +544,7 @@ def run(args):
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
     if args.design:
-        s11.design_preflight(args, work)
+        design_preflight(work)
     watch = lambda message: print(message, flush=True)
     print(f"B-ISO {stage}: wall-clock cap {cap_s:g} s per ngspice leg; scratch {work}", flush=True)
     legs = {}

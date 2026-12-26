@@ -42,10 +42,8 @@ reading unless KA4 ran with it.
 from __future__ import annotations
 
 import argparse
-import functools
 import glob
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -59,7 +57,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from sim.bench import runner                                     # noqa: E402
+from sim.bench import runner, sibling                            # noqa: E402
 from sim.bench.lib import convergence, iip3_crosscheck          # noqa: E402
 
 BENCH = "ip3-design"
@@ -84,22 +82,12 @@ KA4_SOURCES = ("sim/ka4-polynomial-iip3/bench.py", "sim/bench/runner.py", "sim/b
                "sim/bench/lib/iip3_crosscheck.py")
 
 
-@functools.lru_cache(maxsize=None)
-def load(directory):
-    """A sibling bench module, imported by path (their directories are not packages)."""
-    name = directory.replace("-", "_") + "_bench"
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "sim", directory, "bench.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def v5():
-    return load("v5-design-cg")
+v5 = sibling.v5
+design_preflight = sibling.design_preflight
 
 
 def ka4():
-    return load("ka4-polynomial-iip3")
+    return sibling.load("ka4-polynomial-iip3")
 
 
 def file_sha256(relative):
@@ -690,7 +678,7 @@ def main(argv=None):
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
     known_answer = run_ka4(args.ngspice, work)          # refuses before any PDK leg
-    load("s11-design").design_preflight(args, work)     # netlist, PDK closure and OSDI hashes
+    design_preflight(work)                              # netlist, PDK closure and OSDI hashes
     toolchain = v5().pins(version)
     cap_s = args.cap_minutes * 60.0
     steps = leg_steps(args.refine)
