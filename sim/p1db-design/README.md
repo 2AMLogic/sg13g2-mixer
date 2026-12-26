@@ -2,8 +2,8 @@
 
 **B-P1** ([target-spec.md](../../spec/target-spec.md), "B-P1 — P1dB"): input
 P1dB from a single-tone drive sweep. Row **R8** asks for > −10 dBm (fallback
-> −15 dBm, stretch > −5 dBm) of available source power. **Simulated, one
-corner: a first reading of R8, not a verdict.** No row is claimed met.
+> −15 dBm, stretch > −5 dBm) of available source power. The design sweep
+measures compression at one simulated corner.
 
 ## Method
 
@@ -75,9 +75,20 @@ sim/p1db-design/run.sh --design
 
 ### On the batch fleet
 
-`fleet-job.sh` is the whole cold start on an empty host. On a fleet worker it
-runs as one Spot job through `repo-script-submit.py` (2AMLogic/2am
-`infra/aws/`):
+Submit the two stages as separate Spot jobs from the PR checkout on a host
+with the `batch-runner-submit` profile. Use `repo-script-submit.py` from
+`2AMLogic/2am` under `infra/aws/`. It archives the current commit. The first job builds
+the pinned ngspice, runs the cubic and linear fixtures, and writes their
+record. Pass `--known-answer-only` first.
+
+```bash
+repo-script-submit.py --source-dir . --script sim/p1db-design/fleet-job.sh \
+  --image-profile sim --timeout 3600 --shard "--known-answer-only --jobs 2" \
+  --output sim/p1db-design/records --wait-for-capacity 600
+```
+
+The design job also installs the pinned PDK and OSDI models. It rechecks
+both fixtures before sweeping the mixer.
 
 ```bash
 repo-script-submit.py --source-dir . --script sim/p1db-design/fleet-job.sh \
@@ -85,10 +96,13 @@ repo-script-submit.py --source-dir . --script sim/p1db-design/fleet-job.sh \
   --output sim/p1db-design/records --wait-for-capacity 600
 ```
 
+Each submission collects its JSON under
+`repo-script-<group>/s00/files/sim/p1db-design/records/`.
+
 Standard library only. The unit tests under `tests/` need neither a PDK nor a
 simulator: `python3 -m unittest discover -s sim/p1db-design/tests -v`.
 
 ## Recorded runs
 
-None yet. The bench has not run with the pinned ngspice 46, the design deck has
-not run against the PDK, and `fleet-job.sh` has not run on a fleet host.
+Neither stage has a committed run record. The first simulated R8 reading
+remains open in [#246](https://github.com/2AMLogic/sg13g2-mixer/issues/246).
