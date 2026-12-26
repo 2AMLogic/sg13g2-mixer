@@ -116,34 +116,23 @@ def leg_steps(refine=0):
 
 
 def deck_body(pin_dbm, options=None):
-    """The V5 fixture with its one RF source replaced by the two B-IP3 tones.
+    """The V5 fixture rendered with the two B-IP3 tones in place of its RF source.
 
     ``options`` (``SOLVER_OPTIONS`` by default) is the deck's ``.options``
     card, placed before ``.temp``; an empty mapping adds no card.
     """
     k = ka4()
-    lines = v5().deck_body(pin_dbm).split("\n")
-    sources = [i for i, line in enumerate(lines) if line.startswith("vrf ")]
-    if len(sources) != 1:
-        raise ValueError(f"V5 fixture has {len(sources)} 'vrf' sources, expected 1")
     v_oc = k.source_oc_amplitude_v(pin_dbm)
     f1 = runner.source_frequency(k.F_RF1, 1e9)
     f2 = runner.source_frequency(k.F_RF2, 1e9)
-    lines[sources[0]] = (f"vrf1 srcrf srcmid SIN(0 {v_oc:.12g} {f1}g)\n"
-                         f"vrf2 srcmid 0 SIN(0 {v_oc:.12g} {f2}g)")
-    # V5's header comments describe its single tone; replace them.
-    rest = [line for line in lines if not line.startswith("*")]
-    card = runner.options_card(SOLVER_OPTIONS if options is None else options).rstrip("\n")
-    if card:
-        temps = [i for i, line in enumerate(rest) if line.startswith(".temp ")]
-        if len(temps) != 1:
-            raise ValueError(f"V5 fixture has {len(temps)} '.temp' cards, expected 1")
-        rest.insert(temps[0], card)
-    header = [f"* B-IP3 on design/mixer.spice, typ corner (simulated; a reading, no row claim).",
+    sources = (f"vrf1 srcrf srcmid SIN(0 {v_oc:.12g} {f1}g)\n"
+               f"vrf2 srcmid 0 SIN(0 {v_oc:.12g} {f2}g)")
+    header = (f"* B-IP3 on design/mixer.spice, typ corner (simulated; a reading, no row claim).\n"
               f"* RF: two series tones, {pin_dbm:g} dBm available per tone from {runner.RS_RF:g} ohm "
-              f"({v_oc * 1e3:.9g} mV peak each, open circuit): bins {k.BIN_RF1} and {k.BIN_RF2}.",
-              f"* LO: R3 differential sine at bin {runner.BIN_LO}. IF: R9 load across IF_P / IF_N."]
-    return "\n".join(header + rest)
+              f"({v_oc * 1e3:.9g} mV peak each, open circuit): bins {k.BIN_RF1} and {k.BIN_RF2}.\n"
+              f"* LO: R3 differential sine at bin {runner.BIN_LO}. IF: R9 load across IF_P / IF_N.\n")
+    return v5().deck_body(pin_dbm, source_lines=sources, header=header,
+                          options=SOLVER_OPTIONS if options is None else options)
 
 
 def compose_deck(pin_dbm, dt_s, samples, options=None):

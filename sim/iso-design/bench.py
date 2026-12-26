@@ -211,18 +211,18 @@ def fixture_body(run):
 
 
 def design_body(run):
-    """The V5 fixture at the protocol plan; ``rfoff`` silences the RF source."""
+    """The V5 fixture at the protocol plan; ``rfoff`` renders its RF source silent.
+
+    A silent source keeps the 50 ohm termination, and the fixture's header
+    still states the drive of the ``rfon`` run, so the comment says it is
+    absent here.
+    """
     design = v5()
-    body = design.deck_body(design.NOMINAL_DBM)
     if run == "rfon":
-        return body
-    lines = body.split("\n")
-    hits = [i for i, line in enumerate(lines) if line.startswith("vrf srcrf 0 SIN(")]
-    if len(hits) != 1:
-        raise RuntimeError("V5 fixture: expected exactly one RF source line to silence")
-    lines[hits[0]] = "vrf srcrf 0 0"
-    lines.insert(hits[0], "* B-ISO rfoff: the RF source is silent (terminated); the RF drive above is absent.")
-    return "\n".join(lines)
+        return design.deck_body(design.NOMINAL_DBM)
+    silent = ("* B-ISO rfoff: the RF source is silent (terminated); the RF drive above is absent.\n"
+              "vrf srcrf 0 0")
+    return design.deck_body(design.NOMINAL_DBM, source_lines=silent)
 
 
 def control_block(run, dt_s, stem, prelude="", post=""):
