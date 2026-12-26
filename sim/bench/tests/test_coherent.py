@@ -89,6 +89,13 @@ class TestDftAmplitude(unittest.TestCase):
         self.assertEqual([line for line in text.splitlines() if line.startswith("linearize")],
                          ["linearize np=8 v(a)", "linearize np=8 v(b)"] * 2)
 
+    def test_two_window_fft_reads_both_windows_from_a_one_shot_iterator(self):
+        reads = (("a", {"a": 64}), ("b", {"b": 16000}))
+        for phase in (False, True):
+            with self.subTest(phase=phase):
+                self.assertEqual(coherent.two_window_fft(8, iter(reads), phase=phase),
+                                 coherent.two_window_fft(8, reads, phase=phase))
+
     def test_deck_recipe_names_the_saved_vectors_and_files(self):
         rendered = coherent.DECK_RECIPE.format(tstep="1", tstop="2", tstart="0.5", n_full=8,
                                                vectors="v(a) v(b)", wrdata="wrdata a.txt v(a)\nwrdata b.txt v(b)")

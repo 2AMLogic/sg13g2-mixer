@@ -106,8 +106,10 @@ def two_window_fft(n_window, reads, phase=False):
     names them, in the order given) is delegated to :func:`window_fft`
     for every window of :data:`WINDOWS`, window by window: the ``w1`` of
     every pair, then the ``w2`` of every pair. The labels are
-    ``a_<window>_<name>``.
+    ``a_<window>_<name>``. ``reads`` may be any iterable, a one-shot
+    iterator included: it is consumed once, before the first window.
     """
+    reads = tuple(reads)
     return "".join(window_fft(node, bins, n_window, window, index * n_window, phase=phase)
                    for index, window in enumerate(WINDOWS) for node, bins in reads)
 
