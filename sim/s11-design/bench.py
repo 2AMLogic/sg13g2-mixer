@@ -186,8 +186,8 @@ def control_block(rf_bin, dt_s, stem, prelude="", post=""):
     """The M1 record of both wave nodes, their reads in both windows, and the extras."""
     record, n_window = runner.record_block(
         dt_s, "v(a) v(b)", f"wrdata {stem}-a.txt v(a)\nwrdata {stem}-b.txt v(b)")
-    reads = "".join(coherent.window_fft(node, {node: rf_bin}, n_window, window, start, phase=True)
-                    for window, start in (("w1", 0), ("w2", n_window)) for node in ("a", "b"))
+    reads = coherent.two_window_fft(n_window, tuple((node, {node: rf_bin}) for node in ("a", "b")),
+                                    phase=True)
     return f".control\nset numdgt=10\n{prelude}{record}{reads}{post}.endc\n"
 
 

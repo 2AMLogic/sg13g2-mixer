@@ -45,6 +45,9 @@ Deck half
     :func:`window_fft` reads the bins; with ``phase`` it also prints
     ``ph(v(x))[k]`` (radians, referenced to the window's first sample like
     the Python half) for the benches that divide two tones.
+    :func:`two_window_fft` is the protocol's schedule on top of it: every
+    record is read twice, the analysis window and the following window,
+    and only it pairs a window's label with the index it starts at.
 """
 
 from __future__ import annotations
@@ -86,6 +89,27 @@ def window_fft(node, bins, n_window, window, start_index, phase=False):
         if phase:
             lines.extend((f"let {label}_ph = ap[{index}]", f"print {label}_ph"))
     return "\n".join(lines) + "\n"
+
+
+WINDOWS = ("w1", "w2")
+"""The record's two windows in order: the analysis window, from the record's
+first sample, and the following window of the same length. Window ``i``
+starts ``i * n_window`` samples into the uniform record, which is also how
+the Python half slices it (``runner.windows``).
+"""
+
+
+def two_window_fft(n_window, reads, phase=False):
+    """Read the named bins from both windows of the saved uniform plot.
+
+    Each ``(node, bins)`` pair in ``reads`` (both as :func:`window_fft`
+    names them, in the order given) is delegated to :func:`window_fft`
+    for every window of :data:`WINDOWS`, window by window: the ``w1`` of
+    every pair, then the ``w2`` of every pair. The labels are
+    ``a_<window>_<name>``.
+    """
+    return "".join(window_fft(node, bins, n_window, window, index * n_window, phase=phase)
+                   for index, window in enumerate(WINDOWS) for node, bins in reads)
 
 
 def dft_phasor(samples, bin_index):

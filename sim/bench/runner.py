@@ -122,9 +122,8 @@ def render_deck(bins, body, node, dt_s, samples_path):
     spaces.
     """
     control, n_window = record_block(dt_s, f"v({node})", f"wrdata {samples_path} v({node})")
-    first = coherent.window_fft(node, bins, n_window, "w1", 0)
-    following = coherent.window_fft(node, bins, n_window, "w2", n_window)
-    return f"{body}\n.control\n{control}{first}{following}.endc\n.end\n"
+    reads = coherent.two_window_fft(n_window, ((node, bins),))
+    return f"{body}\n.control\n{control}{reads}.endc\n.end\n"
 
 
 def _real_error(text, needle):

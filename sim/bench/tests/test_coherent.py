@@ -67,6 +67,28 @@ class TestDftAmplitude(unittest.TestCase):
                          "let am = mag(v(if))\nlet ap = ph(v(if))\nlet a_w1_if = am[64]\nprint a_w1_if\n"
                          "let a_w1_if_ph = ap[64]\nprint a_w1_if_ph\n")
 
+    def test_two_window_fft_is_the_single_read_in_both_windows(self):
+        pair = (("if", {"if": 64}),)
+        self.assertEqual(coherent.two_window_fft(8, pair),
+                         coherent.window_fft("if", {"if": 64}, 8, "w1", 0)
+                         + coherent.window_fft("if", {"if": 64}, 8, "w2", 8))
+        self.assertEqual(coherent.two_window_fft(8, pair, phase=True),
+                         coherent.window_fft("if", {"if": 64}, 8, "w1", 0, phase=True)
+                         + coherent.window_fft("if", {"if": 64}, 8, "w2", 8, phase=True))
+
+    def test_two_window_fft_finishes_a_window_before_the_next_node(self):
+        """Several nodes keep their order inside each window: every ``w1``
+        read, then every ``w2`` read (B-S11 and B-ISO read two nodes)."""
+        reads = (("a", {"a": 64}), ("b", {"b": 16000}))
+        text = coherent.two_window_fft(8, reads, phase=True)
+        self.assertEqual([line.split()[1] for line in text.splitlines() if line.startswith("print ")],
+                         ["a_w1_a", "a_w1_a_ph", "a_w1_b", "a_w1_b_ph",
+                          "a_w2_a", "a_w2_a_ph", "a_w2_b", "a_w2_b_ph"])
+        self.assertEqual([line for line in text.splitlines() if line.startswith("let lin-tstart")],
+                         ["let lin-tstart = time[0]"] * 2 + ["let lin-tstart = time[8]"] * 2)
+        self.assertEqual([line for line in text.splitlines() if line.startswith("linearize")],
+                         ["linearize np=8 v(a)", "linearize np=8 v(b)"] * 2)
+
     def test_deck_recipe_names_the_saved_vectors_and_files(self):
         rendered = coherent.DECK_RECIPE.format(tstep="1", tstop="2", tstart="0.5", n_full=8,
                                                vectors="v(a) v(b)", wrdata="wrdata a.txt v(a)\nwrdata b.txt v(b)")
