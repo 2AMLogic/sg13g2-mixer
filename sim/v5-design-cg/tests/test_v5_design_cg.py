@@ -128,6 +128,26 @@ class DeckTests(unittest.TestCase):
         self.assertIn("Venable VBIAS_EN 0 0.5",
                       bench.compose_deck(-40.0, runner.DT_S, "s.txt", vbias_en_v=0.5))
 
+    def test_render_inputs_replace_their_own_cards_and_nothing_else(self):
+        """``source_lines``, ``header`` and ``options`` land where V5 renders its own cards;
+        every other card is the default deck's, and an empty mapping adds no card."""
+        first_lib = ".lib models/cornerHBT.lib hbt_typ"
+        default = bench.deck_body(-40.0).split("\n")
+        rendered = bench.deck_body(-40.0, source_lines="vrf1 a b SIN(0 1 2g)\nvrf2 b 0 SIN(0 1 3g)",
+                                   header="* a supplied header.\n", options={"reltol": "1e-4"}).split("\n")
+        self.assertEqual(rendered[:rendered.index(first_lib)], ["* a supplied header."])
+        at = rendered.index(".options reltol=1e-4")
+        self.assertEqual(rendered[at - 1:at + 2], [".include mixer.spice", ".options reltol=1e-4", ".temp 27"])
+        at = rendered.index("vrf1 a b SIN(0 1 2g)")
+        self.assertEqual(rendered[at - 1:at + 3],
+                         ["Venable VBIAS_EN 0 0.63", "vrf1 a b SIN(0 1 2g)", "vrf2 b 0 SIN(0 1 3g)", "rsrf srcrf RF 50"])
+
+        def rest(lines):
+            return [line for line in lines[lines.index(first_lib):] if not line.startswith(("vrf", ".options"))]
+
+        self.assertEqual(rest(rendered), rest(default))
+        self.assertEqual(bench.deck_body(-40.0, options={}), bench.deck_body(-40.0))
+
     def test_dump_deck_matches_retry_discard(self):
         self.assertIn("tran 1.25e-11 2.62144e-05 1.31072e-05 1.25e-11",
                       dump_deck("--dump-deck", "--discard-windows", "2"))

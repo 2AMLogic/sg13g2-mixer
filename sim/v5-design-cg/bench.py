@@ -136,11 +136,21 @@ def leg_tag(dbm, leg):
     return f"m{abs(dbm):g}-{leg}"
 
 
-def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V):
+def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
+              source_lines=None, header=None, options=None):
     """The DUT fixture at one RF/LO bin plan; ``lo_side_v`` of 0 leaves the LO off.
 
     ``plan`` defaults to the protocol's mid-band point (RF at bin 16 000,
     LO at bin 15 936); B-S11 retunes both to keep f_IF at bin 64.
+
+    A bench built on this fixture selects its own cards when the deck is
+    rendered, rather than rewriting the text afterwards. Each keyword-only
+    input defaults to what V5 itself renders: ``source_lines`` replaces the
+    one RF source card, in place (B-ISO's silent source, B-IP3's two series
+    tones); ``header`` is the leading comment block, newline-terminated
+    (B-IP3's own); ``options`` is a solver-settings mapping rendered as the
+    ``.options`` card before ``.temp`` through ``runner.options_card``, so
+    an empty mapping adds no card.
     """
     plan = Plan(runner.BIN_RF, runner.BIN_LO) if plan is None else plan
     _RF_GHZ = runner.source_frequency(plan.rf_bin * runner.BIN_HZ, 1e9)
@@ -158,21 +168,26 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V):
                       f"rlop lop LO_P {runner.RS_RF:g}\n"
                       f"vlon lon 0 SIN({LO_COMMON_MODE_V} -{lo_side_v:.7g} {_LO_GHZ}g)\n"
                       f"rlon lon LO_N {runner.RS_RF:g}\n")
-    return f"""* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).
-* RF: {dbm:g} dBm available from {runner.RS_RF:g} ohm single-ended ({rf_open_circuit_v(dbm) * 1e3:.9g} mV peak, open circuit)
-*     at f_RF = {_RF_GHZ} GHz (bin {plan.rf_bin}). No balun: the single-ended RF pin drives the
-*     on-chip active phase splitter (spec/decision-records/0006).
-{_LO_COMMENT}* IF: R9 load {runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF across IF_P / IF_N; IF tone at bin {runner.BIN_IF}.
-* {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.
-.lib models/cornerHBT.lib {CORNER['hbt']}
+    if header is None:
+        header = (f"* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).\n"
+                  f"* RF: {dbm:g} dBm available from {runner.RS_RF:g} ohm single-ended ({rf_open_circuit_v(dbm) * 1e3:.9g} mV peak, open circuit)\n"
+                  f"*     at f_RF = {_RF_GHZ} GHz (bin {plan.rf_bin}). No balun: the single-ended RF pin drives the\n"
+                  f"*     on-chip active phase splitter (spec/decision-records/0006).\n"
+                  f"{_LO_COMMENT}"
+                  f"* IF: R9 load {runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF across IF_P / IF_N; IF tone at bin {runner.BIN_IF}.\n"
+                  f"* {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.\n")
+    if source_lines is None:
+        source_lines = f"vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)"
+    _OPTIONS = runner.options_card(options)
+    return f"""{header}.lib models/cornerHBT.lib {CORNER['hbt']}
 .lib models/cornerMOSlv.lib {CORNER['mos']}
 .lib models/cornerRES.lib {CORNER['res']}
 .lib models/cornerCAP.lib {CORNER['cap']}
 .include mixer.spice
-.temp {CORNER['temp_c']}
+{_OPTIONS}.temp {CORNER['temp_c']}
 Vsupply VDD 0 {VDD_V}
 Venable VBIAS_EN 0 {vbias_en_v:g}
-vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)
+{source_lines}
 rsrf srcrf RF {runner.RS_RF:g}
 {_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
 Cload IF_P IF_N {runner.C_LOAD * 1e12:g}p
