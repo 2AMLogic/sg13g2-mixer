@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -84,6 +86,42 @@ class Sweep(unittest.TestCase):
         out, _ = bench.run_sweep(cubic(-30000.0), 0.0)
         self.assertEqual((out["status"], out["p1db"]), ("reference_failed", None))
 
+    def test_reference_checks_every_step_and_window_before_sweeping(self):
+        v5 = bench.v5_reference()["cg_db"]
+        for axis in ("s2", "w2", "s2/w2"):
+            with self.subTest(axis=axis):
+                def measure(requests):
+                    result = {}
+                    for dbm, step in requests:
+                        self.assertIn(dbm, (bench.REF_DBM, bench.REF_LOW_DBM))
+                        gains = []
+                        for window in ("w1", "w2"):
+                            shifted = axis in (step, window, f"{step}/{window}")
+                            delta = 0.23 if shifted else 0.15
+                            gains.append(v5 + delta if dbm == bench.REF_LOW_DBM else v5)
+                        result[dbm, step] = reading(*gains)
+                    return result
+
+                out, readings = bench.run_sweep(measure, -32, jobs=10, v5_cg_db=v5)
+                self.assertEqual((out["status"], out["p1db"]), ("reference_failed", None))
+                self.assertIsNone(out["bracket_dbm"])
+                self.assertEqual(len(readings), 4)
+                self.assertEqual(len(out["failures"]), 1 if axis == "s2/w2" else 2)
+                deltas = out["reference"]["low_drive_deltas_db"]
+                for step in ("s1", "s2"):
+                    for window in ("w1", "w2"):
+                        expected = 0.23 if axis in (step, window, f"{step}/{window}") else 0.15
+                        self.assertAlmostEqual(deltas[step][window], expected)
+                self.assertAlmostEqual(out["reference"]["low_drive_delta_db"], 0.23)
+
+    def test_reference_rejects_the_limit(self):
+        def measure(requests):
+            return {(dbm, step): reading(bench.REF_MAX_DB if dbm == bench.REF_LOW_DBM else 0)
+                    for dbm, step in requests}
+
+        out, _ = bench.run_sweep(measure, -39)
+        self.assertEqual((out["status"], out["p1db"]), ("reference_failed", None))
+
     def test_crossing_requires_own_reference_and_convergence_in_both_windows_and_steps(self):
         def sweep(shifted, change, ref_offset=0):
             def measure(requests):
@@ -156,6 +194,27 @@ class Sweep(unittest.TestCase):
                         self.assertIn("timestep too small", stopped["reason"])
                     if jobs == 10:
                         self.assertIn((-30, bench.FULL), readings)
+
+    def test_slow_higher_drive_does_not_block_bracket_confirmation(self):
+        confirmed = threading.Event()
+
+        def simulate(dbm, step, cap):
+            if (dbm, step) == (-31, bench.FULL) and not confirmed.wait(cap):
+                raise bench.runner.CapExceeded("design-m31-s1", cap, cap)
+            if (dbm, step) == (-32, bench.HALF):
+                confirmed.set()
+            return reading({-33: -0.6, -32: -1.2}.get(dbm, 0))
+
+        with tempfile.TemporaryDirectory() as work:
+            legs = bench.Legs("ngspice", work, 1200, 10, "design", bench.design_deck,
+                              say=lambda _: None, deadline=time.monotonic() + 2)
+            with mock.patch.object(legs, "one", simulate):
+                out, readings = bench.run_sweep(legs, -30, jobs=10)
+        self.assertEqual(out["status"], "crossing")
+        self.assertEqual(out["bracket_dbm"], [-33, -32])
+        self.assertIn((-33, bench.HALF), readings)
+        self.assertIn((-32, bench.HALF), readings)
+        self.assertIn((-31, bench.FULL), readings)
 
     def test_required_half_step_timeout_keeps_the_speculative_failure(self):
         def simulate(dbm, step, cap):

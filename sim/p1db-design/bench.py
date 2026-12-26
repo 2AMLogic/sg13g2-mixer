@@ -64,6 +64,7 @@ A_LO, K_MULT, R_IN = 0.2236, 1.0, 50.0
 V5_RECORD = "sim/v5-design-cg/records/2026-12-24T114707828947Z-v5.json"
 IF_NODE, IF_BIN = "ifd", {"if": runner.BIN_IF}
 FULL, HALF = "s1", "s2"
+WINDOWS = ("w1", "w2")
 EXIT_STOPPED = 2
 
 _v5 = None
@@ -161,7 +162,7 @@ def leg_tag(group, dbm, leg):
 def grade_leg(log_prints, samples, n_window, dbm, where):
     """The IF reading of one leg in both windows: M1 and the following window."""
     peaks, failures = {}, []
-    for window, part in zip(("w1", "w2"), runner.windows(samples, n_window)):
+    for window, part in zip(WINDOWS, runner.windows(samples, n_window)):
         peaks[window] = {"deck": runner.finite(log_prints[f"a_{window}_if"]),
                          "python": coherent.dft_amplitude(part, runner.BIN_IF)}
     if any(value <= 0 for methods in peaks.values() for value in methods.values()):
@@ -245,7 +246,7 @@ class Legs:
                 "step": leg, "wall_s": wall, "reason": reason}
 
     def __call__(self, requests):
-        """Return each leg's reading or stop diagnostic, keyed by drive and step."""
+        """Measure a standalone batch, returning results in request order."""
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
             return dict(zip(requests, pool.map(self.attempt, requests)))
 
@@ -262,7 +263,30 @@ def interpolate(low_dbm, low_drop, high_dbm, high_drop):
 
 def halving_delta_db(full, half):
     return max(abs(runner.db20(full["if_peak_v"][w][k] / half["if_peak_v"][w][k]))
-               for w in ("w1", "w2") for k in ("deck", "python"))
+               for w in WINDOWS for k in ("deck", "python"))
+
+
+def check_reference(readings, v5_cg_db):
+    """Validate the small-signal gain used by each crossing calculation."""
+    deltas, failures = {}, []
+    for step in (FULL, HALF):
+        high = readings[REF_DBM, step]["cg_db"]
+        low = readings[REF_LOW_DBM, step]["cg_db"]
+        deltas[step] = {}
+        for window in WINDOWS:
+            delta = abs(high[window] - low[window])
+            deltas[step][window] = delta
+            if not delta < REF_MAX_DB:
+                failures.append(f"-40 vs -46 dBm {step}/{window}: {delta:.4f} dB >= {REF_MAX_DB}")
+
+    reference = readings[REF_DBM, FULL]["cg_db"]["w1"]
+    v5_delta = None if v5_cg_db is None else abs(reference - v5_cg_db)
+    if v5_delta is not None and not v5_delta < REF_MAX_DB:
+        failures.append(f"-40 dBm vs V5: {v5_delta:.4f} dB >= {REF_MAX_DB}")
+    return {"cg_ref_db": reference, "cg_low_drive_db": readings[REF_LOW_DBM, FULL]["cg_db"]["w1"],
+            "low_drive_deltas_db": deltas,
+            "low_drive_delta_db": max(max(row.values()) for row in deltas.values()),
+            "v5_cg_db": v5_cg_db, "v5_delta_db": v5_delta, "limit_db": REF_MAX_DB}, failures
 
 
 def check_crossing(readings, low, high):
@@ -270,7 +294,7 @@ def check_crossing(readings, low, high):
     candidates, failures = {}, []
     for leg in (FULL, HALF):
         candidates[leg] = {}
-        for window in ("w1", "w2"):
+        for window in WINDOWS:
             ref = readings[REF_DBM, leg]["cg_db"][window]
             drops = [ref - readings[d, leg]["cg_db"][window] for d in (low, high)]
             crossing = None
@@ -285,7 +309,7 @@ def check_crossing(readings, low, high):
         for figure in ("input_available_dbm", "if_output_dbm"):
             following = max(abs(row["w1"][figure] - row["w2"][figure]) for row in candidates.values())
             halving = max(abs(candidates[FULL][w][figure] - candidates[HALF][w][figure])
-                          for w in ("w1", "w2"))
+                          for w in WINDOWS)
             deltas[figure] = {"following_window_db": following, "step_halving_db": halving}
             failures += convergence.convergence_failures(following, halving, name=f"P1dB {figure}")
     return {"candidates": candidates, "max_deltas_db": deltas}, failures
@@ -298,24 +322,34 @@ class RequiredLegsStopped(Exception):
         self.legs = legs
 
 
-def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
-    """B-P1 on whatever ``measure(requests)`` simulates.
+def run_sweep(measure, bound_dbm, *, jobs=None, v5_cg_db=None):
+    """B-P1 with simulator legs or a batch function ``measure(requests)``.
 
     ``status`` is one of ``crossing``, ``not_reached`` (the sweep completed to
     its bound), ``reference_failed``, ``gate_failed``, ``simulator_failed`` or ``cap_exceeded``.
     ``p1db`` is present only for ``crossing``.
     """
-    readings, stopped = {}, {}
+    if jobs is None:
+        jobs = measure.jobs if isinstance(measure, Legs) else 1
+    readings, stopped, pending = {}, {}, {}
+    launched = []
     out = {"status": None, "bound_dbm": bound_dbm, "bracket_dbm": None, "p1db": None, "failures": []}
 
-    def collect(requests):
-        pending = [r for r in requests if r not in readings and r not in stopped]
-        for key, result in measure(pending).items():
-            if "reason" in result:
-                stopped[key] = result
-                out.setdefault("stopped_legs", []).append(result)
-            else:
-                readings[key] = result
+    def store(key, result):
+        if "reason" in result:
+            stopped[key] = result
+        else:
+            readings[key] = result
+
+    def launch(requests):
+        keys = [key for key in requests if key not in readings]
+        launched.extend(keys)
+        if isinstance(measure, Legs):
+            for key in keys:
+                pending[key] = pool.submit(measure.attempt, key)
+        else:
+            for key, result in measure(keys).items():
+                store(key, result)
 
     def stop(status, failures):
         out.update(status=status, failures=failures)
@@ -323,6 +357,9 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
 
     def required_failures(*keys):
         """Check only the legs required for the current decision."""
+        for key in keys:
+            if key in pending:
+                store(key, pending.pop(key).result())
         blocked = [stopped[key] for key in keys if key in stopped]
         if blocked:
             raise RequiredLegsStopped(blocked)
@@ -334,7 +371,7 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
     def halve(*drives):
         """Step halving at ``drives``; records each delta, returns failures."""
         keys = [(dbm, HALF) for dbm in drives]
-        collect(keys)
+        launch(keys)
         failures = required_failures(*keys)
         for dbm in drives:
             if readings[dbm, FULL]["cg_db"] and readings[dbm, HALF]["cg_db"]:
@@ -343,25 +380,17 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
                 failures += convergence.convergence_failures(0.0, delta, name=f"{dbm:g} dBm")
         return failures
 
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=jobs)
     try:
         refs = (REF_DBM, REF_LOW_DBM)
         keys = [(dbm, FULL) for dbm in refs]
-        collect(keys)
+        launch(keys)
         failures = required_failures(*keys)
         if not failures:
             failures = halve(*refs)
         if failures:
             return stop("reference_failed", failures)
-        reference = gain(REF_DBM)
-        check = {"cg_ref_db": reference, "cg_low_drive_db": gain(REF_LOW_DBM),
-                 "low_drive_delta_db": abs(reference - gain(REF_LOW_DBM)),
-                 "v5_cg_db": v5_cg_db,
-                 "v5_delta_db": None if v5_cg_db is None else abs(reference - v5_cg_db),
-                 "limit_db": REF_MAX_DB}
-        out["reference"] = check
-        for key, label in (("low_drive_delta_db", "-40 vs -46 dBm"), ("v5_delta_db", "-40 dBm vs V5")):
-            if check[key] is not None and not check[key] < REF_MAX_DB:
-                failures.append(f"{label}: {check[key]:.4f} dB >= {REF_MAX_DB}")
+        out["reference"], failures = check_reference(readings, v5_cg_db)
         if failures:
             return stop("reference_failed", failures)
 
@@ -370,13 +399,15 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
         previous = REF_DBM
         for start in range(0, len(drives), jobs):
             batch = drives[start:start + jobs]
-            collect([(dbm, FULL) for dbm in batch])
+            launch([(dbm, FULL) for dbm in batch])
             for dbm in batch:
+                # Consume in drive order. Idle workers can confirm the first
+                # bracket while higher drives are still running.
                 failures = required_failures((dbm, FULL))
                 if failures:
                     return stop("gate_failed", failures)
                 # The first threshold reached in either window fixes the candidate bracket.
-                if all(gain(REF_DBM, w) - gain(dbm, w) < DROP_DB for w in ("w1", "w2")):
+                if all(gain(REF_DBM, w) - gain(dbm, w) < DROP_DB for w in WINDOWS):
                     previous = dbm
                     continue
                 out["bracket_dbm"] = [previous, dbm]
@@ -389,7 +420,7 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
                     return stop("gate_failed", failures)
                 candidates = check["candidates"]
                 out["p1db"] = {
-                    **candidates[FULL]["w1"], "cg_at_p1db_db": reference - DROP_DB,
+                    **candidates[FULL]["w1"], "cg_at_p1db_db": gain(REF_DBM) - DROP_DB,
                     "input_available_dbm_halved_step": candidates[HALF]["w1"]["input_available_dbm"],
                     "local_slope_db_per_db": (gain(previous) - gain(dbm)) / (dbm - previous),
                 }
@@ -406,6 +437,13 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
         out.setdefault("stopped_legs", []).append(
             {"tag": exc.tag, "status": "cap_exceeded", "wall_s": exc.wall_s, "reason": str(exc)})
         return stop("cap_exceeded", [str(exc)])
+    finally:
+        # Keep every launched leg, including diagnostic results above the bracket.
+        pool.shutdown()
+        for key, future in pending.items():
+            store(key, future.result())
+        if stopped:
+            out["stopped_legs"] = [stopped[key] for key in launched if key in stopped]
 
 
 # --- record ------------------------------------------------------------------

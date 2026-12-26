@@ -14,10 +14,13 @@ R9 load over RF available power. RF is a 50 Ω single-ended source at bin
 total) at bin 15 936. One procedure (`run_sweep`) serves the known answer and
 the design:
 
-1. Read −40 and −46 dBm at both steps. The two gains must differ by < 0.2 dB.
-   On the design, −40 dBm must also reproduce the same-netlist V5 record
-   within 0.2 dB (the netlist hash is compared first). A failed check stops
-   the sweep with no P1dB.
+1. Read −40 and −46 dBm at both steps. In each window at each step, the
+   two gains must differ by < 0.2 dB. `reference.low_drive_deltas_db` records
+   all four absolute differences by step and window. `low_drive_delta_db`
+   gives the largest. On the design, the full-step first window at −40 dBm
+   must also reproduce the same-netlist V5 gain within 0.2 dB (the netlist
+   hash is compared first). A failed check stops the sweep before any higher
+   drive runs and leaves P1dB unset.
 2. Step up by 1 dB from −40 dBm. Compare each window’s gain with its own
    −40 dBm reference. The first 1 dB drop in either window sets the candidate
    bracket. Both windows must cross in that bracket. Interpolate linearly in
@@ -35,10 +38,12 @@ Each leg is gated on M1 (deck FFT against Python DFT, < 0.05 dB) and M4
 `gate_failed`, `simulator_failed` or `cap_exceeded`. Only `crossing` carries a P1dB; nothing is
 extrapolated. With `--jobs N` the drives run N at a time, so a few drives
 past the bracket may be evaluated. A simulator failure or timeout at a higher
-drive stays in `stopped_legs` as a diagnostic. The bench checks the required
-bracket endpoints within the remaining budget. Each endpoint’s
-`model_window_at_bracket` label is `outside` if either timestep reports an
-excursion. The drive record retains both steps’ device readings.
+drive stays in `stopped_legs` as a diagnostic. The bench reads results in
+drive order and sends the bracket endpoints to available workers as soon
+as it finds the first crossing, even if higher drives are still running.
+Each endpoint’s `model_window_at_bracket` label is `outside` if either
+timestep reports an excursion. The drive record retains both steps’ device
+readings.
 
 **Pin swing convention:** peak swing = (max − min) / 2 over the analysis
 window on the simulator's own time points, for IF_P, IF_N and the
@@ -139,7 +144,8 @@ in [#246](https://github.com/2AMLogic/sg13g2-mixer/issues/246).
 | -40 | 12.5 | 6.804 | 140.97 | 140.97 | 0.359 | 181.6 |
 
 At −40 dBm the full-step gain matches the same-netlist V5 reference to
-0.0001 dB. The −40 and −46 dBm gains differ by 0.0234 dB. At both drives,
-the switching quad drops below the HBT model window’s 0.4 V VCE limit.
+0.0001 dB. In the first full-step window the −40 and −46 dBm gains differ
+by 0.0234 dB. At both drives, the switching quad drops below the HBT model
+window’s 0.4 V VCE limit.
 
 `design-m40-s2` stopped after 91.69 s. `design-m46-s2` had no time left to launch.
