@@ -152,8 +152,13 @@ def coherence_tones_hz() -> dict[str, float]:
     }
 
 
-def deck_body(pin_dbm: float, *, case: str = "nominal") -> str:
-    """Render the behavioural KA4 netlist body for one per-tone drive level."""
+def deck_body(pin_dbm: float, *, case: str = "nominal", options=None) -> str:
+    """Render the behavioural KA4 netlist body for one per-tone drive level.
+
+    ``options`` is a solver-settings mapping (``{"reltol": "1e-4"}``); it
+    becomes the deck's ``.options`` card, so a bench that runs this known
+    answer with its own solver settings validates them on the same footing.
+    """
     if case not in CASE_A3:
         raise ValueError(f"unknown KA4 case {case!r}; expected one of {tuple(CASE_A3)}")
     v_oc = source_oc_amplitude_v(pin_dbm)
@@ -176,7 +181,7 @@ def deck_body(pin_dbm: float, *, case: str = "nominal") -> str:
 * DUT: cubic y = ({POLY_A1:g})*x + ({a3:g})*x^3 on V(rf), followed by ideal multiplier
 *     v(if) = {K_MULT:g}*V(nl)*V(lo) across R9 load ({runner.R_LOAD / 1e3:g} kohm || {runner.C_LOAD * 1e12:g} pF).
 * No PDK, no HBT models. SSB (no image tones).
-vrf1 srcrf mid SIN(0 {v_oc:.12g} {_RF1_GHZ}g)
+{runner.options_card(options)}vrf1 srcrf mid SIN(0 {v_oc:.12g} {_RF1_GHZ}g)
 vrf2 mid 0 SIN(0 {v_oc:.12g} {_RF2_GHZ}g)
 rsrf srcrf rf {runner.RS_RF:g}
 rin rf 0 {R_IN:g}
@@ -207,7 +212,20 @@ def parse_args(argv=None):
         default=PIN_SWEEP_DBM[0],
         help="per-tone available RF drive in dBm used with --dump-deck",
     )
-    return ap.parse_args(argv)
+    ap.add_argument(
+        "--options",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE[,NAME=VALUE]",
+        help="solver settings for the deck's .options card, replacing ngspice's defaults "
+             "(repeatable); the record states them",
+    )
+    args = ap.parse_args(argv)
+    try:
+        args.solver_options = runner.parse_options(args.options)
+    except ValueError as exc:
+        ap.error(str(exc))
+    return args
 
 
 def _positive_tones(readings, tones):
@@ -320,7 +338,8 @@ def main(argv=None):
     args = parse_args(argv)
 
     if args.dump_deck:
-        return runner.dump_deck(BINS, deck_body(args.pin_dbm, case=args.case), "if")
+        return runner.dump_deck(
+            BINS, deck_body(args.pin_dbm, case=args.case, options=args.solver_options), "if")
 
     if not runner.coherence_gate("KA4", coherence_tones_hz()):
         return 1
@@ -332,7 +351,7 @@ def main(argv=None):
     for pin_dbm in PIN_SWEEP_DBM:
         step_dir = os.path.join(args.workdir, f"{args.case}-pin_{pin_dbm:g}dbm")
         os.makedirs(step_dir, exist_ok=True)
-        body = deck_body(pin_dbm, case=args.case)
+        body = deck_body(pin_dbm, case=args.case, options=args.solver_options)
         sweep_runs[pin_dbm] = runner.two_step_run(args.ngspice, body, BINS, "if", step_dir)
 
     t_post = time.monotonic()
@@ -527,6 +546,8 @@ def main(argv=None):
         if args.case == "nominal"
         else f"sim/ka4-polynomial-iip3/run.sh --case {args.case}"
     )
+    for name, value in args.solver_options.items():
+        command += f" --options {name}={value}"
     leg, window, method = failed_paths[0] if failed_paths else ("s1", "w1", "python_dft_v")
     summary = _summarize_fit(fits[leg][window][method], iip3_exp_dbm)
     summary["path"] = f"{leg}/{window}/{method}"
@@ -599,6 +620,7 @@ def main(argv=None):
             ),
             "sideband": "SSB (image tones absent)",
             "polynomial": poly_info,
+            "solver_options": args.solver_options,
         },
         "expected": {
             **expected,

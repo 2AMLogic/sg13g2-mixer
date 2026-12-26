@@ -8,6 +8,8 @@
   "cold_start": "PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/ip3-design/run.sh",
   "entrypoint": "sim/ip3-design/bench.py",
   "deck_dump": "python3 sim/ip3-design/bench.py --dump-deck [--pin-dbm DBM]",
+  "solver_options": ".options reltol=1e-4 on every deck a reading runs, the KA4 known answer included (sim/ip3-design/README.md, Solver settings)",
+  "diagnostic": "PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/ip3-design/run.sh --solver-sweep default reltol=1e-4: both protocol steps at one drive level under each setting in turn; records/<UTC-timestamp>-solver.json carries their step-halving deltas and no IIP3",
   "records_dir": "sim/ip3-design/records",
   "wall_clock_cap": "20 min per ngspice leg (sim/ip3-design/README.md, stated before the first launch)"
 }

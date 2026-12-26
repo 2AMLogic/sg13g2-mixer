@@ -1,8 +1,12 @@
 """B-IP3 bench grading on synthetic tones (no PDK, no simulator)."""
+import contextlib
 import importlib.util
+import io
 import json
 import math
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -126,11 +130,117 @@ def synthetic_leg(pin, leg, **kwargs):
             prints[f"a_{window}_{name}"] = coherent.dft_amplitude(samples, index)
         prints[f"a_{window}_lo"] = coherent.dft_amplitude(lo, SMALL_LO)
     return {"pin_dbm": pin, "leg": leg, "dt_s": runner.leg_steps()[leg], "n_window": N, "wall_s": 1.0,
-            "prints": prints, "samples": samples * 2, "lo_samples": lo * 2, "deck_sha256": "sha256:0"}
+            "prints": prints, "samples": samples * 2, "lo_samples": lo * 2, "raw_time_points": float(2 * N),
+            "deck_sha256": "sha256:0"}
 
 
 CONTEXT = {"cap_s": 1200.0, "toolchain": {"design": {"mixer.spice": "sha256:0"}},
            "known_answer": {"pass": True}, "reference": {"cg_db": cg_db()}, "steps": bench.leg_steps()}
+
+
+class SolverSweepTests(unittest.TestCase):
+    """The step-sensitivity diagnostic: one drive level per setting, deltas and no IIP3."""
+
+    def test_settings_parse_and_default_is_the_empty_card(self):
+        self.assertEqual(bench.sweep_settings(["default", "reltol=1e-4", "method=gear,maxord=2"]),
+                         [("default", {}), ("reltol=1e-4", {"reltol": "1e-4"}),
+                          ("method=gear,maxord=2", {"method": "gear", "maxord": "2"})])
+        for tokens in (["default", "default"], ["reltol=1e-4", "reltol=1e-4"], ["reltol"], ["a=1 2"]):
+            with self.assertRaises(ValueError):
+                bench.sweep_settings(tokens)
+
+    def test_sweep_and_probe_together_are_refused(self):
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as stop:
+            bench.main(["--solver-sweep", "default", "--probe", "-44"])
+        self.assertEqual(stop.exception.code, 2)
+
+    def test_step_deltas_are_signed_per_tone_window_and_method(self):
+        moved = levels()
+        for window in bench.WINDOWS:
+            moved[-44.0]["s2"][window]["im3l"]["deck_fft_v"] /= 10 ** (0.2 / 20)
+        deltas = bench.step_deltas({-44.0: moved[-44.0]})
+        self.assertAlmostEqual(deltas["im3l"]["w1"]["deck_fft_v"], 0.2, places=6)     # the step reads higher
+        self.assertAlmostEqual(deltas["im3l"]["w1"]["python_dft_v"], 0.0, places=12)
+        self.assertAlmostEqual(deltas["im3l"]["w2"]["deck_fft_v"], 0.2, places=6)
+        self.assertAlmostEqual(deltas["if1"]["w2"]["python_dft_v"], 0.0, places=12)
+        self.assertAlmostEqual(bench.worst_db(deltas, ("im3l", "im3h")), 0.2, places=6)
+        self.assertEqual(bench.worst_db(deltas, ("if1", "if2")), 0.0)
+        self.assertEqual(bench.setting_label({}), "ngspice defaults")
+        self.assertEqual(bench.setting_label({"reltol": "1e-4", "method": "gear"}), "reltol=1e-4 method=gear")
+
+    def sweep(self, work, out, pin, steps, tokens, fake_leg):
+        with (mock.patch.object(runner, "BIN_LO", SMALL_LO), mock.patch.object(bench, "run_leg") as leg,
+              contextlib.redirect_stdout(io.StringIO()) as printed):
+            leg.side_effect = fake_leg
+            code = bench.solver_sweep("ngspice", work, pin, steps, bench.sweep_settings(tokens), out,
+                                      cap_s=CONTEXT["cap_s"], toolchain=CONTEXT["toolchain"],
+                                      known_answer=CONTEXT["known_answer"])
+            calls = leg.call_args_list
+        return code, json.loads(Path(out).read_text(encoding="utf-8")), calls, printed.getvalue()
+
+    def test_sweep_runs_each_setting_and_records_deltas_without_an_intercept(self):
+        with tempfile.TemporaryDirectory() as work:
+            for link in ("models", "osdi", "mixer.spice"):
+                os.symlink("target-" + link, os.path.join(work, link))
+            out = os.path.join(work, "sweep.json")
+
+            def fake_leg(ngspice, workdir, cap_s, pin, leg, dt, options=None):
+                return f"m{abs(pin):g}-{leg}", synthetic_leg(pin, leg)
+
+            code, record, calls, printed = self.sweep(work, out, -48.0, bench.leg_steps(),
+                                                      ["default", "reltol=1e-4", "trtol=0.1"], fake_leg)
+        self.assertEqual((code, record["pass"], record["failures"]), (0, True, []))
+        self.assertEqual([s["name"] for s in record["settings"]], ["default", "reltol=1e-4", "trtol=0.1"])
+        self.assertEqual([call.args[6] for call in calls],
+                         [{}, {}, {"reltol": "1e-4"}, {"reltol": "1e-4"}, {"trtol": "0.1"}, {"trtol": "0.1"}])
+        self.assertEqual(len({call.args[1] for call in calls}), 3)   # a directory per setting
+        self.assertEqual(record["command"], "sim/ip3-design/run.sh --solver-sweep default reltol=1e-4 trtol=0.1")
+        self.assertEqual(record["iip3"], {"status": "diagnostic",
+                                          "reason": "one drive level per setting: no slope fit, so no IIP3"})
+        self.assertEqual(intercept_keys(record), [])
+        self.assertNotIn("fits", record)
+        self.assertNotIn("solver_options", record["protocol"])
+        self.assertEqual(record["protocol"]["pin_sweep_dbm_per_tone"], [-48.0])
+        self.assertEqual(record["protocol"]["legs"], {"s1": "12.5 ps", "s2": "6.25 ps"})
+        self.assertIn("no IIP3", record["row_claim"])
+        self.assertEqual(record["known_answer"], CONTEXT["known_answer"])
+        self.assertEqual(record["wall_clock_cap_s_per_leg"], CONTEXT["cap_s"])
+        for setting in record["settings"]:
+            self.assertEqual((setting["pin_dbm_per_tone"], set(setting["legs"])), (-48.0, {"s1", "s2"}))
+            self.assertEqual(setting["power_dbm"]["s1"], setting["power_dbm"]["s2"])   # ideal tones: no step error
+            self.assertEqual(bench.worst_db(setting["step_halving_db"], KA4.REPORT_TONES), 0.0)
+            self.assertEqual((setting["failures"], setting["m4_failures"]), ([], []))
+            self.assertEqual(setting["deltas"]["if"]["step_halving_db"], 0.0)
+        self.assertEqual(printed.count("): IM3 step-halving"), 3)      # one line per setting, as each completes
+        self.assertRegex(bench.sweep_line(record["settings"][1]),
+                         r"^reltol=1e-4 \(reltol=1e-4\): IM3 step-halving 0\.0000 dB, IF tones 0\.0000 dB; "
+                         r"IM3 low .* -> .* dBm, high .* -> .* dBm; time points 2048 / 2048; wall 1 / 1 s$")
+
+    def test_sweep_record_names_a_cap_stop_and_keeps_what_ran(self):
+        with tempfile.TemporaryDirectory() as work:
+            for link in ("models", "osdi", "mixer.spice"):
+                os.symlink("target-" + link, os.path.join(work, link))
+            out = os.path.join(work, "sweep.json")
+            stop = runner.CapExceeded("m44-s1", 1200.0, 1200.5)
+            legs = iter([(f"m44-{n}", synthetic_leg(-44.0, n)) for n in ("s1", "s2")])
+
+            def fake_leg(ngspice, workdir, cap_s, pin, leg, dt, options=None):
+                item = next(legs, stop)
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+            code, record, calls, printed = self.sweep(work, out, -44.0, bench.leg_steps(1),
+                                                      ["default", "trtol=0.1"], fake_leg)
+        self.assertEqual((code, record["pass"]), (bench.EXIT_STOPPED, False))
+        self.assertEqual((record["stopped"]["setting"], record["stopped"]["leg"]), ("trtol=0.1", "m44-s1"))
+        self.assertEqual([s["name"] for s in record["settings"]], ["default"])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(record["protocol"]["legs"], {"s1": "6.25 ps", "s2": "3.125 ps"})
+        self.assertEqual(record["command"], "sim/ip3-design/run.sh --solver-sweep default trtol=0.1 --refine 1 "
+                                             "--pin-dbm -44")
+        self.assertTrue(any("reached the cap" in line for line in record["failures"]))
+        self.assertIn("sweep stopped, no IIP3 to report", printed)
 
 
 class RecordTests(unittest.TestCase):
@@ -145,6 +255,8 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record["iip3"]["status"], "ok")
         self.assertAlmostEqual(record["iip3"]["iip3_dbm"], -12.0, places=5)
         self.assertEqual(record["netlist"], {"mixer.spice": "sha256:0"})
+        self.assertEqual(record["raw_time_points"], {tag: float(2 * N) for tag in record["deck_sha256"]})
+        self.assertEqual(record["protocol"]["solver_options"], bench.SOLVER_OPTIONS)
         self.assertEqual(record["protocol"]["pin_sweep_dbm_per_tone"], list(PINS))
         self.assertEqual(len(record["hbt_extrema"]), 6)
         # vce = vbe = ic = 0.8 everywhere: ic/Nx is far above the window.
@@ -185,12 +297,66 @@ class PreconditionTests(unittest.TestCase):
             self.assertIn(f"= am[{index}]", deck)
         self.assertIn("Xdut RF LO_P LO_N", deck)
 
+    def test_deck_carries_the_bench_solver_options_before_temp(self):
+        def cards(deck):
+            return [line for line in deck.split("\n") if line.startswith(".options")]
+
+        for setting in ({"reltol": "1e-4", "method": "gear"}, {}):
+            with self.subTest(setting=setting), mock.patch.object(bench, "SOLVER_OPTIONS", setting):
+                card = runner.options_card(setting).strip()
+                for pin, dt in ((-44.0, runner.DT_S), (-40.0, runner.DT_S / 4)):
+                    deck = bench.compose_deck(pin, dt, "samples.txt")
+                    self.assertEqual(cards(deck), [card] if card else [])
+                    if card:
+                        self.assertLess(deck.index(card + "\n"), deck.index(".temp 27"))
+                self.assertEqual(cards(bench.deck_body(-44.0)), [card] if card else [])
+        # An explicit setting overrides the tree's; an empty one leaves no card.
+        self.assertEqual(cards(bench.deck_body(-44.0, {"reltol": "1e-4", "method": "gear"})),
+                         [".options reltol=1e-4 method=gear"])
+        self.assertEqual(cards(bench.deck_body(-44.0, {})), [])
+        # The setting is this bench's alone: the V5 fixture it is built from still has no card.
+        self.assertEqual(cards(bench.v5().compose_deck(-40.0, runner.DT_S, "samples.txt")), [])
+
+    def test_known_answer_deck_carries_the_options_it_is_given(self):
+        body = bench.ka4().deck_body(-30.0, options={"reltol": "1e-4"})
+        self.assertIn("\n.options reltol=1e-4\nvrf1 srcrf", body)
+        self.assertNotIn(".options", bench.ka4().deck_body(-30.0))
+
+    def test_deck_counts_the_simulators_own_time_points(self):
+        deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
+        self.assertIn("setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\nsetplot $uniform",
+                      deck)
+
     def test_failed_known_answer_refuses(self):
         with self.assertRaises(SystemExit):
             bench.check_ka4(1, __file__)
         with mock.patch("builtins.open", mock.mock_open(read_data=b'{"pass": false, "case": "nominal"}')):
             with self.assertRaises(SystemExit):
                 bench.check_ka4(0, __file__)
+
+    def test_solver_options_reach_the_known_answer_command_and_its_check(self):
+        options = {"reltol": "1e-4", "method": "gear"}
+        ka4_record = {"pass": True, "case": "nominal", "expected": {"iip3_avail_dbm": 1.25},
+                      "deltas": {"iip3_error_db": 0.09}, "tolerances_db": {"iip3": 0.5},
+                      "protocol": {"solver_options": options}}
+        with tempfile.TemporaryDirectory() as work:
+            path = os.path.join(work, "ka4-record.json")
+
+            def fake_run(argv):
+                Path(path).write_text(json.dumps(ka4_record), encoding="utf-8")
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(bench.subprocess, "run", side_effect=fake_run) as run:
+                summary = bench.run_ka4("ngspice", work, options)
+                self.assertEqual(run.call_args.args[0][-4:], ["--options", "reltol=1e-4", "--options", "method=gear"])
+            self.assertEqual(summary["solver_options"], options)
+            Path(path).write_text(json.dumps({**ka4_record, "protocol": {"solver_options": {}}}),
+                                  encoding="utf-8")
+            with self.assertRaises(SystemExit):          # ran with a setting other than the bench's
+                bench.check_ka4(0, path, options)
+            Path(path).unlink()
+            with self.assertRaises(SystemExit):          # no record written: refused before any design leg
+                bench.check_ka4(0, path, options)
 
     def test_reference_is_bound_to_the_netlist(self):
         with self.assertRaises(SystemExit):

@@ -1,0 +1,226 @@
+{
+  "bench": "ip3-design",
+  "check": "step-sensitivity diagnostic of sim/ip3-design: the step-halving change of every IF tone of design/mixer.spice at one drive level under each solver setting; not a reading",
+  "command": "sim/ip3-design/run.sh --solver-sweep reltol=1e-5 --pin-dbm -40",
+  "corner": {
+    "cap": "cap_typ",
+    "hbt": "hbt_typ",
+    "mos": "mos_tt",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdd_v": 1.8
+  },
+  "date": "2026-12-25",
+  "failures": [],
+  "iip3": {
+    "reason": "one drive level per setting: no slope fit, so no IIP3",
+    "status": "diagnostic"
+  },
+  "kind": "simulated",
+  "known_answer": {
+    "case": "nominal",
+    "expected_iip3_dbm": 1.2493873660829984,
+    "iip3_error_db": 0.09320541833662022,
+    "pass": true,
+    "record_sha256": "sha256:e6dd5bd5630b8a0e2e3e4c111e4fb1f338ff3d13b13e33918166578389f39980",
+    "run": "executed by this run, before the design legs",
+    "solver_options": {
+      "reltol": "1e-4"
+    },
+    "source_sha256": {
+      "sim/bench/lib/coherence.py": "sha256:31cba32bb32ff9d72b766290e50d7936e9b55fb4887dcd76f0d2701ea1a571bf",
+      "sim/bench/lib/coherent.py": "sha256:058bd567f0c82d7666ebbb5b7a53a91abf2ead640ccf9c14f2a58d0577679aca",
+      "sim/bench/lib/convergence.py": "sha256:322af86c325cd3355c2ecc260c347cdbb5c22d421ab8a58831a8d3e38b9d55b9",
+      "sim/bench/lib/iip3.py": "sha256:c7ff369cdb3a2756dcdb6841d3c38ca1bacf5ba0e26da3b4c3dab5b795ae0195",
+      "sim/bench/lib/iip3_crosscheck.py": "sha256:55af15147a8a630c768d518b3a2ad3ff35d43664265090af7158766b8bf0bf22",
+      "sim/bench/runner.py": "sha256:2bf1ec183cc964678b3dabe114267ee2e1a567909f78477871a6a67873bf3602",
+      "sim/ka4-polynomial-iip3/bench.py": "sha256:62d38272d07962e9c519c1193ead0d0520c3bfc60e251a8b44b5015aa10e8a85"
+    },
+    "tolerance_db": 0.5
+  },
+  "netlist": {
+    "generate.py": "sha256:092ad3bc2ddea84b53022cc5e14611bb3e72605aae1bd7d2e1d757c59d8f1237",
+    "mixer.spice": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
+  },
+  "pass": true,
+  "protocol": {
+    "bins": {
+      "if1": 64,
+      "if2": 114,
+      "im3h": 164,
+      "im3l": 14
+    },
+    "fft_length_by_step": {
+      "s1": 524288,
+      "s2": 1048576
+    },
+    "floor_bins": {
+      "floor_h": 139,
+      "floor_l": 39
+    },
+    "legs": {
+      "s1": "12.5 ps",
+      "s2": "6.25 ps"
+    },
+    "ngspice_thread_limit": 1,
+    "pin_sweep_dbm_per_tone": [
+      -40.0
+    ],
+    "ports": {
+      "enable": "VBIAS_EN 0.63 V",
+      "lo_source": "row R3: differential sine, 50 ohm per leg, 0 dBm available total, low side, 0.4472136 V peak per side open circuit, common mode 1.74 V",
+      "load": "R9: 1000 ohm || 2 pF across IF_P and IF_N",
+      "rf_source": "two series tones behind 50 ohm single-ended; per-tone available power"
+    },
+    "settle_discard_s": 3.2768e-06,
+    "sideband": "SSB (no image tone)",
+    "step_halved_s": 6.25e-12,
+    "step_s": 1.25e-11,
+    "tones_hz": {
+      "if1": 9765625.0,
+      "if2": 17395019.53125,
+      "im3h": 25024414.0625,
+      "im3l": 2136230.46875,
+      "lo": 2431640625.0,
+      "rf1": 2441406250.0,
+      "rf2": 2449035644.53125
+    },
+    "window": "rectangular (coherent tones)",
+    "window_points": 524288,
+    "window_s": 6.5536e-06,
+    "windows": {
+      "w1": "analysis",
+      "w2": "following"
+    }
+  },
+  "row_claim": "none: a one-level solver diagnostic; no IIP3 is fitted and no row is claimed",
+  "schema": 1,
+  "settings": [
+    {
+      "deltas": {
+        "if": {
+          "following_window_db": 0.003086337173301083,
+          "m1_deck_vs_python_db": 1.501839124477623e-06,
+          "step_halving_db": 0.054090867371066845
+        },
+        "lo": {
+          "following_window_db": 0.00016942280774674343,
+          "m1_deck_vs_python_db": 8.310735465456222e-07,
+          "step_halving_db": 0.017696235767660058
+        }
+      },
+      "failures": [],
+      "legs": {
+        "s1": {
+          "deck_sha256": "sha256:9485638d1a903f6d0bd51e8f53e23a24a8fd07410bbf5b8aec27818a483c8892",
+          "raw_time_points": 1357635.0,
+          "wall_s": 603.6627648388967
+        },
+        "s2": {
+          "deck_sha256": "sha256:949e39682ac57e0cae22b8b41fc485358ab5f523077380f9e5d1809a9a77a87b",
+          "raw_time_points": 2135048.0,
+          "wall_s": 790.6687065979932
+        }
+      },
+      "m4_failures": [],
+      "name": "reltol=1e-5",
+      "options": {
+        "reltol": "1e-5"
+      },
+      "pin_dbm_per_tone": -40.0,
+      "power_dbm": {
+        "s1": {
+          "if1": -33.26738550908624,
+          "if2": -33.325558983566616,
+          "im3h": -73.95212640324596,
+          "im3l": -73.80791342722671
+        },
+        "s2": {
+          "if1": -33.25775331729019,
+          "if2": -33.31527204921027,
+          "im3h": -73.90117518460693,
+          "im3l": -73.763536242681
+        }
+      },
+      "step_halving_db": {
+        "if1": {
+          "w1": {
+            "deck_fft_v": -0.00963102302700115,
+            "python_dft_v": -0.009632191796051886
+          },
+          "w2": {
+            "deck_fft_v": -0.009633849123282438,
+            "python_dft_v": -0.009635987397526588
+          }
+        },
+        "if2": {
+          "w1": {
+            "deck_fft_v": -0.010287461032692975,
+            "python_dft_v": -0.010286934356345572
+          },
+          "w2": {
+            "deck_fft_v": -0.010264678470567308,
+            "python_dft_v": -0.0102638869589705
+          }
+        },
+        "im3h": {
+          "w1": {
+            "deck_fft_v": -0.050952516610501236,
+            "python_dft_v": -0.05095121863903876
+          },
+          "w2": {
+            "deck_fft_v": -0.054090591312889034,
+            "python_dft_v": -0.054090867371066845
+          }
+        },
+        "im3l": {
+          "w1": {
+            "deck_fft_v": -0.04437836790799888,
+            "python_dft_v": -0.04437718454570459
+          },
+          "w2": {
+            "deck_fft_v": -0.04667443188348868,
+            "python_dft_v": -0.04667524841644674
+          }
+        }
+      }
+    }
+  ],
+  "tolerances": {
+    "compression_db": 1.0,
+    "floor_margin_db": 10.0,
+    "following_window": 0.1,
+    "free_fixed_db": 1.0,
+    "m1_deck_vs_python": 0.05,
+    "min_points": 3,
+    "per_point_spread_db": 1.0,
+    "slope_fund": [
+      0.9,
+      1.1
+    ],
+    "slope_im3": [
+      2.7,
+      3.3
+    ],
+    "step_halving": 0.1
+  },
+  "toolchain": {
+    "design": {
+      "generate.py": "sha256:092ad3bc2ddea84b53022cc5e14611bb3e72605aae1bd7d2e1d757c59d8f1237",
+      "mixer.spice": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
+    },
+    "mixer_osdi": {
+      "psp103.osdi": "sha256:8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317",
+      "r3_cmc.osdi": "sha256:746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+    },
+    "ngspice": "** ngspice-46 : Circuit level simulation program",
+    "pdk": {
+      "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e",
+      "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+      "tag": "v0.3.0"
+    },
+    "python": "3.12.3"
+  },
+  "validation_step": "B-IP3",
+  "wall_clock_cap_s_per_leg": 1200.0
+}
