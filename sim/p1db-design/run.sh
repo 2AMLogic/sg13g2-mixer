@@ -6,7 +6,7 @@
 # records/<UTC-timestamp>-p1db.json (append-only). Standard library only.
 #   NGSPICE   ngspice 46 binary (the pinned major is checked first)
 #   PDK_ROOT  directory containing ihp-sg13g2/ (--design only)
-# Exit: 0 pass, 1 a gate failed, 2 a leg hit the wall-clock cap. See README.md.
+# Exit: 0 pass, 1 a gate or required leg failed, 2 a required leg timed out. See README.md.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 python3 "$here/bench.py" "$@"

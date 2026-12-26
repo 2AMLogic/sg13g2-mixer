@@ -188,14 +188,6 @@ def design_diagnostics(prints):
             "model_window": "outside" if outside else "inside"}
 
 
-class BatchStopped(Exception):
-    """A batch finished with incomplete legs. Keep its successful siblings."""
-
-    def __init__(self, completed, stopped):
-        self.completed = completed
-        self.stopped = stopped
-
-
 class Legs:
     """Runs legs, up to ``jobs`` at a time, each one ``ngspice -b`` under the cap."""
 
@@ -253,17 +245,9 @@ class Legs:
                 "step": leg, "wall_s": wall, "reason": reason}
 
     def __call__(self, requests):
-        """Wait for every submitted leg, including siblings of a failed leg."""
-        done, stopped = {}, []
+        """Return each leg's reading or stop diagnostic, keyed by drive and step."""
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
-            for request, result in zip(requests, pool.map(self.attempt, requests)):
-                if "reason" in result:
-                    stopped.append(result)
-                else:
-                    done[request] = result
-        if stopped:
-            raise BatchStopped(done, stopped)
-        return done
+            return dict(zip(requests, pool.map(self.attempt, requests)))
 
 
 # --- the sweep (shared by the known answer and the design) --------------------
@@ -307,6 +291,13 @@ def check_crossing(readings, low, high):
     return {"candidates": candidates, "max_deltas_db": deltas}, failures
 
 
+class RequiredLegsStopped(Exception):
+    """A leg needed for the current sweep decision did not finish."""
+
+    def __init__(self, legs):
+        self.legs = legs
+
+
 def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
     """B-P1 on whatever ``measure(requests)`` simulates.
 
@@ -314,26 +305,37 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
     its bound), ``reference_failed``, ``gate_failed``, ``simulator_failed`` or ``cap_exceeded``.
     ``p1db`` is present only for ``crossing``.
     """
-    readings = {}
+    readings, stopped = {}, {}
     out = {"status": None, "bound_dbm": bound_dbm, "bracket_dbm": None, "p1db": None, "failures": []}
 
-    def run(requests):
-        readings.update(measure([r for r in requests if r not in readings]))
+    def collect(requests):
+        pending = [r for r in requests if r not in readings and r not in stopped]
+        for key, result in measure(pending).items():
+            if "reason" in result:
+                stopped[key] = result
+                out.setdefault("stopped_legs", []).append(result)
+            else:
+                readings[key] = result
 
     def stop(status, failures):
-        out.update(status=status, failures=out["failures"] + failures)
+        out.update(status=status, failures=failures)
         return out, readings
 
-    def errors(*keys):
+    def required_failures(*keys):
+        """Check only the legs required for the current decision."""
+        blocked = [stopped[key] for key in keys if key in stopped]
+        if blocked:
+            raise RequiredLegsStopped(blocked)
         return [line for key in keys for line in readings[key]["failures"]]
 
-    def gain(dbm, leg=FULL):
-        return readings[dbm, leg]["cg_db"]["w1"]
+    def gain(dbm, window="w1"):
+        return readings[dbm, FULL]["cg_db"][window]
 
     def halve(*drives):
         """Step halving at ``drives``; records each delta, returns failures."""
-        run([(dbm, HALF) for dbm in drives])
-        failures = errors(*[(dbm, HALF) for dbm in drives])
+        keys = [(dbm, HALF) for dbm in drives]
+        collect(keys)
+        failures = required_failures(*keys)
         for dbm in drives:
             if readings[dbm, FULL]["cg_db"] and readings[dbm, HALF]["cg_db"]:
                 delta = halving_delta_db(readings[dbm, FULL], readings[dbm, HALF])
@@ -343,8 +345,9 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
 
     try:
         refs = (REF_DBM, REF_LOW_DBM)
-        run([(dbm, FULL) for dbm in refs])
-        failures = errors(*[(dbm, FULL) for dbm in refs])
+        keys = [(dbm, FULL) for dbm in refs]
+        collect(keys)
+        failures = required_failures(*keys)
         if not failures:
             failures = halve(*refs)
         if failures:
@@ -367,12 +370,13 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
         previous = REF_DBM
         for start in range(0, len(drives), jobs):
             batch = drives[start:start + jobs]
-            run([(dbm, FULL) for dbm in batch])
+            collect([(dbm, FULL) for dbm in batch])
             for dbm in batch:
-                if errors((dbm, FULL)):
-                    return stop("gate_failed", errors((dbm, FULL)))
-                drop = reference - gain(dbm)
-                if drop < DROP_DB:
+                failures = required_failures((dbm, FULL))
+                if failures:
+                    return stop("gate_failed", failures)
+                # The first threshold reached in either window fixes the candidate bracket.
+                if all(gain(REF_DBM, w) - gain(dbm, w) < DROP_DB for w in ("w1", "w2")):
                     previous = dbm
                     continue
                 out["bracket_dbm"] = [previous, dbm]
@@ -391,18 +395,17 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
                 }
                 return stop("crossing", [])
         return stop("not_reached", [])
-    except (runner.CapExceeded, BatchStopped) as exc:
-        readings.update(getattr(exc, "completed", {}))
-        if isinstance(exc, runner.CapExceeded):
-            # A single-leg measurement provider can propagate the runner's cap directly.
-            stopped = [{"tag": exc.tag, "status": "cap_exceeded", "wall_s": exc.wall_s, "reason": str(exc)}]
-        else:
-            stopped = exc.stopped
-        out["stopped_legs"] = stopped
-        # Preserve the timeout exit code even when a sibling failed differently.
-        first = next((leg for leg in stopped if leg["status"] == "cap_exceeded"), stopped[0])
+    except RequiredLegsStopped as exc:
+        # Preserve the timeout exit code if any of these required legs hit its cap.
+        first = next((leg for leg in exc.legs if leg["status"] == "cap_exceeded"), exc.legs[0])
         out["stopped_leg"] = first["tag"]
-        return stop(first["status"], [leg["reason"] for leg in stopped])
+        return stop(first["status"], [leg["reason"] for leg in exc.legs])
+    except runner.CapExceeded as exc:
+        # A measurement provider can also propagate a runner timeout directly.
+        out["stopped_leg"] = exc.tag
+        out.setdefault("stopped_legs", []).append(
+            {"tag": exc.tag, "status": "cap_exceeded", "wall_s": exc.wall_s, "reason": str(exc)})
+        return stop("cap_exceeded", [str(exc)])
 
 
 # --- record ------------------------------------------------------------------
@@ -516,9 +519,11 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s, budget_s=N
             extrema = {leg_tag("design", dbm, leg): reading["hbt_extrema"]
                        for (dbm, leg), reading in sorted(readings.items())}
             if out["p1db"]:
-                ends = [readings[d, FULL]["model_window"] for d in out["bracket_dbm"]]
-                out["p1db"]["model_window_at_bracket"] = ends
-                record["design"]["p1db"] = out["p1db"]
+                labels = []
+                for dbm in out["bracket_dbm"]:
+                    inside = all(readings[dbm, step]["model_window"] == "inside" for step in (FULL, HALF))
+                    labels.append("inside" if inside else "outside")
+                record["design"]["p1db"] = {**out["p1db"], "model_window_at_bracket": labels}
             if out["status"] not in ("crossing", "not_reached"):
                 failures += out["failures"] or [f"design sweep: {out['status']}"]
         record["model_validity"] = v5().model_validity(extrema)

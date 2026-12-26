@@ -18,8 +18,10 @@ the design:
    On the design, −40 dBm must also reproduce the same-netlist V5 record
    within 0.2 dB (the netlist hash is compared first). A failed check stops
    the sweep with no P1dB.
-2. Step up by 1 dB from −40 dBm until the drop from the −40 dBm gain reaches
-   1 dB. Interpolate linearly in (input dBm, drop dB) inside that bracket.
+2. Step up by 1 dB from −40 dBm. Compare each window’s gain with its own
+   −40 dBm reference. The first 1 dB drop in either window sets the candidate
+   bracket. Both windows must cross in that bracket. Interpolate linearly in
+   (input dBm, drop dB).
 3. Before reporting, check step halving (12.5 → 6.25 ps, < 0.1 dB) at both
    bracket endpoints. Recompute the crossing in each window at each step
    using its own −40 dBm gain. All four must bracket the crossing. The
@@ -29,10 +31,14 @@ the design:
 
 Each leg is gated on M1 (deck FFT against Python DFT, < 0.05 dB) and M4
 (following window, < 0.1 dB). The outcome is one of `crossing`,
-`not_reached` (the sweep completed to its bound), `reference_failed`,
+`not_reached` (both windows stayed below a 1 dB drop through the bound), `reference_failed`,
 `gate_failed`, `simulator_failed` or `cap_exceeded`. Only `crossing` carries a P1dB; nothing is
 extrapolated. With `--jobs N` the drives run N at a time, so a few drives
-past the bracket may be evaluated; the record lists them and marks them.
+past the bracket may be evaluated. A simulator failure or timeout at a higher
+drive stays in `stopped_legs` as a diagnostic. The bench checks the required
+bracket endpoints within the remaining budget. Each endpoint’s
+`model_window_at_bracket` label is `outside` if either timestep reports an
+excursion. The drive record retains both steps’ device readings.
 
 **Pin swing convention:** peak swing = (max − min) / 2 over the analysis
 window on the simulator's own time points, for IF_P, IF_N and the
@@ -56,13 +62,13 @@ must pass before a design leg starts.
 
 - Sweep bounds: −10 dBm (known answer), 0 dBm (design).
 - **20 minutes per `ngspice -b` leg** (`CAP_MINUTES`; `--cap-minutes`
-  overrides it and the record states the value). A capped leg is named in the
-  record (`stopped_leg`), the bench exits 2 and reports no P1dB.
+  overrides it and the record states the value). If a required leg hits its
+  cap, the record names it in `stopped_leg` and the bench exits 2.
 - For a time-limited batch slot, `--budget-minutes N` bounds simulator time
   across both stages. Each leg gets the smaller of its usual cap and the
   remaining time. The record distinguishes a depleted run budget from a
   per-leg timeout. Post-processing and record publication finish afterward.
-- A simulator or readback failure exits 1. The record includes every
+- A simulator or readback failure in a required leg exits 1. The record includes every
   completed sibling plus the tag, reason and elapsed seconds of each
   stopped leg. Model validity is unassessed (`inside: null`) when the
   design produced no device readings.

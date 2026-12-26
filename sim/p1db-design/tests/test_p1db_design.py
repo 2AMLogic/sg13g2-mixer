@@ -50,6 +50,27 @@ class Sweep(unittest.TestCase):
         self.assertEqual((out["status"], out["p1db"]), ("not_reached", None))
         self.assertIn((bench.BOUND_KA_DBM, bench.FULL), readings)
 
+    def test_first_crossing_in_only_the_following_window_blocks_the_control(self):
+        def measure(requests):
+            out = {}
+            for dbm, step in requests:
+                w1, w2 = {-11: (0.7864, 0.8021), -10: (0.99, 1.0098),
+                          -9: (0.98, 0.98), -8: (1.1, 1.1)}.get(dbm, (0, 0))
+                # The second window's reference gain is 0.03 dB higher.
+                out[dbm, step] = reading(-w1, 0.03 - w2)
+            return out
+
+        good, _ = bench.run_sweep(cubic(bench.POLY_A3), bench.BOUND_KA_DBM)
+        for bound in (-10, -8):  # at the bound, or before a later shared crossing
+            with self.subTest(bound=bound):
+                out, _ = bench.run_sweep(measure, bound, jobs=10)
+                self.assertEqual((out["status"], out["p1db"]), ("gate_failed", None))
+                self.assertEqual(out["bracket_dbm"], [-11, -10])
+                candidates = out["crossing_check"]["candidates"][bench.FULL]
+                self.assertIsNone(candidates["w1"])
+                self.assertIsNotNone(candidates["w2"])
+                self.assertFalse(bench.known_answer(good, out)[0]["pass"])
+
     def test_known_answer_grading(self):
         good = bench.run_sweep(cubic(bench.POLY_A3), bench.BOUND_KA_DBM)[0]
         linear = bench.run_sweep(cubic(0.0), bench.BOUND_KA_DBM)[0]
@@ -104,6 +125,81 @@ class Sweep(unittest.TestCase):
             return out
         out, _ = bench.run_sweep(failing, 0.0)
         self.assertEqual((out["status"], out["p1db"]), ("gate_failed", None))
+
+    def test_a_simulator_error_stops_only_at_a_required_drive(self):
+        for jobs in (1, 10):
+            for failed_drive in (-34, -33, -32, -31):
+                with self.subTest(jobs=jobs, failed_drive=failed_drive), tempfile.TemporaryDirectory() as work:
+                    legs = bench.Legs("ngspice", work, 1200, jobs, "design", bench.design_deck, say=lambda _: None)
+
+                    def simulate(dbm, step, cap):
+                        if (dbm, step) == (failed_drive, bench.FULL):
+                            raise RuntimeError("timestep too small")
+                        return reading({-33: -0.6, -32: -1.2}.get(dbm, 0))
+
+                    with mock.patch.object(legs, "one", simulate):
+                        out, readings = bench.run_sweep(legs, -30, jobs=jobs)
+                    if failed_drive <= -32:
+                        self.assertEqual((out["status"], out["p1db"]), ("simulator_failed", None))
+                        self.assertEqual(out["stopped_leg"], bench.leg_tag("design", failed_drive, bench.FULL))
+                    else:
+                        self.assertEqual(out["status"], "crossing")
+                        self.assertAlmostEqual(out["p1db"]["input_available_dbm"], -32 - 1 / 3)
+                        self.assertEqual(out["bracket_dbm"], [-33, -32])
+                        self.assertIn((-33, bench.HALF), readings)
+                        self.assertIn((-32, bench.HALF), readings)
+                        self.assertFalse(out["failures"])
+                        self.assertNotIn("stopped_leg", out)
+                    if failed_drive <= -32 or jobs == 10:
+                        stopped, = out["stopped_legs"]
+                        self.assertEqual(stopped["input_available_dbm"], failed_drive)
+                        self.assertIn("timestep too small", stopped["reason"])
+                    if jobs == 10:
+                        self.assertIn((-30, bench.FULL), readings)
+
+    def test_required_half_step_timeout_keeps_the_speculative_failure(self):
+        def simulate(dbm, step, cap):
+            if (dbm, step) == (-31, bench.FULL):
+                raise RuntimeError("simulator failed above bracket")
+            if (dbm, step) == (-32, bench.HALF):
+                raise bench.runner.CapExceeded("design-m32-s2", cap, cap + 0.25)
+            return reading({-33: -0.6, -32: -1.2}.get(dbm, 0))
+
+        with tempfile.TemporaryDirectory() as work:
+            legs = bench.Legs("ngspice", work, 1200, 10, "design", bench.design_deck, say=lambda _: None)
+            with mock.patch.object(legs, "one", simulate):
+                out, readings = bench.run_sweep(legs, -30, jobs=10)
+        self.assertEqual((out["status"], out["p1db"]), ("cap_exceeded", None))
+        self.assertEqual(out["stopped_leg"], "design-m32-s2")
+        speculative, required = out["stopped_legs"]
+        self.assertEqual(speculative["tag"], "design-m31-s1")
+        self.assertEqual((required["tag"], required["wall_s"]), ("design-m32-s2", 1200.25))
+        self.assertEqual(out["failures"], [required["reason"]])
+        self.assertIn((-33, bench.HALF), readings)
+
+    def test_bracket_model_window_includes_both_step_readings(self):
+        ka = {name: bench.run_sweep(cubic(a3), bench.BOUND_KA_DBM)
+              for name, a3 in (("cubic", bench.POLY_A3), ("linear", 0))}
+        out, readings = bench.run_sweep(cubic(bench.POLY_A3), bench.BOUND_KA_DBM)
+        low, high = out["bracket_dbm"]
+        for excursion, labels in (((high, bench.HALF), ["inside", "outside"]),
+                                  ((low, bench.FULL), ["outside", "inside"])):
+            with self.subTest(excursion=excursion):
+                for key, leg in readings.items():
+                    vce = 0.399 if key == excursion else 0.401
+                    faults = bench.v5().classify(1, vce, 0.8, 0.7, 0.8, 0.001)
+                    switch = {"vce_min_v": vce, "faults": faults, "vce_above_reliability_limit": False}
+                    leg.update(model_window="outside" if faults else "inside",
+                               hbt_extrema={"raw": {"hbt": {"sw_ln": switch}, "mos": {}}})
+                record = bench.make_record("design", ka, ({}, (out, readings)), {}, 1200, 1, 10)
+                design = record["design"]
+                self.assertEqual(design["p1db"]["model_window_at_bracket"], labels)
+                self.assertFalse(record["model_validity"]["inside"])
+                dbm, step = excursion
+                endpoint = next(drive for drive in design["drives"] if drive["input_available_dbm"] == dbm)
+                for name, leg in (("full_step", bench.FULL), ("halved_step", bench.HALF)):
+                    measured = endpoint[name]["hbt_extrema"]["raw"]["hbt"]["sw_ln"]["vce_min_v"]
+                    self.assertEqual(measured, 0.399 if leg == step else 0.401)
 
     def test_direct_runner_timeout_keeps_preceding_drives_and_elapsed_time(self):
         def capped(requests):
