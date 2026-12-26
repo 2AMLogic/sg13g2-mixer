@@ -52,6 +52,20 @@ paths a deck names (`models/`, `osdi/`, `mixer.spice`) into a run directory;
 so a bench whose known-answer stage is kept free of the design files
 (`s11-design`) imports it on the design path only.
 
+## Settling-discard retry and wall-clock cap
+
+The benches that may lengthen the settling discard and repeat a run (V5,
+B-S11 and B-ISO) take both knobs from `runner.py`, once. `add_capped_args`
+registers `--discard-windows K` and `--cap-minutes M` (the bench's
+`CAP_MINUTES` as the default cap) and `check_capped_args` refuses a negative
+`K` and any `M` giving a non-positive or non-finite timeout, including for
+`--dump-deck`. The `discard_override(K)` context manager then sets `DISCARD_S` to `K`
+whole analysis windows for the run and restores it on exit. It is the only
+writer of `DISCARD_S` outside its definition: every deck, gate and record
+composed inside it reads the same discard, so `--dump-deck --discard-windows K`
+prints the retry deck on all three benches. B-IP3 has no discard option and
+keeps its own `--cap-minutes`.
+
 ## Benches (V4: known-answer checks 3 and 4)
 
 | Bench | Spec check | What it proves |

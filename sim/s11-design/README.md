@@ -110,7 +110,8 @@ following-window gate fails, lengthen the discard and repeat with
 `--discard-windows K` (K whole analysis windows instead of 3.2768 µs; the
 record states the discard). To inspect a deck without running anything:
 `python3 sim/s11-design/bench.py --dump-deck --design`, or
-`--fixture {matched,open100,rc,switched}` with `--fault {z0,wave}`.
+`--fixture {matched,open100,rc,switched}` with `--fault {z0,wave}`; add
+`--discard-windows K` to inspect the retry deck.
 
 The unit tests under `tests/` need neither a PDK nor a simulator:
 `python3 -m unittest discover -s sim/s11-design/tests -v`.

@@ -236,9 +236,9 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     the uniform record, where the analysis window is the first ``n_window``
     samples, for grid-resolved extrema and the DC average.
     """
-    n_full, n_window, _, _ = runner.step_plan(dt_s)
+    n_full, n_window, tstart, _ = runner.step_plan(dt_s)
     vectors = derived_vectors()
-    window = f"[[{float(runner.DISCARD_S)!r},{float(runner.DISCARD_S + n_window * dt_s)!r}]]"
+    window = f"[[{tstart},{tstart + n_window * dt_s}]]"
     lines = ["setplot tran1"]
     lines.extend(f"let {name} = {expression}" for name, expression in vectors)
     lines.append(extrema_lines("raw", window))
@@ -263,11 +263,9 @@ def prelude():
 
 def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_en_v=VBIAS_EN_V):
     """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
     stem = samples[:-4] if samples.endswith(".txt") else samples
-    control = coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, vectors=f"v({IF_SENSE})", wrdata=f"wrdata {samples} v({IF_SENSE})")
+    control, n_window = runner.record_block(
+        dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
     reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
              + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
@@ -609,29 +607,16 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="V5 first design cell: B-CG of design/mixer.spice.")
     runner.add_bench_args(ap, workdir,
                           record_help="output path (default: new UTC-stamped evidence record)")
-    ap.add_argument("--discard-windows", type=int, default=0,
-                    help="settling discard as K whole analysis windows instead of the runner's "
-                         "3.2768 us (lengthen and repeat when the following-window gate fails)")
-    ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
-                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    runner.add_capped_args(ap, CAP_MINUTES)
     ap.add_argument("--vbias-en", type=float, default=VBIAS_EN_V,
                     help="VBIAS_EN gate bias in V (default: the design's nominal enable, "
                          "%(default)s; 0 disables the tail sink: a negative control)")
     args = ap.parse_args(argv)
-    if args.discard_windows < 0:
-        ap.error("--discard-windows must be 0 or more")
-    if args.cap_minutes <= 0:
-        ap.error("--cap-minutes must be positive")
+    runner.check_capped_args(ap, args)
     if args.vbias_en < 0:
         ap.error("--vbias-en must be 0 or more")
-
-    default_discard = runner.DISCARD_S
-    try:
-        if args.discard_windows:
-            runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
+    with runner.discard_override(args.discard_windows):
         return run(args)
-    finally:
-        runner.DISCARD_S = default_discard
 
 
 def run(args):
