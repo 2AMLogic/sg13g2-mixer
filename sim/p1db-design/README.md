@@ -116,5 +116,24 @@ simulator: `python3 -m unittest discover -s sim/p1db-design/tests -v`.
 
 ## Recorded runs
 
-Neither stage has a committed run record. The first simulated R8 reading
-remains open in [#246](https://github.com/2AMLogic/sg13g2-mixer/issues/246).
+On 2026-12-26, the pinned ngspice 46 run recovered **-13.166 dBm**
+for the cubic in the [-14, -13] dBm bracket. Its error against the
+-13.158 dBm closed form was -0.009 dB with a 0.100 dB
+tolerance. The linear control reached -10 dBm without a crossing. [Run record](records/2026-12-26T011157560943Z-p1db.json)
+
+The typical-corner design run used one simulator process and the default
+20-minute per-leg cap. The 22-minute budget for both stages expired
+before a design crossing could be established. The record reports
+`cap_exceeded` and omits a design P1dB. The first R8 reading remains open
+in [#246](https://github.com/2AMLogic/sg13g2-mixer/issues/246).
+
+| RF available (dBm) | Step (ps) | CG (dB) | IF_P peak swing (mV) | IF_N peak swing (mV) | Minimum quad VCE (V, raw grid) | Leg time (s) |
+|---:|---:|---:|---:|---:|---:|---:|
+| -46 | 12.5 | 6.828 | 132.73 | 132.73 | 0.372 | 158.7 |
+| -40 | 12.5 | 6.804 | 140.97 | 140.97 | 0.359 | 181.6 |
+
+At −40 dBm the full-step gain matches the same-netlist V5 reference to
+0.0001 dB. The −40 and −46 dBm gains differ by 0.0234 dB. At both drives,
+the switching quad drops below the HBT model window’s 0.4 V VCE limit.
+
+`design-m40-s2` stopped after 91.69 s. `design-m46-s2` had no time left to launch.
