@@ -559,7 +559,10 @@ class TestCappedArgs(unittest.TestCase):
            "iso-design": ["--run"]}
     OUT_OF_RANGE = (("--discard-windows", "-1", "--discard-windows must be 0 or more"),
                     ("--cap-minutes", "0", "--cap-minutes must be positive"),
-                    ("--cap-minutes", "-5", "--cap-minutes must be positive"))
+                    ("--cap-minutes", "-5", "--cap-minutes must be positive"),
+                    ("--cap-minutes", "nan", "--cap-minutes must give a finite timeout in seconds"),
+                    ("--cap-minutes", "inf", "--cap-minutes must give a finite timeout in seconds"),
+                    ("--cap-minutes", "1e308", "--cap-minutes must give a finite timeout in seconds"))
 
     def test_capped_benches_register_the_retry_options_from_the_runner(self):
         real = runner.add_capped_args
@@ -580,10 +583,10 @@ class TestCappedArgs(unittest.TestCase):
             self.assertEqual(before, self.COMMON + (["--design"] if name != "v5-design-cg" else []))
             self.assertEqual(re.findall(r"--[a-z-]+", out.getvalue().split("\n\n")[0]),
                              before + ["--discard-windows", "--cap-minutes"] + self.OWN[name])
-            self.assertRegex(out.getvalue(), r"settling discard as K whole analysis windows instead\s+"
-                                             r"of the runner's 3\.2768 us")
-            self.assertRegex(out.getvalue(), rf"wall-clock cap per ngspice leg in minutes \(default:\s+"
-                                             rf"{bench.CAP_MINUTES:g}\)")
+            help_text = " ".join(out.getvalue().split())
+            self.assertIn("settling discard as K whole analysis windows instead of the runner's 3.2768 us",
+                          help_text)
+            self.assertIn(f"wall-clock cap per ngspice leg in minutes (default: {cap:g})", help_text)
 
     def test_the_retry_options_parse_alike_on_every_capped_bench(self):
         real = runner.check_capped_args
@@ -635,12 +638,22 @@ class TestCappedArgs(unittest.TestCase):
                                side_effect=AssertionError("no simulator expected")):
             for bench, name, variants in capped_benches():
                 for variant in variants:
-                    for windows, tran in ((None, "tran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11"),
-                                          (2, "tran 1.25e-11 2.62144e-05 1.31072e-05 1.25e-11"),
-                                          (4, "tran 1.25e-11 3.93216e-05 2.62144e-05 1.25e-11")):
+                    # At 16 windows the start needs more than six significant
+                    # digits. At 65536 the stop also needs more than nine.
+                    for windows in (None, 2, 4, 16, 65536):
                         retry = [] if windows is None else ["--discard-windows", str(windows)]
                         with self.subTest(bench=name, argv=[*variant, *retry]):
-                            self.assertIn(tran + "\n", dump_deck(bench, *variant, *retry))
+                            deck = dump_deck(bench, *variant, *retry)
+                            step, stop, start, max_step = map(decimal.Decimal, element_line(deck, "tran")[1:])
+                            self.assertEqual(step, decimal.Decimal(str(runner.DT_S)))
+                            self.assertEqual(max_step, step)
+                            window = runner.N_WINDOW * step
+                            discard = decimal.Decimal(str(protocol)) if windows is None else windows * window
+                            self.assertEqual(start, discard)
+                            self.assertEqual(stop - start, 2 * window)
+                            if name == "v5-design-cg" or "--design" in variant:
+                                raw_starts = re.findall(r"\[\[([^,]+),", deck)
+                                self.assertEqual(set(map(decimal.Decimal, raw_starts)), {start})
                             self.assertEqual(runner.DISCARD_S, protocol)
 
     def test_discard_override_sets_whole_windows_and_restores_the_value(self):

@@ -227,10 +227,8 @@ def design_body(run):
 
 def control_block(run, dt_s, stem, prelude="", post=""):
     """The M1 record of the RF port and the IF sense node, and their reads."""
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
-    record = coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}", n_full=n_full,
-        vectors="v(rf) v(ifd)", wrdata=f"wrdata {stem}-rf.txt v(rf)\nwrdata {stem}-ifd.txt v(ifd)")
+    record, n_window = runner.record_block(
+        dt_s, "v(rf) v(ifd)", f"wrdata {stem}-rf.txt v(rf)\nwrdata {stem}-ifd.txt v(ifd)")
     bins = tone_bins()
     reads = "".join(
         coherent.window_fft(node, {name: bins[tone] for name, (at, tone) in TONES[run].items() if at == node},

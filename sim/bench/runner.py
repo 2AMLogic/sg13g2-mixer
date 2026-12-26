@@ -103,6 +103,16 @@ def step_token(dt_s):
     return f"{dt_s:.9g}"
 
 
+def record_block(dt_s, vectors, wrdata):
+    """The M1 control block and its per-window sample count for one leg."""
+    n_full, n_window, tstart, tstop = step_plan(dt_s)
+    # Format the bounds directly so each token round-trips to the planned time.
+    block = coherent.DECK_RECIPE.format(
+        tstep=step_token(dt_s), tstart=tstart, tstop=tstop, n_full=n_full,
+        vectors=vectors, wrdata=wrdata)
+    return block, n_window
+
+
 def render_deck(bins, body, node, dt_s, samples_path):
     """Fill the M1 deck-half template around a bench ``body`` (netlist).
 
@@ -111,10 +121,7 @@ def render_deck(bins, body, node, dt_s, samples_path):
     (``run_ngspice`` runs there), never an absolute path that may contain
     spaces.
     """
-    n_full, n_window, tstart, tstop = step_plan(dt_s)
-    control = coherent.DECK_RECIPE.format(
-        tstep=step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, vectors=f"v({node})", wrdata=f"wrdata {samples_path} v({node})")
+    control, n_window = record_block(dt_s, f"v({node})", f"wrdata {samples_path} v({node})")
     first = coherent.window_fft(node, bins, n_window, "w1", 0)
     following = coherent.window_fft(node, bins, n_window, "w2", n_window)
     return f"{body}\n.control\n{control}{first}{following}.endc\n.end\n"
@@ -417,11 +424,13 @@ def add_capped_args(ap, cap_minutes):
 
 
 def check_capped_args(ap, args):
-    """Refuse a negative ``--discard-windows`` and a non-positive ``--cap-minutes``."""
+    """Require a nonnegative discard and a finite, positive timeout."""
     if args.discard_windows < 0:
         ap.error("--discard-windows must be 0 or more")
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
+    if not math.isfinite(args.cap_minutes * 60):
+        ap.error("--cap-minutes must give a finite timeout in seconds")
 
 
 @contextlib.contextmanager

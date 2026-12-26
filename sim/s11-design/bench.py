@@ -184,10 +184,8 @@ def fixture_body(name, rf_bin, fault=None):
 
 def control_block(rf_bin, dt_s, stem, prelude="", post=""):
     """The M1 record of both wave nodes, their reads in both windows, and the extras."""
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
-    record = coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}", n_full=n_full,
-        vectors="v(a) v(b)", wrdata=f"wrdata {stem}-a.txt v(a)\nwrdata {stem}-b.txt v(b)")
+    record, n_window = runner.record_block(
+        dt_s, "v(a) v(b)", f"wrdata {stem}-a.txt v(a)\nwrdata {stem}-b.txt v(b)")
     reads = "".join(coherent.window_fft(node, {node: rf_bin}, n_window, window, start, phase=True)
                     for window, start in (("w1", 0), ("w2", n_window)) for node in ("a", "b"))
     return f".control\nset numdgt=10\n{prelude}{record}{reads}{post}.endc\n"

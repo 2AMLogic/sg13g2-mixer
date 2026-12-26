@@ -236,9 +236,9 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     the uniform record, where the analysis window is the first ``n_window``
     samples, for grid-resolved extrema and the DC average.
     """
-    n_full, n_window, _, _ = runner.step_plan(dt_s)
+    n_full, n_window, tstart, _ = runner.step_plan(dt_s)
     vectors = derived_vectors()
-    window = f"[[{float(runner.DISCARD_S)!r},{float(runner.DISCARD_S + n_window * dt_s)!r}]]"
+    window = f"[[{tstart},{tstart + n_window * dt_s}]]"
     lines = ["setplot tran1"]
     lines.extend(f"let {name} = {expression}" for name, expression in vectors)
     lines.append(extrema_lines("raw", window))
@@ -263,11 +263,9 @@ def prelude():
 
 def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_en_v=VBIAS_EN_V):
     """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
     stem = samples[:-4] if samples.endswith(".txt") else samples
-    control = coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, vectors=f"v({IF_SENSE})", wrdata=f"wrdata {samples} v({IF_SENSE})")
+    control, n_window = runner.record_block(
+        dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
     reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
              + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
