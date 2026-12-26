@@ -188,20 +188,30 @@ def design_diagnostics(prints):
             "model_window": "outside" if outside else "inside"}
 
 
+class BatchStopped(Exception):
+    """A batch finished with incomplete legs. Keep its successful siblings."""
+
+    def __init__(self, completed, stopped):
+        self.completed = completed
+        self.stopped = stopped
+
+
 class Legs:
     """Runs legs, up to ``jobs`` at a time, each one ``ngspice -b`` under the cap."""
 
-    def __init__(self, ngspice, workdir, cap_s, jobs, group, deck_for, diagnose=None, say=print):
+    def __init__(self, ngspice, workdir, cap_s, jobs, group, deck_for, diagnose=None, say=print,
+                 deadline=None):
         self.ngspice, self.workdir, self.cap_s, self.jobs = ngspice, workdir, cap_s, jobs
         self.group, self.deck_for, self.diagnose, self.say = group, deck_for, diagnose, say
+        self.deadline = deadline
 
-    def one(self, dbm, leg):
+    def one(self, dbm, leg, cap_s):
         dt = runner.leg_steps()[leg]
         tag = leg_tag(self.group, dbm, leg)
         stem = f"samples-{tag}"
         deck = self.deck_for(dbm, dt, f"{stem}.txt")
         self.say(f"leg {tag}: launching")
-        log, wall = runner.run_capped(self.ngspice, deck, self.workdir, tag, self.cap_s)
+        log, wall = runner.run_capped(self.ngspice, deck, self.workdir, tag, cap_s)
         prints = runner.parse_prints(log)
         samples = runner.parse_samples(os.path.join(self.workdir, f"{stem}.txt"))
         out = grade_leg(prints, samples, runner.step_plan(dt)[1], dbm, tag)
@@ -213,19 +223,44 @@ class Legs:
         self.say(f"leg {tag}: {wall:.1f} s, CG {out['cg_db'] and out['cg_db']['w1']}")
         return out
 
+    def attempt(self, request):
+        dbm, leg = request
+        tag = leg_tag(self.group, dbm, leg)
+        start = time.monotonic()
+        cap = self.cap_s if self.deadline is None else min(self.cap_s, self.deadline - start)
+        try:
+            if cap <= 0:
+                raise runner.CapExceeded(tag, 0, 0)
+            return self.one(dbm, leg, cap)
+        except runner.CapExceeded as exc:
+            status, reason, wall = "cap_exceeded", str(exc), exc.wall_s
+            if cap < self.cap_s:
+                reason = f"{tag}: run budget exhausted" + (" before launch" if cap <= 0 else "")
+        except (RuntimeError, OSError, ValueError, KeyError) as exc:
+            status, reason, wall = "simulator_failed", str(exc), time.monotonic() - start
+            # In batch mode ngspice often writes its only diagnostic to -o.
+            log = Path(self.workdir, f"run-{tag}.log")
+            if log.is_file():
+                lines = log.read_text(errors="replace").splitlines()
+                diagnostics = [line for line in lines if any(word in line.lower()
+                               for word in ("error", "failed", "fatal", "aborted", "timestep too small"))]
+                if diagnostics:
+                    reason += "\n" + "\n".join(diagnostics[-5:])[-2000:]
+        self.say(f"leg {tag}: {reason}")
+        return {"status": status, "tag": tag, "input_available_dbm": dbm,
+                "step": leg, "wall_s": wall, "reason": reason}
+
     def __call__(self, requests):
-        """{(dbm, leg): reading}; a capped leg raises after its batch finishes."""
-        done, capped = {}, None
+        """Wait for every submitted leg, including siblings of a failed leg."""
+        done, stopped = {}, []
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
-            futures = {pool.submit(self.one, *request): request for request in requests}
-            for future in concurrent.futures.as_completed(futures):
-                try:
-                    done[futures[future]] = future.result()
-                except runner.CapExceeded as exc:
-                    capped = exc
-        if capped is not None:
-            capped.completed = done
-            raise capped
+            for request, result in zip(requests, pool.map(self.attempt, requests)):
+                if "reason" in result:
+                    stopped.append(result)
+                else:
+                    done[request] = result
+        if stopped:
+            raise BatchStopped(done, stopped)
         return done
 
 
@@ -244,11 +279,37 @@ def halving_delta_db(full, half):
                for w in ("w1", "w2") for k in ("deck", "python"))
 
 
+def check_crossing(readings, low, high):
+    """Recompute the bracket against each step and window's own reference."""
+    candidates, failures = {}, []
+    for leg in (FULL, HALF):
+        candidates[leg] = {}
+        for window in ("w1", "w2"):
+            ref = readings[REF_DBM, leg]["cg_db"][window]
+            drops = [ref - readings[d, leg]["cg_db"][window] for d in (low, high)]
+            crossing = None
+            if drops[0] < DROP_DB <= drops[1]:
+                pin = interpolate(low, drops[0], high, drops[1])
+                crossing = {"input_available_dbm": pin, "if_output_dbm": pin + ref - DROP_DB}
+            else:
+                failures.append(f"P1dB {leg}/{window}: no crossing inside [{low:g}, {high:g}] dBm")
+            candidates[leg][window] = crossing
+    deltas = {}
+    if not failures:
+        for figure in ("input_available_dbm", "if_output_dbm"):
+            following = max(abs(row["w1"][figure] - row["w2"][figure]) for row in candidates.values())
+            halving = max(abs(candidates[FULL][w][figure] - candidates[HALF][w][figure])
+                          for w in ("w1", "w2"))
+            deltas[figure] = {"following_window_db": following, "step_halving_db": halving}
+            failures += convergence.convergence_failures(following, halving, name=f"P1dB {figure}")
+    return {"candidates": candidates, "max_deltas_db": deltas}, failures
+
+
 def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
     """B-P1 on whatever ``measure(requests)`` simulates.
 
     ``status`` is one of ``crossing``, ``not_reached`` (the sweep completed to
-    its bound), ``reference_failed``, ``gate_failed`` or ``cap_exceeded``.
+    its bound), ``reference_failed``, ``gate_failed``, ``simulator_failed`` or ``cap_exceeded``.
     ``p1db`` is present only for ``crossing``.
     """
     readings = {}
@@ -316,22 +377,25 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
                 failures = halve(previous, dbm)
                 if failures:
                     return stop("gate_failed", failures)
-                p_in = interpolate(previous, reference - gain(previous), dbm, drop)
-                p1db = {"input_available_dbm": p_in, "cg_at_p1db_db": reference - DROP_DB,
-                        "if_output_dbm": p_in + reference - DROP_DB,
-                        "local_slope_db_per_db": (drop - (reference - gain(previous))) / (dbm - previous)}
-                # The same crossing from the halved-step legs, against their own reference.
-                ref_half = gain(REF_DBM, HALF)
-                drops = [ref_half - gain(d, HALF) for d in (previous, dbm)]
-                if drops[0] < DROP_DB <= drops[1]:
-                    p1db["input_available_dbm_halved_step"] = interpolate(previous, drops[0], dbm, drops[1])
-                out["p1db"] = p1db
+                check, failures = check_crossing(readings, previous, dbm)
+                out["crossing_check"] = check
+                if failures:
+                    return stop("gate_failed", failures)
+                candidates = check["candidates"]
+                out["p1db"] = {
+                    **candidates[FULL]["w1"], "cg_at_p1db_db": reference - DROP_DB,
+                    "input_available_dbm_halved_step": candidates[HALF]["w1"]["input_available_dbm"],
+                    "local_slope_db_per_db": (gain(previous) - gain(dbm)) / (dbm - previous),
+                }
                 return stop("crossing", [])
         return stop("not_reached", [])
-    except runner.CapExceeded as exc:
-        readings.update(getattr(exc, "completed", {}))
-        out["stopped_leg"] = exc.tag
-        return stop("cap_exceeded", [str(exc)])
+    except BatchStopped as exc:
+        readings.update(exc.completed)
+        out["stopped_legs"] = exc.stopped
+        # Preserve the timeout exit code even when a sibling failed differently.
+        first = next((leg for leg in exc.stopped if leg["status"] == "cap_exceeded"), exc.stopped[0])
+        out["stopped_leg"] = first["tag"]
+        return stop(first["status"], [leg["reason"] for leg in exc.stopped])
 
 
 # --- record ------------------------------------------------------------------
@@ -413,12 +477,12 @@ def protocol(cap_s, jobs, stage):
     return block
 
 
-def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s):
+def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s, budget_s=None):
     summary, failures = known_answer(ka["cubic"][0], ka["linear"][0])
     record = {
         "schema": 1, "bench": BENCH, "validation_step": "B-P1", "stage": stage, "kind": "simulated",
         "check": "spec/target-spec.md B-P1: single-tone input P1dB",
-        "row_claim": "none: R8 is read at one corner; no row is claimed met",
+        "row_claim": "none",
         "corner": v5().CORNER if stage == "design" else "nominal behavioural fixtures (no PDK)",
         "toolchain": toolchain,
         "source_commit": os.environ.get("RS_SOURCE_COMMIT") or None,
@@ -426,8 +490,11 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s):
         "tolerances_db": {**runner.protocol_tolerances(), "known_answer_p1db": KA_TOL_DB,
                           "reference_checks": REF_MAX_DB},
         "wall_clock_cap_s_per_leg": cap_s,
+        "wall_clock_budget_s": budget_s,
         "known_answer": {**summary, **{name: sweep_block(*result) for name, result in ka.items()}},
-        "command": "sim/p1db-design/run.sh" + (" --design" if stage == "design" else ""),
+        "command": ("sim/p1db-design/run.sh" + (" --design" if stage == "design" else "")
+                    + f" --jobs {jobs} --cap-minutes {cap_s / 60:g}"
+                    + (f" --budget-minutes {budget_s / 60:g}" if budget_s is not None else "")),
         "date": runner.record_date(),
     }
     if stage == "design":
@@ -441,6 +508,8 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s):
             extrema = {leg_tag("design", dbm, leg): reading["hbt_extrema"]
                        for (dbm, leg), reading in sorted(readings.items())}
             record["model_validity"] = v5().model_validity(extrema)
+            if not extrema:
+                record["model_validity"]["inside"] = None
             if out["p1db"]:
                 ends = [readings[d, FULL]["model_window"] for d in out["bracket_dbm"]]
                 out["p1db"]["model_window_at_bracket"] = ends
@@ -449,7 +518,8 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s):
                 failures += out["failures"] or [f"design sweep: {out['status']}"]
     every = [result for result in ka.values()] + ([design[1]] if design and design[1] else [])
     record["wall_clock_s"] = {"total": elapsed_s,
-                              "legs": sum(r["wall_s"] for _, readings in every for r in readings.values())}
+                              "legs": sum(r["wall_s"] for out, readings in every
+                                          for r in [*readings.values(), *out.get("stopped_legs", [])])}
     record["pass"] = not failures
     record["failures"] = failures
     return record
@@ -486,10 +556,14 @@ def main(argv=None):
                     help="ngspice legs run at once (default 1; more only on a dedicated host)")
     ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
                     help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    ap.add_argument("--budget-minutes", type=float,
+                    help="optional wall-clock budget shared by all simulator legs in this run")
     ap.add_argument("--pin-dbm", type=float, default=REF_DBM, help="--dump-deck only")
     args = ap.parse_args(argv)
-    if args.jobs < 1 or args.cap_minutes <= 0:
-        ap.error("--jobs and --cap-minutes must be positive")
+    if args.jobs < 1 or not math.isfinite(args.cap_minutes) or args.cap_minutes <= 0:
+        ap.error("--jobs and --cap-minutes must be positive and finite")
+    if args.budget_minutes is not None and not (0 < args.budget_minutes < math.inf):
+        ap.error("--budget-minutes must be positive and finite")
     if args.dump_deck:
         sys.stdout.write(design_deck(args.pin_dbm, runner.DT_S, "samples.txt") if args.design
                          else ka_deck(args.pin_dbm, runner.DT_S, "samples.txt", POLY_A3))
@@ -509,22 +583,26 @@ def main(argv=None):
         reference = v5_reference()
     cap_s = args.cap_minutes * 60.0
     say = lambda message: print(message, flush=True)
-    say(f"B-P1 {stage}: cap {cap_s:g} s per leg, {args.jobs} concurrent; scratch {work}")
+    budget_s = args.budget_minutes * 60 if args.budget_minutes is not None else None
+    budget_note = f", run budget {budget_s:g} s" if budget_s is not None else ""
+    say(f"B-P1 {stage}: cap {cap_s:g} s per leg{budget_note}, {args.jobs} concurrent; scratch {work}")
     t0 = time.monotonic()
+    deadline = t0 + budget_s if budget_s is not None else None
     ka = {}
     for name, a3 in (("cubic", POLY_A3), ("linear", 0.0)):
         legs = Legs(args.ngspice, work, cap_s, args.jobs, f"ka-{name}",
-                    lambda dbm, dt, samples, a3=a3: ka_deck(dbm, dt, samples, a3), say=say)
+                    lambda dbm, dt, samples, a3=a3: ka_deck(dbm, dt, samples, a3), say=say, deadline=deadline)
         ka[name] = run_sweep(legs, BOUND_KA_DBM, jobs=args.jobs)
     design = None
     if args.design:
         result = None
         if not known_answer(ka["cubic"][0], ka["linear"][0])[1]:
             legs = Legs(args.ngspice, work, cap_s, args.jobs, "design", design_deck,
-                        design_diagnostics, say=say)
+                        design_diagnostics, say=say, deadline=deadline)
             result = run_sweep(legs, BOUND_DESIGN_DBM, jobs=args.jobs, v5_cg_db=reference["cg_db"])
         design = (reference, result)
-    record = make_record(stage, ka, design, toolchain, cap_s, args.jobs, time.monotonic() - t0)
+    record = make_record(stage, ka, design, toolchain, cap_s, args.jobs, time.monotonic() - t0,
+                         budget_s=budget_s)
     path = runner.save_bench_record(HERE, args.record, record, suffix="p1db")
     code = runner.bench_report(summary_line(record), path, record["failures"])
     stopped = [out for out, _ in list(ka.values()) + ([design[1]] if design and design[1] else [])

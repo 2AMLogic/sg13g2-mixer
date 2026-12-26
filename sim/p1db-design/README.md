@@ -21,12 +21,16 @@ the design:
 2. Step up by 1 dB from −40 dBm until the drop from the −40 dBm gain reaches
    1 dB. Interpolate linearly in (input dBm, drop dB) inside that bracket.
 3. Before reporting, check step halving (12.5 → 6.25 ps, < 0.1 dB) at both
-   bracket endpoints.
+   bracket endpoints. Recompute the crossing in each window at each step
+   using its own −40 dBm gain. All four must bracket the crossing. The
+   interpolated input and IF output powers must each agree to < 0.1 dB
+   across adjacent windows and across steps. The record retains the
+   candidates and deltas when the comparison fails.
 
 Each leg is gated on M1 (deck FFT against Python DFT, < 0.05 dB) and M4
 (following window, < 0.1 dB). The outcome is one of `crossing`,
 `not_reached` (the sweep completed to its bound), `reference_failed`,
-`gate_failed` or `cap_exceeded`. Only `crossing` carries a P1dB; nothing is
+`gate_failed`, `simulator_failed` or `cap_exceeded`. Only `crossing` carries a P1dB; nothing is
 extrapolated. With `--jobs N` the drives run N at a time, so a few drives
 past the bracket may be evaluated; the record lists them and marks them.
 
@@ -54,6 +58,14 @@ must pass before a design leg starts.
 - **20 minutes per `ngspice -b` leg** (`CAP_MINUTES`; `--cap-minutes`
   overrides it and the record states the value). A capped leg is named in the
   record (`stopped_leg`), the bench exits 2 and reports no P1dB.
+- For a time-limited batch slot, `--budget-minutes N` bounds simulator time
+  across both stages. Each leg gets the smaller of its usual cap and the
+  remaining time. The record distinguishes a depleted run budget from a
+  per-leg timeout. Post-processing and record publication finish afterward.
+- A simulator or readback failure exits 1. The record includes every
+  completed sibling plus the tag, reason and elapsed seconds of each
+  stopped leg. Model validity is unassessed (`inside: null`) when the
+  design produced no device readings.
 
 ## Cold start
 
