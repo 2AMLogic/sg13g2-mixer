@@ -1,0 +1,13 @@
+{
+  "name": "p1db-design",
+  "kind": "known-answer",
+  "check": "spec/target-spec.md B-P1 (row R8): single-tone input P1dB, -40 dBm available upward in 1 dB steps until conversion gain has fallen 1 dB. Known answer: a compressive cubic ahead of an ideal multiplier, recovered within 0.1 dB of its closed form; linear control reports not reached. --design reads design/mixer.spice at one corner; no row claimed",
+  "validation_step": "B-P1",
+  "dut": "known answer: behavioural elements only (no PDK). --design: design/mixer.spice sg13g2_mixer in the V5 fixture",
+  "corner": "single corner: hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V",
+  "cold_start": "NGSPICE=<pinned-ngspice> sim/p1db-design/run.sh (known answer and linear control; no PDK). PDK_ROOT=<pdk-root> NGSPICE=<pinned-ngspice> sim/p1db-design/run.sh --design",
+  "entrypoint": "sim/p1db-design/bench.py",
+  "deck_dump": "python3 sim/p1db-design/bench.py --dump-deck [--design] [--pin-dbm DBM]",
+  "records_dir": "sim/p1db-design/records",
+  "wall_clock_cap": "20 min per ngspice leg; sweep bounds -10 dBm (known answer) and 0 dBm (design), stated before launch"
+}
