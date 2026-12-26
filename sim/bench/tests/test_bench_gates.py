@@ -277,6 +277,19 @@ class TestBenchGates(unittest.TestCase):
                 record = self.run_bench(bench, deck_errors={("s2", "w2", tone): 0.06})
                 self.assertIn("deck FFT vs DFT", " ".join(record["failures"]))
 
+    def test_deck_windows_start_where_the_grader_slices_the_record(self):
+        """``a_w1_*`` is read from the record's first sample and ``a_w2_*``
+        from one window later, under the labels ``tone_readings`` pairs with
+        the halves ``windows`` returns."""
+        n_window = runner.N_WINDOW
+        deck = runner.render_deck({"if": runner.BIN_IF}, "", "if", runner.DT_S, "s.txt")
+        halves = runner.windows(list(range(2 * n_window)), n_window)
+        starts = [int(index) for index in re.findall(r"let lin-tstart = time\[(\d+)\]", deck)]
+        self.assertEqual(starts, [part[0] for part in halves])
+        self.assertEqual(re.findall(r"let a_(w\d)_if = ", deck), ["w1", "w2"])
+        for window in ("w1", "w2"):
+            self.assertEqual(fft_reads(deck, window), {"if": runner.BIN_IF})
+
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "Hann PSD needs numpy")
     def test_all_three_readings_on_every_ka5_window(self):
         self.assertTrue(self.run_bench(KA5)["pass"])

@@ -223,10 +223,9 @@ def control_block(run, dt_s, stem, prelude="", post=""):
     record, n_window = runner.record_block(
         dt_s, "v(rf) v(ifd)", f"wrdata {stem}-rf.txt v(rf)\nwrdata {stem}-ifd.txt v(ifd)")
     bins = tone_bins()
-    reads = "".join(
-        coherent.window_fft(node, {name: bins[tone] for name, (at, tone) in TONES[run].items() if at == node},
-                            n_window, window, start)
-        for window, start in (("w1", 0), ("w2", n_window)) for node in ("rf", "ifd"))
+    reads = coherent.two_window_fft(
+        n_window, tuple((node, {name: bins[tone] for name, (at, tone) in TONES[run].items() if at == node})
+                        for node in ("rf", "ifd")))
     return f".control\nset numdgt=10\n{prelude}{record}{reads}{post}.endc\n"
 
 

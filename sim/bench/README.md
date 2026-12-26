@@ -7,7 +7,7 @@ a stamped mechanic anywhere in this repo.
 
 | Mechanic | Master | Where |
 |---|---|---|
-| M1 coherent single-bin DFT (both halves; `dft_phasor` / `window_fft(phase=True)` keep the phase for benches that divide two tones) | written here | [`lib/coherent.py`](lib/coherent.py) |
+| M1 coherent single-bin DFT (both halves; `two_window_fft` renders the protocol's two-window read through `window_fft`; `dft_phasor` / `window_fft(phase=True)` keep the phase for benches that divide two tones) | written here | [`lib/coherent.py`](lib/coherent.py) |
 | M2 tone placement / coherence pre-flight | stamped copy | [`lib/coherence.py`](lib/coherence.py) |
 | M3 window / PSD normalisation + cross-checks | stamped copy | [`lib/psd.py`](lib/psd.py) |
 | shared preamble (constants, exceptions) for M3/M6 | stamped copy | [`lib/nfcommon.py`](lib/nfcommon.py) |

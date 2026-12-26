@@ -132,8 +132,7 @@ def compose_deck(pin_dbm, dt_s, samples, options=None):
     # The simulator's own time points in the transient plot: how far its
     # truncation-error control cut the step below the tran line's maximum.
     count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
-    reads = "".join(design.coherent.window_fft(design.IF_SENSE, k.BINS, n_window, name, start)
-                    for name, start in (("w1", 0), ("w2", n_window)))
+    reads = design.coherent.two_window_fft(n_window, ((design.IF_SENSE, k.BINS),))
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.

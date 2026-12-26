@@ -263,9 +263,8 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     lines.extend([f"wrdata {lo_samples} v({LO_SENSE})", f"wrdata {isup_samples} isup"])
     lines.append(extrema_lines("uni", f"[0,{n_window - 1}]"))
     lines.append("set uniform = $extra")
-    for name, start in (("w1", 0), ("w2", n_window)):
-        lines.append(coherent.window_fft(LO_SENSE, lo_bins() if lo_read is None else lo_read,
-                                         n_window, name, start).rstrip("\n"))
+    lines.append(coherent.two_window_fft(
+        n_window, ((LO_SENSE, lo_bins() if lo_read is None else lo_read),)).rstrip("\n"))
     return "\n".join(lines) + "\n"
 
 
@@ -281,8 +280,7 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_e
     stem = samples[:-4] if samples.endswith(".txt") else samples
     control, n_window = runner.record_block(
         dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
-    reads = (coherent.window_fft(IF_SENSE, bins(), n_window, "w1", 0)
-             + coherent.window_fft(IF_SENSE, bins(), n_window, "w2", n_window))
+    reads = coherent.two_window_fft(n_window, ((IF_SENSE, bins()),))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
     return f"{deck_body(dbm, vbias_en_v=vbias_en_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
 
