@@ -34,15 +34,27 @@ bench cold start does the same via `sim/bench/mkenv.sh` (worktree-local
 `.tools/`, never a host-wide install). Everything else — `coherent.py`,
 `convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
 `lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py`, `preflight.py`,
-and every bench under `sim/` including `s11-design` — is standard library
-only.
+`sibling.py`, and every bench under `sim/` including `s11-design` — is
+standard library only.
+
+## Sibling benches
+
+The bench directories are not packages, so a bench that needs a neighbour
+takes it through [`sibling.py`](sibling.py): `load(directory)` imports
+`sim/<directory>/bench.py` by path, once per process, and `v5()` is the V5
+bench on it (B-P1, B-ISO and B-IP3 bind `v5 = sibling.v5`; B-ISO also takes
+B-S11's leg runner and clock through `load("s11-design")`, B-IP3 the KA4
+bench through `load("ka4-polynomial-iip3")`). `s11-design` keeps its own
+loader. The module imports neither the preflight nor the design generator
+at module level, so loading a sibling pulls no design file into the
+known-answer stage.
 
 ## Design-stage preflight
 
 [`preflight.py`](preflight.py) is the one master of the gate every design
 entry point runs before a simulator starts: V5, `s11-design --design` and
-the DC smoke call it directly, and B-ISO and B-IP3 go through B-S11's
-`design_preflight`. In order, stopping at the first failure:
+the DC smoke call it directly, and B-P1, B-ISO and B-IP3 go through
+`sibling.design_preflight`. In order, stopping at the first failure:
 `design/mixer.spice` is `design/generate.py`'s output, `PDK_ROOT` is set,
 `verify_pdk.py --profile mixer` accepts the SPICE library closures, and
 every `mixer_osdi` file pinned in `sim/toolchain.json` is present with its

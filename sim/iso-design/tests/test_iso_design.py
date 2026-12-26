@@ -175,7 +175,7 @@ class KnownAnswers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             record = str(Path(tmp, "r.json"))
             with mock.patch.object(bench.s11, "run_case", fake_run_case(scale, calls)), \
-                    mock.patch.object(bench.s11, "design_preflight"), \
+                    mock.patch.object(bench, "design_preflight"), \
                     mock.patch.object(bench.v5(), "pins", return_value={"design": {}}), \
                     mock.patch.object(runner, "require_pinned_ngspice", return_value="ngspice-46"), \
                     mock.patch.object(bench, "coherence_gate", return_value=True), \
