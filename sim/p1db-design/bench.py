@@ -240,12 +240,14 @@ class Legs:
             status, reason, wall = "simulator_failed", str(exc), time.monotonic() - start
             # In batch mode ngspice often writes its only diagnostic to -o.
             log = Path(self.workdir, f"run-{tag}.log")
-            if log.is_file():
+            try:
                 lines = log.read_text(errors="replace").splitlines()
-                diagnostics = [line for line in lines if any(word in line.lower()
-                               for word in ("error", "failed", "fatal", "aborted", "timestep too small"))]
-                if diagnostics:
-                    reason += "\n" + "\n".join(diagnostics[-5:])[-2000:]
+            except OSError:
+                lines = []
+            terms = ("error", "failed", "fatal", "aborted", "timestep too small")
+            diagnostics = [line for line in lines if any(term in line.lower() for term in terms)]
+            if diagnostics:
+                reason += "\n" + "\n".join(diagnostics[-5:])[-2000:]
         self.say(f"leg {tag}: {reason}")
         return {"status": status, "tag": tag, "input_available_dbm": dbm,
                 "step": leg, "wall_s": wall, "reason": reason}
@@ -389,13 +391,18 @@ def run_sweep(measure, bound_dbm, *, jobs=1, v5_cg_db=None):
                 }
                 return stop("crossing", [])
         return stop("not_reached", [])
-    except BatchStopped as exc:
-        readings.update(exc.completed)
-        out["stopped_legs"] = exc.stopped
+    except (runner.CapExceeded, BatchStopped) as exc:
+        readings.update(getattr(exc, "completed", {}))
+        if isinstance(exc, runner.CapExceeded):
+            # A single-leg measurement provider can propagate the runner's cap directly.
+            stopped = [{"tag": exc.tag, "status": "cap_exceeded", "wall_s": exc.wall_s, "reason": str(exc)}]
+        else:
+            stopped = exc.stopped
+        out["stopped_legs"] = stopped
         # Preserve the timeout exit code even when a sibling failed differently.
-        first = next((leg for leg in exc.stopped if leg["status"] == "cap_exceeded"), exc.stopped[0])
+        first = next((leg for leg in stopped if leg["status"] == "cap_exceeded"), stopped[0])
         out["stopped_leg"] = first["tag"]
-        return stop(first["status"], [leg["reason"] for leg in exc.stopped])
+        return stop(first["status"], [leg["reason"] for leg in stopped])
 
 
 # --- record ------------------------------------------------------------------
@@ -500,6 +507,7 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s, budget_s=N
     if stage == "design":
         reference, result = design
         record["v5_reference"] = reference
+        extrema = {}
         if result is None:
             failures.append("design sweep not started: the known answer did not pass")
         else:
@@ -507,15 +515,15 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s, budget_s=N
             record["design"] = sweep_block(out, readings)
             extrema = {leg_tag("design", dbm, leg): reading["hbt_extrema"]
                        for (dbm, leg), reading in sorted(readings.items())}
-            record["model_validity"] = v5().model_validity(extrema)
-            if not extrema:
-                record["model_validity"]["inside"] = None
             if out["p1db"]:
                 ends = [readings[d, FULL]["model_window"] for d in out["bracket_dbm"]]
                 out["p1db"]["model_window_at_bracket"] = ends
                 record["design"]["p1db"] = out["p1db"]
             if out["status"] not in ("crossing", "not_reached"):
                 failures += out["failures"] or [f"design sweep: {out['status']}"]
+        record["model_validity"] = v5().model_validity(extrema)
+        if not extrema:
+            record["model_validity"]["inside"] = None
     every = [result for result in ka.values()] + ([design[1]] if design and design[1] else [])
     record["wall_clock_s"] = {"total": elapsed_s,
                               "legs": sum(r["wall_s"] for out, readings in every

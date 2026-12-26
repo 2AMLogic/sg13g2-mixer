@@ -105,6 +105,17 @@ class Sweep(unittest.TestCase):
         out, _ = bench.run_sweep(failing, 0.0)
         self.assertEqual((out["status"], out["p1db"]), ("gate_failed", None))
 
+    def test_direct_runner_timeout_keeps_preceding_drives_and_elapsed_time(self):
+        def capped(requests):
+            if any(dbm > -30 for dbm, _ in requests):
+                raise bench.runner.CapExceeded("stopped", 60, 60.25)
+            return cubic(bench.POLY_A3)(requests)
+
+        out, readings = bench.run_sweep(capped, 0)
+        self.assertEqual((out["status"], out["p1db"]), ("cap_exceeded", None))
+        self.assertIn((-30, bench.FULL), readings)
+        self.assertEqual(out["stopped_legs"][0]["wall_s"], 60.25)
+
     def test_timeout_keeps_completed_siblings_and_all_stopped_leg_times(self):
         ka = {name: bench.run_sweep(cubic(a3), bench.BOUND_KA_DBM)
               for name, a3 in (("cubic", bench.POLY_A3), ("linear", 0))}
