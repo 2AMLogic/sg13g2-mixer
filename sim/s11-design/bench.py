@@ -184,10 +184,8 @@ def fixture_body(name, rf_bin, fault=None):
 
 def control_block(rf_bin, dt_s, stem, prelude="", post=""):
     """The M1 record of both wave nodes, their reads in both windows, and the extras."""
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
-    record = coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}", n_full=n_full,
-        vectors="v(a) v(b)", wrdata=f"wrdata {stem}-a.txt v(a)\nwrdata {stem}-b.txt v(b)")
+    record, n_window = runner.record_block(
+        dt_s, "v(a) v(b)", f"wrdata {stem}-a.txt v(a)\nwrdata {stem}-b.txt v(b)")
     reads = "".join(coherent.window_fft(node, {node: rf_bin}, n_window, window, start, phase=True)
                     for window, start in (("w1", 0), ("w2", n_window)) for node in ("a", "b"))
     return f".control\nset numdgt=10\n{prelude}{record}{reads}{post}.endc\n"
@@ -689,30 +687,18 @@ def main(argv=None):
     runner.add_bench_args(ap, workdir, record_help="output path (default: new UTC-stamped evidence record)")
     ap.add_argument("--design", action="store_true",
                     help="also read design/mixer.spice at the typ corner (needs PDK_ROOT and the OSDI models)")
-    ap.add_argument("--discard-windows", type=int, default=0,
-                    help="settling discard as K whole analysis windows instead of the runner's "
-                         "3.2768 us (lengthen and repeat when the following-window gate fails)")
-    ap.add_argument("--cap-minutes", type=float, default=CAP_MINUTES,
-                    help="wall-clock cap per ngspice leg in minutes (default: %(default)s)")
+    runner.add_capped_args(ap, CAP_MINUTES)
     ap.add_argument("--fixture", choices=FIXTURES, help="--dump-deck only: which known-answer deck")
     ap.add_argument("--fault", choices=FAULTS, help="--dump-deck only: the negative control's error")
     args = ap.parse_args(argv)
-    if args.dump_deck:
-        return dump_deck(args)
-    if args.discard_windows < 0:
-        ap.error("--discard-windows must be 0 or more")
-    if args.cap_minutes <= 0:
-        ap.error("--cap-minutes must be positive")
-    default_discard = runner.DISCARD_S
-    try:
-        if args.discard_windows:
-            runner.DISCARD_S = args.discard_windows * runner.N_WINDOW * runner.DT_S
+    runner.check_capped_args(ap, args)
+    with runner.discard_override(args.discard_windows):
         return run(args)
-    finally:
-        runner.DISCARD_S = default_discard
 
 
 def run(args):
+    if args.dump_deck:
+        return dump_deck(args)
     version = runner.require_pinned_ngspice(args.ngspice, "B-S11")
     stage = "design" if args.design else "known-answer"
     toolchain = pins(stage, version)

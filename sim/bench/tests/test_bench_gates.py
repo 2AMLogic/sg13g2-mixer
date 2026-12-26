@@ -1,4 +1,5 @@
 """Exercise the V3 entry points with small, coherent two-window records."""
+import ast
 import contextlib
 import datetime
 import decimal
@@ -73,11 +74,46 @@ DECK_PORTS = {
 }
 PORT_CONSTANTS = ("RS_RF", "R_LOAD", "C_LOAD")
 
+CAPPED_DECKS = {
+    "v5-design-cg": ((),),
+    "s11-design": ((), ("--design",), ("--fixture", "switched", "--fault", "wave")),
+    "iso-design": ((), ("--design", "--run", "rfon"), ("--run", "rfon")),
+}
 
-def dump_deck(bench):
+
+def capped_benches():
+    """(bench module, name, deck variants) of the three capped benches."""
+    return [(load_bench(name), name, variants) for name, variants in CAPPED_DECKS.items()]
+
+
+def discard_writes():
+    """(path, line, enclosing top-level statement) of every assignment to
+    ``DISCARD_S`` in the tracked sources, tests aside."""
+    root = SIM.parent
+    tracked = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "*.py"],
+                             check=True, capture_output=True).stdout.decode().split("\0")
+    writes = []
+    for path in filter(None, tracked):
+        if "/tests/" in f"/{path}" or Path(path).name.startswith("test_"):
+            continue
+        for statement in ast.parse((root / path).read_text(encoding="utf-8"), path).body:
+            owner = (statement.name if isinstance(statement, (ast.FunctionDef, ast.ClassDef))
+                     else "<module>")
+            for node in ast.walk(statement):
+                targets = node.targets if isinstance(node, ast.Assign) else (
+                    [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else [])
+                for target in targets:
+                    named = target.id if isinstance(target, ast.Name) else (
+                        target.attr if isinstance(target, ast.Attribute) else None)
+                    if named == "DISCARD_S":
+                        writes.append((path, node.lineno, owner))
+    return writes
+
+
+def dump_deck(bench, *argv):
     """A bench's 12.5 ps deck as ``--dump-deck`` prints it."""
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        status = bench.main(["--dump-deck"])
+        status = bench.main(["--dump-deck", *argv])
     if status != 0:
         raise AssertionError(f"--dump-deck exited {status}")
     return out.getvalue()
@@ -512,6 +548,159 @@ class TestSharedScaffold(unittest.TestCase):
             self.assertIn(f"ngspice_{protocol['legs'][tag].split()[0]}ps", clock)
         self.assertEqual(protocol["legs"]["s2"], "0.1953125 ps")
         self.assertEqual(float(tokens[1]), protocol["step_halved_s"])
+
+
+class TestCappedArgs(unittest.TestCase):
+    """The settling-discard retry and the wall-clock cap are defined once in
+    the runner and taken by V5, B-S11 and B-ISO alike (issue #258)."""
+
+    COMMON = ["--ngspice", "--record", "--workdir", "--dump-deck"]
+    OWN = {"v5-design-cg": ["--vbias-en"], "s11-design": ["--fixture", "--fault"],
+           "iso-design": ["--run"]}
+    OUT_OF_RANGE = (("--discard-windows", "-1", "--discard-windows must be 0 or more"),
+                    ("--cap-minutes", "0", "--cap-minutes must be positive"),
+                    ("--cap-minutes", "-5", "--cap-minutes must be positive"),
+                    ("--cap-minutes", "nan", "--cap-minutes must give a finite timeout in seconds"),
+                    ("--cap-minutes", "inf", "--cap-minutes must give a finite timeout in seconds"),
+                    ("--cap-minutes", "1e308", "--cap-minutes must give a finite timeout in seconds"))
+
+    def test_capped_benches_register_the_retry_options_from_the_runner(self):
+        real = runner.add_capped_args
+        for bench, name, _ in capped_benches():
+            seen = []
+
+            def spy(ap, cap_minutes):
+                seen.append((re.findall(r"--[a-z-]+", ap.format_usage()), cap_minutes))
+                return real(ap, cap_minutes)
+
+            out = io.StringIO()
+            with (self.subTest(bench=name),
+                  mock.patch.object(runner, "add_capped_args", side_effect=spy),
+                  contextlib.redirect_stdout(out), self.assertRaises(SystemExit)):
+                bench.main(["--help"])
+            [(before, cap)] = seen
+            self.assertEqual(cap, bench.CAP_MINUTES)
+            self.assertEqual(before, self.COMMON + (["--design"] if name != "v5-design-cg" else []))
+            self.assertEqual(re.findall(r"--[a-z-]+", out.getvalue().split("\n\n")[0]),
+                             before + ["--discard-windows", "--cap-minutes"] + self.OWN[name])
+            help_text = " ".join(out.getvalue().split())
+            self.assertIn("settling discard as K whole analysis windows instead of the runner's 3.2768 us",
+                          help_text)
+            self.assertIn(f"wall-clock cap per ngspice leg in minutes (default: {cap:g})", help_text)
+
+    def test_the_retry_options_parse_alike_on_every_capped_bench(self):
+        real = runner.check_capped_args
+        for bench, name, _ in capped_benches():
+            seen = []
+
+            def spy(ap, args):
+                seen.append(args)
+                return real(ap, args)
+
+            with (self.subTest(bench=name),
+                  mock.patch.object(runner, "check_capped_args", side_effect=spy),
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.assertEqual(bench.main(["--dump-deck"]), 0)
+                self.assertEqual(bench.main(["--dump-deck", "--discard-windows", "3",
+                                             "--cap-minutes", "2.5"]), 0)
+            default, picked = seen
+            self.assertEqual((default.discard_windows, default.cap_minutes), (0, bench.CAP_MINUTES))
+            self.assertEqual((picked.discard_windows, picked.cap_minutes), (3, 2.5))
+
+    def test_out_of_range_retry_options_are_refused_before_any_deck_is_dumped(self):
+        for bench, name, _ in capped_benches():
+            for option, value, message in self.OUT_OF_RANGE:
+                out, err = io.StringIO(), io.StringIO()
+                with (self.subTest(bench=name, argv=[option, value]),
+                      contextlib.redirect_stdout(out), contextlib.redirect_stderr(err),
+                      self.assertRaises(SystemExit) as stopped):
+                    bench.main(["--dump-deck", option, value])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertTrue(err.getvalue().rstrip().endswith(f"error: {message}"), err.getvalue())
+
+    def test_v5_keeps_its_own_enable_check_after_the_shared_ones(self):
+        v5 = load_bench("v5-design-cg")
+        for argv, message in ((["--vbias-en", "-1"], "--vbias-en must be 0 or more"),
+                              (["--vbias-en", "-1", "--discard-windows", "-1"],
+                               "--discard-windows must be 0 or more")):
+            err = io.StringIO()
+            with (contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err),
+                  self.assertRaises(SystemExit)):
+                v5.main(["--dump-deck", *argv])
+            self.assertTrue(err.getvalue().rstrip().endswith(f"error: {message}"), err.getvalue())
+
+    def test_every_capped_bench_dumps_the_deck_at_the_requested_discard(self):
+        """``--discard-windows K`` reaches whatever deck a capped bench dumps,
+        offline: the retry deck can be inspected before the run."""
+        protocol = runner.DISCARD_S
+        with mock.patch.object(runner, "require_pinned_ngspice",
+                               side_effect=AssertionError("no simulator expected")):
+            for bench, name, variants in capped_benches():
+                for variant in variants:
+                    # At 16 windows the start needs more than six significant
+                    # digits. At 65536 the stop also needs more than nine.
+                    for windows in (None, 2, 4, 16, 65536):
+                        retry = [] if windows is None else ["--discard-windows", str(windows)]
+                        with self.subTest(bench=name, argv=[*variant, *retry]):
+                            deck = dump_deck(bench, *variant, *retry)
+                            step, stop, start, max_step = map(decimal.Decimal, element_line(deck, "tran")[1:])
+                            self.assertEqual(step, decimal.Decimal(str(runner.DT_S)))
+                            self.assertEqual(max_step, step)
+                            window = runner.N_WINDOW * step
+                            discard = decimal.Decimal(str(protocol)) if windows is None else windows * window
+                            self.assertEqual(start, discard)
+                            self.assertEqual(stop - start, 2 * window)
+                            if name == "v5-design-cg" or "--design" in variant:
+                                raw_starts = re.findall(r"\[\[([^,]+),", deck)
+                                self.assertEqual(set(map(decimal.Decimal, raw_starts)), {start})
+                            self.assertEqual(runner.DISCARD_S, protocol)
+
+    def test_discard_override_sets_whole_windows_and_restores_the_value(self):
+        protocol = runner.DISCARD_S
+        window_s = runner.N_WINDOW * runner.DT_S
+        with runner.discard_override(2):
+            self.assertEqual(runner.DISCARD_S, 2 * window_s)
+            self.assertEqual(runner.step_plan(runner.DT_S)[2:], (2 * window_s, 4 * window_s))
+            self.assertEqual(runner.protocol_common()["settle_discard_s"], 2 * window_s)
+            deck = runner.render_deck({"if": 64}, "", "if", runner.DT_S, "s.txt")
+            self.assertIn("tran 1.25e-11 2.62144e-05 1.31072e-05 1.25e-11", deck)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertTrue(runner.coherence_gate("KAX", {"if": runner.F_IF}))
+            self.assertEqual(err.getvalue(), "")
+            with runner.discard_override(0), runner.discard_override(5):
+                pass
+            self.assertEqual(runner.DISCARD_S, 2 * window_s)
+        self.assertEqual(runner.DISCARD_S, protocol)
+        with self.assertRaises(LookupError):
+            with runner.discard_override(3):
+                self.assertEqual(runner.DISCARD_S, 3 * window_s)
+                raise LookupError("a leg failed")
+        self.assertEqual(runner.DISCARD_S, protocol)
+        with runner.discard_override(0):
+            self.assertEqual(runner.DISCARD_S, protocol)
+        self.assertEqual(runner.DISCARD_S, protocol)
+
+    def test_the_override_writes_the_runner_it_is_called_on(self):
+        reloaded = load_runner()
+        protocol = runner.DISCARD_S
+        with reloaded.discard_override(2):
+            self.assertEqual(reloaded.DISCARD_S, 2 * reloaded.N_WINDOW * reloaded.DT_S)
+            self.assertEqual(reloaded.step_plan(reloaded.DT_S)[2], reloaded.DISCARD_S)
+            self.assertEqual(runner.DISCARD_S, protocol)
+        self.assertEqual(reloaded.DISCARD_S, protocol)
+
+    def test_the_shared_context_manager_is_the_only_writer_of_the_discard(self):
+        """``DISCARD_S`` is assigned outside its definition by
+        ``discard_override`` alone: no bench rewrites the protocol itself."""
+        writes = discard_writes()
+        self.assertEqual([(path, owner) for path, _, owner in writes if owner == "<module>"],
+                         [("sim/bench/runner.py", "<module>")])
+        rest = [write for write in writes if write[2] != "<module>"]
+        self.assertEqual({path for path, _, _ in rest}, {"sim/bench/runner.py"})
+        self.assertEqual({owner for _, _, owner in rest}, {"discard_override"})
+        self.assertEqual(len(rest), 2)
 
 
 class TestToolchainPinGate(unittest.TestCase):

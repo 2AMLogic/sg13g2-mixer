@@ -149,11 +149,9 @@ def deck_body(pin_dbm, options=None):
 def compose_deck(pin_dbm, dt_s, samples, options=None):
     """One leg: the two-tone fixture, the shared M1 record, V5's device and LO reads."""
     design, k = v5(), ka4()
-    n_full, n_window, tstart, tstop = runner.step_plan(dt_s)
     stem = samples[:-4] if samples.endswith(".txt") else samples
-    control = design.coherent.DECK_RECIPE.format(
-        tstep=runner.step_token(dt_s), tstop=f"{tstop:.9g}", tstart=f"{tstart:.6g}",
-        n_full=n_full, vectors=f"v({design.IF_SENSE})", wrdata=f"wrdata {samples} v({design.IF_SENSE})")
+    control, n_window = runner.record_block(
+        dt_s, f"v({design.IF_SENSE})", f"wrdata {samples} v({design.IF_SENSE})")
     # The simulator's own time points in the transient plot: how far its
     # truncation-error control cut the step below the tran line's maximum.
     count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
