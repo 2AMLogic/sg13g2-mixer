@@ -8,8 +8,28 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-26
+
+- **PR #268**: refactor(sim): render the two M1 FFT windows in one place
+- **PR #269**: chore(loom): resync installed Loom to v0.20.187
+- **PR #266**: refactor(sim): share one sibling-bench loader and design preflight entry (B-P1, B-ISO, B-IP3)
+- **PR #265**: refactor(sim): render the RF source and solver options when the V5 fixture is built
+- **PR #263**: chore(loom): resync installed Loom to v0.20.186
+- **PR #252**: sim: add B-P1 input P1dB bench with a compressive known answer (#246)
+- **PR #261**: refactor(sim): define the discard and cap options once for the design benches
+- **Issue #267** (closed): Render the two M1 FFT windows in one place
+- **Issue #264** (closed): Simplify: share one sibling-bench loader and design preflight entry across the design benches
+- **Issue #262** (closed): Build the shared V5 fixture with each bench’s RF source and solver settings
+- **Issue #246** (closed): Build the P1dB bench (B-P1) with a compressive known answer and take a first R8 reading
+- **Issue #258** (closed): Simplify: define the settling-discard and leg-cap options once for the design benches
+
 ### 2026-12-25
 
+- **PR #260**: B-IP3: solver sweep shows the halved-step gate reads the step pattern; reltol 1e-4 in the bench, -40 dBm still fails
+- **PR #259**: refactor(sim): keep the design-stage PDK/OSDI preflight in one place
+- **PR #257**: chore(loom): resync installed Loom to v0.20.184
+- **Issue #253** (closed): B-IP3 on the Gilbert core: IM3 fails the halved-step gate, so there is no IIP3 reading yet
+- **Issue #251** (closed): Simplify: keep the design-stage PDK/OSDI preflight in one place instead of three copies
 - **PR #254**: B-IP3 bench for the Gilbert core; first runs are gate-failed, so no IIP3 reading yet
 - **Issue #244** (closed): Take a first IIP3 reading of the Gilbert core with the validated two-tone method (bench B-IP3, row R7)
 - **PR #250**: Build the isolation bench (B-ISO) with known answers and first R10-R12 readings
