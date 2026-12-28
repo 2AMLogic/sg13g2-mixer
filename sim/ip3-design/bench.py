@@ -696,17 +696,17 @@ def main(argv=None):
                          "NAME=VALUE[,NAME=VALUE]); records their step-halving deltas and no IIP3")
     ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0],
                     help="--dump-deck only, and the drive level of --solver-sweep (default: %(default)s)")
-    ap.add_argument("--options", metavar="NAME=VALUE[,NAME=VALUE]",
+    ap.add_argument("--options", action="append", metavar="NAME=VALUE[,NAME=VALUE]",
                     help="solver settings of every deck a reading or a probe runs, in place of the bench's "
                          "SOLVER_OPTIONS; the KA4 known answer runs with them too, and the record's command "
-                         "spells them out")
+                         "spells them out; may be repeated, each name once")
     args = ap.parse_args(argv)
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
     settings = None
     if args.solver_sweep and args.probe:
         ap.error("--solver-sweep and --probe are separate diagnostics; give one of them")
-    if args.solver_sweep and args.options:
+    if args.solver_sweep and args.options is not None:
         ap.error("--solver-sweep names a setting per token; no --options with it")
     if args.solver_sweep:
         try:
@@ -714,9 +714,9 @@ def main(argv=None):
         except ValueError as exc:
             ap.error(str(exc))
     options = SOLVER_OPTIONS
-    if args.options:
+    if args.options is not None:
         try:
-            options = runner.parse_options([args.options])
+            options = runner.parse_options(args.options)
         except ValueError as exc:
             ap.error(str(exc))
     if args.dump_deck:

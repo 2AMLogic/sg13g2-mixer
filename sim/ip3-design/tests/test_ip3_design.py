@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -295,6 +296,28 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((record["status"], record["iip3"]["status"]), ("stopped", "stopped"))
         self.assertNotIn("fits", record)
         self.assertEqual(intercept_keys(record["iip3"]), [])
+
+    def test_recorded_command_replays_the_same_options_card(self):
+        """The command a record stores, fed back to the CLI, composes a deck
+        with the ``.options`` card the record was made under."""
+        def card(argv):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.main([*argv, "--dump-deck"]), 0)
+            return [line for line in out.getvalue().split("\n") if line.startswith(".options")]
+
+        for options in (bench.SOLVER_OPTIONS, {"reltol": "1e-5"}, {"reltol": "1e-4", "method": "gear"}):
+            with self.subTest(options=options):
+                program, *argv = shlex.split(self.record(options=options)["command"])
+                self.assertEqual(program, "sim/ip3-design/run.sh")
+                self.assertEqual(card(argv), [runner.options_card(options).strip()])
+
+    def test_empty_or_repeated_option_is_refused(self):
+        for argv in (["--options", ""], ["--options", "reltol=1e-4", "--options", "reltol=1e-5"],
+                     ["--options", "", "--solver-sweep", "default"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                bench.main([*argv, "--dump-deck"])
+            self.assertEqual(caught.exception.code, 2)
 
     def test_options_override_is_stated_and_spelled_out_in_the_command(self):
         """A reading run under ``--options`` states it where the bench's setting

@@ -5,11 +5,13 @@
 per-tone available power at 50 Ω. Row **R7** asks for > 0 dBm (fallback
 > −5 dBm). **Simulated, one corner: a reading of R7, not a verdict.** No row
 is claimed met. There is no reading yet: all five runs are `gate-failed`,
-four at the bench's setting and one at `reltol=1e-5`, which fails at
-other levels ([Recorded runs](#recorded-runs)). What the gate is measuring
-and what the bench's solver setting does about it is under
-[Solver settings](#solver-settings); what limits linearity in the cell is
-under [Recorded runs](#what-limits-linearity-in-the-cell).
+two at simulator defaults, two at the bench's `reltol=1e-4` and one at
+`reltol=1e-5`, which fails at other levels
+([Recorded runs](#recorded-runs)). What the gate is measuring and what the
+bench's solver setting does about it is under
+[Solver settings](#solver-settings); what is and is not known about what
+limits linearity in the cell is under
+[Recorded runs](#what-limits-linearity-in-the-cell).
 
 ## Method
 
@@ -256,26 +258,33 @@ listed.
   steps.
 - **Third run** (`reltol=1e-4`). The first two levels are inside 0.1 dB
   (0.055 and 0.080 dB); −40 dBm is at 0.120–0.122 dB and accounts for all
-  eight failures. Everything else passed at every level: M1 (below 3e−6 dB),
-  the following window (below 1e−4 dB), the LO pin swing (below 0.02 dB),
-  the fundamental slopes (0.990) and the IM3 slopes (2.916, inside 3 ± 0.3),
-  with no level compressed.
+  eight step-halving failures in the record's `failures` list. M1 (below
+  3e−6 dB), the following window (below 1e−4 dB), the LO pin swing (below
+  0.02 dB), the fundamental slopes (0.990) and the IM3 slopes (2.916, inside
+  3 ± 0.3) passed, with no level compressed. **The fit checks did not all
+  pass**: the four 12.5 ps paths miss the fixed-versus-free cross-check at
+  1.202–1.204 dB against 1 dB (`fits`, not counted in the eight).
 - **Fourth run** (`reltol=1e-5`, `run.sh --options reltol=1e-5`, the
   resampled IF record of issue #274). The mirror image of the third: −48
   dBm is at 1.785–1.832 dB, 1.7 dB outside the gate, and −44 dBm at
-  0.154–0.174 dB; the two levels account for all sixteen failures, eight
-  each. −40 dBm passes at 0.046–0.054 dB, as the sweep had found. At −48
+  0.154–0.174 dB; the two levels account for all sixteen step-halving
+  failures in the `failures` list, eight each. −40 dBm passes at 0.046–0.054 dB, as the sweep had found. At −48
   dBm the 12.5 ps leg reads IM3 at −95.7 dBm and the 6.25 ps leg at −97.5
-  dBm, 50 dB above the 12.5 ps leg's −145.7 dBm floor. Everything else
-  passed at every level: M1 (below 4e−6 dB), the following window (0.030 dB
-  at most), the LO pin swing (below 0.02 dB), the fundamental slopes
-  (0.990) and the IM3 slopes on the 6.25 ps paths (2.968), with no level
-  compressed.
+  dBm, 50 dB above the 12.5 ps leg's −145.7 dBm floor. M1 (below 4e−6 dB),
+  the following window (0.030 dB at most), the LO pin swing (below 0.02 dB),
+  the fundamental slopes (0.990) and the IM3 slopes on the 6.25 ps paths
+  (2.968) passed, with no level compressed. **The four 12.5 ps fit paths
+  fail two further criteria**, neither counted in the sixteen: fixed/free
+  discrepancy 3.442–3.516 dB and per-point spread 1.008–1.028 dB, each
+  against a 1 dB limit. Clearing the step-halving gate alone would still
+  leave these fits unavailable.
 - **Fifth run** (`reltol=1e-4`, `run.sh`, the resampled IF record). The
   bench's setting on the same path as the fourth, for the comparison:
-  `gate-failed` on −40 dBm alone at 0.118–0.120 dB, 8 failures, −48 dBm at
-  0.046 / 0.056 dB and −44 dBm at 0.073 / 0.077 dB, the third run's
-  figures within 0.003 dB at every level. The resampling path did not move
+  `gate-failed` with −40 dBm the only level over the step-halving limit
+  (0.118–0.120 dB, 8 failures), −48 dBm at 0.046 / 0.056 dB and −44 dBm at
+  0.073 / 0.077 dB, the third run's figures within 0.003 dB at every level.
+  As in the third run, the four 12.5 ps paths also miss the
+  fixed-versus-free cross-check (1.199–1.201 dB against 1 dB). The resampling path did not move
   the bench's answer.
 
 Why the change is there, and what was tried against it, is under
@@ -324,26 +333,26 @@ smoke's ([design/README.md](../../design/README.md#cold-start-and-nominal-dc-smo
 | Quad `sw_lp`, `sw_ln` | 1 | 0.674 mA | 0.145 mA at the LO crossing | 22 % | 0.369–0.863 V | 0.338–0.804 V |
 | Quad `sw_rp`, `sw_rn` | 1 | 0.630 mA | 0.145 mA at the LO crossing | 21 % | 0.369–0.860 V | 0.331–0.808 V |
 
-The tail sink's saturation margin is 96 mV and each bleed source's
-192–193 mV at both −48 and −40 dBm. On these figures:
+At −40 dBm the tail sink's saturation margin is 96 mV and each bleed
+source's 192–193 mV (98 and 205–207 mV at −48 dBm), and the tail's
+drain-source voltage runs from 0.4001 to 0.4074 V.
+
+What these figures establish:
 
 - **No HBT is near its current ceiling.** The RF pair's peak per stripe is
   8–10 % above its DC current at the highest drive and the quad's peak a
-  fifth of the 3 mA at which the model card ends; high-injection effects
-  are not reached, the RF pair's `vbe` spanning 7 mV at −40 dBm per tone.
-- **The MOS devices stay saturated** throughout, at both levels.
-- **The quad's commutation is the nonlinear operation.** Each switch is
-  driven from cutoff (`vbe` 0.37 V) to 0.63–0.67 mA within a few
-  picoseconds of every 411 ps LO period, and its `vce` is pulled below
-  0.4 V at the LO peaks by the displacement current the bleed source's
-  output capacitance sends through it
-  ([record 0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)).
-  That switching is where the third-order products at these drives are
-  generated; the halved-step gate's sensitivity is the same fact seen from
-  the bench.
+  fifth of the 3 mA at which the model card ends.
+- **No MOS device leaves saturation.**
+- **The quad is driven hard.** Each switch swings from cutoff (`vbe` 0.37 V)
+  to a peak of 0.63–0.67 mA, and its `vce` falls below 0.4 V.
 
-The cell's intercept, when a reading passes, is therefore set by the
-switching quad and by the bleed sizing that fixes the 0.29 mA the quad
-carries. These are inferences from extrema, not from a probed current
-waveform; a probe of the quad and tail currents over one LO period at
-−40 dBm would test them and has not been run.
+What they do not establish is which stage generates the IM3. Operating below
+the model's current ceiling does not rule out third-order distortion in the
+RF differential pair, and a positive saturation margin does not rule out
+modulation of the tail current over its drain swing (no drain current is
+recorded). **That the quad's commutation sets the cell's intercept, and
+through it the bleed sizing that fixes the 0.29 mA the quad carries
+([record 0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)), is a
+hypothesis, not a result.** Testing it needs evidence that separates the
+stages, such as IM3 in the RF-pair current before commutation compared with
+the converted output; no such probe has been run.

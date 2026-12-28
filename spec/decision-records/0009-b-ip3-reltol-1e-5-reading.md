@@ -1,4 +1,4 @@
-# 0009 — B-IP3 reading at `reltol` 1e-5: −48 and −44 dBm fail the halved-step gate; the bench keeps 1e-4, and what limits linearity in the cell
+# 0009 — B-IP3 reading at `reltol` 1e-5: −48 and −44 dBm fail the halved-step gate; the bench keeps 1e-4, and what the device extrema say about linearity
 
 - Status: proposed
 - Date: 2026-12-28
@@ -34,10 +34,10 @@
 3. Nothing is loosened to obtain a number. The gate stays at 0.1 dB, the
    levels stay at −48, −44 and −40 dBm per tone, and the two earlier
    `gate-failed` records stay as they were written.
-4. What limits linearity in the cell at these drives is the switching
-   quad's commutation, not high-injection in any HBT and not a MOS device
-   leaving saturation (below, from the −40 dBm device currents of the
-   record).
+4. What limits linearity in the cell is not established. At −40 dBm no HBT
+   nears the model's current ceiling and no MOS device leaves saturation;
+   that the third-order products come from the switching quad's commutation
+   is a hypothesis these figures do not test (below).
 
 ## The reading
 
@@ -62,15 +62,19 @@ for scale:
 
 At −48 dBm the 12.5 ps leg reads IM3 at −95.67 / −95.86 dBm (low / high)
 and the 6.25 ps leg at −97.51 / −97.64 dBm; the 12.5 ps leg's extraction
-floor is −145.7 dBm, so the products stay 50 dB above it. Every other gate
-passes at every level: M1 below 4e−6 dB, the following window at most
+floor is −145.7 dBm, so the products stay 50 dB above it. These gates
+pass at every level: M1 below 4e−6 dB, the following window at most
 0.030 dB (IM3 at −48 dBm; 0.008 dB at −44 and 0.003 dB at −40), the LO pin
 swing below 0.018 dB, no level compressed. The four 6.25 ps paths fit (fundamental
 slope 0.990, IM3 slope 2.968, fixed/free within 0.28 dB, per-point spread
 0.19 dB); the four 12.5 ps paths fail the fixed-versus-free cross-check
 because their −48 dBm point sits 1.8 dB from the other two (IM3 slope 2.73).
-All sixteen failures are the halved-step gate on IM3, eight at each of the
-two failing levels.
+The sixteen entries of the record's `failures` list are all the halved-step
+gate on IM3, eight at each of the two failing levels. That count is not the
+whole obstacle: the four 12.5 ps fit paths also fail two fit criteria in the
+record's `fits`, fixed/free discrepancy 3.442–3.516 dB and per-point spread
+1.008–1.028 dB, each against a 1 dB limit. Clearing the step-halving gate
+alone would still leave these fits unavailable.
 
 The step-halving change of IM3 at the three levels, worst over the two IM3
 bins, both windows and both methods, under each setting tried on the
@@ -98,10 +102,11 @@ The fourth run read its IF record through the resampling path of issue
 was run once more on the new path
 ([fifth](../../sim/ip3-design/records/2026-12-28T121314432815Z-ip3.json),
 `sim/ip3-design/run.sh`, same netlist, KA4 at 0.0935 dB): `gate-failed` on
-the −40 dBm level alone at 0.118–0.120 dB, 8 failures, −48 dBm at 0.046 /
+the −40 dBm level alone at 0.118–0.120 dB, 8 step-halving failures, −48 dBm at 0.046 /
 0.056 dB and −44 dBm at 0.073 / 0.077 dB, the third run's figures within
 0.003 dB at every level, with the same four 12.5 ps paths failing the
-fixed-versus-free cross-check (IM3 slope 2.895) and the 6.25 ps paths
+fixed-versus-free cross-check (1.199–1.201 dB against 1 dB; IM3 slope
+2.895) and the 6.25 ps paths
 fitting (2.916). The path did not move the bench's answer, and the 1e-5
 reading is compared with it on the same path.
 
@@ -133,14 +138,15 @@ the window's 0.4 V; the RF pair stays inside; no peak `vce` reaches 1.6 V
 cycle, so no row is claimed**: a reading from this cell would claim no row
 even with every gate passing, and this one claims none twice over.
 
-## What limits linearity in the cell, from the device currents at −40 dBm
+## What the device figures at −40 dBm say about linearity
 
 The record keeps, per HBT, the peak collector current per emitter stripe
 and the `vbe` and `vce` extremes over the analysis window, on the
 simulator's own points and on the uniform grid; it keeps no current
 waveform, and no tail or bleed drain current. The figures below are the
-record's (12.5 ps leg, the simulator's own points; the 6.25 ps leg and the
-uniform grid agree to the fourth digit). The DC values are the smoke's
+record's (12.5 ps leg, the simulator's own points; at −40 dBm the 6.25 ps
+leg and the uniform grid differ from them by at most about 0.001 mA in peak
+current and 2 mV in the HBT voltage extrema). The DC values are the smoke's
 ([design/README.md](../../design/README.md#cold-start-and-nominal-dc-smoke)).
 
 | Devices | Nx | Peak Ic per stripe | At DC | Share of the 3 mA window ceiling | `vbe` | `vce` |
@@ -150,37 +156,37 @@ uniform grid agree to the fourth digit). The DC values are the smoke's
 | Quad `sw_rp`, `sw_rn` | 1 | 0.630 mA | 0.145 mA at the LO crossing | 21 % | 0.369–0.860 V | 0.331–0.808 V |
 
 At −48 dBm the same peaks are 0.306 / 0.309 mA (RF pair) and 0.562 /
-0.508 mA (quad); the tail sink's saturation margin is 96 mV and each bleed
-source's 192–193 mV at both levels (99 and 397 mV in the undriven smoke:
-under LO drive the bleed's drain moves by the 0.22 V LO amplitude).
+0.508 mA (quad). The tail sink's saturation margin is 96 mV at −40 dBm and
+98 mV at −48 dBm, each bleed source's 192–193 mV and 205–207 mV (99 and
+397 mV in the undriven smoke: under LO drive the bleed's drain moves by the
+0.22 V LO amplitude). At −40 dBm the tail's drain-source voltage runs from
+0.4001 to 0.4074 V.
+
+These figures establish that:
 
 - **No HBT is near its current ceiling.** The RF pair's peak per stripe is
   8–10 % above its DC current at the highest drive, and the quad's peak is
-  a fifth of the 3 mA at which the model card ends. High-injection effects
-  (Kirk effect, beta roll-off), which would distort the RF pair's
-  transconductance, are not reached at −40 dBm per tone, where the pair's
-  `vbe` spans 7 mV.
-- **The MOS devices stay saturated.** The tail sink, which sets the RF
-  pair's bias current, and both bleed sources hold their current with
-  their margins throughout; the modulation of the tail current that a
-  finite output resistance would add is not excited at these drives.
-- **The quad's commutation is the nonlinear operation.** Each switch is
-  driven from cutoff (`vbe` 0.37 V) to 0.63–0.67 mA within a few
-  picoseconds of every 411 ps LO period, and its `vce` is pulled below
-  0.4 V at the LO peaks by the displacement current the bleed source's
-  output capacitance sends through it (record 0007). That switching, with
-  its finite transition time, is where the third-order products at these
-  drives are generated; the halved-step gate's sensitivity (record 0008,
-  this record) is the same fact seen from the bench: the weak products
-  follow how the step samples the switching transitions.
+  a fifth of the 3 mA at which the model card ends.
+- **No MOS device leaves saturation**, the tail sink and both bleed sources
+  keeping a positive margin throughout.
+- **The quad is driven hard.** Each switch swings from cutoff (`vbe`
+  0.37 V) to a peak of 0.63–0.67 mA, and its `vce` falls below 0.4 V (record
+  0007 attributes this to the bleed source's output capacitance).
 
-So the cell's intercept, when a reading passes, is set by the switching
-quad and by the bleed sizing that fixes the 0.29 mA the quad carries
-([record 0007](0007-pmos-bleed-sizing.md)). Moving it is a design change —
-another bleed, another LO drive, or another quad device — and is outside
-this reading. These are inferences from extrema, not from a probed current
-waveform; a probe of the quad and tail currents over one LO period at
-−40 dBm would test them and has not been run.
+They do not establish which stage generates the IM3:
+
+- Operating below the HBT model's current ceiling does not rule out
+  third-order distortion in the RF differential pair, whose transconductance
+  is nonlinear well below high injection.
+- A positive saturation margin does not rule out modulation of the tail
+  current over its drain swing; no drain current is recorded.
+
+**Hypothesis, untested:** the third-order products at these drives come from
+the quad's commutation, so that the cell's intercept is set by the quad and
+by the bleed sizing that fixes the 0.29 mA it carries
+([record 0007](0007-pmos-bleed-sizing.md)). Testing it needs evidence that
+separates the stages, such as IM3 in the RF-pair current before commutation
+compared with the converted output. No such probe has been run.
 
 ## What a reading would take
 
