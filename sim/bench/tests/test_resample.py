@@ -178,7 +178,8 @@ class RawFileTests(unittest.TestCase):
                          b"No. Points: 2\nVariables:\nBinary:\n",
                          b"No. Variables: 2\nNo. Points: 2\nVariables:\n\t0\ttime\ttime\nBinary:\n" + b"\0" * 8):
                 with self.subTest(data=data[:30]), self.assertRaises(ValueError):
-                    open(path, "wb").write(data)
+                    with open(path, "wb") as fh:
+                        fh.write(data)
                     resample.read_raw(path)
             with self.assertRaises(ValueError):
                 resample.write_raw(path, [1.0], [1.0, 2.0], "v(if)")

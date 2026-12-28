@@ -14,7 +14,7 @@
     "9": {
       "_comment": "content_hash is klt's binding anchor for this item: it pins signoff/testbenches/inventory.json (the envelope's provenance.input), and is NOT the hash of the file named beside it.",
       "file": "signoff/testbenches/envelope.json",
-      "content_hash": "sha256:5219781bb5655ca6ef60246fb96c00d48eeb36210953e762b62a5f917453735b"
+      "content_hash": "sha256:df0089828ce50f23a4658eb184d9870fff7e452f134ab1b9024c52bdd4f54a0c"
     }
   }
 }

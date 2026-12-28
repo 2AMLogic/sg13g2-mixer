@@ -223,6 +223,28 @@ def m4_limits(record):
 
 
 class TestBenchGates(unittest.TestCase):
+    def test_signoff_inventory_lists_sim_sources_imported_at_startup(self):
+        root = SIM.parent
+        inventory = json.loads((root / "signoff/testbenches/inventory.json").read_text())
+        # A fresh interpreter per bench keeps other benches' imports out of its closure.
+        probe = """
+import runpy
+import sys
+from pathlib import Path
+runpy.run_path(sys.argv[1])
+for name, module in sys.modules.items():
+    if name.startswith("sim.") and getattr(module, "__file__", None):
+        print(Path(module.__file__).relative_to(Path.cwd()).as_posix())
+"""
+        for bench in inventory["testbenches"]:
+            with self.subTest(bench=bench["path"]):
+                manifest = json.loads((root / bench["path"]).read_text())
+                entry = manifest["entrypoint"]
+                result = subprocess.run([sys.executable, "-I", "-c", probe, entry], cwd=root,
+                                        text=True, capture_output=True, check=True)
+                missing = {entry, *result.stdout.splitlines()}.difference(bench["depends_on"])
+                self.assertFalse(missing, f"unattested bench dependencies: {sorted(missing)}")
+
     def run_bench(self, bench, tone_errors=None, deck_errors=None):
         status, record, _ = invoke_bench(
             bench, tone_errors=tone_errors, deck_errors=deck_errors

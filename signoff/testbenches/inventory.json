@@ -19,6 +19,7 @@
         "sim/bench/lib/coherent.py",
         "sim/bench/lib/coherence.py",
         "sim/bench/lib/convergence.py",
+        "sim/bench/lib/resample.py",
         "sim/toolchain.json"
       ]
     },
@@ -37,6 +38,7 @@
         "sim/bench/lib/coherent.py",
         "sim/bench/lib/coherence.py",
         "sim/bench/lib/convergence.py",
+        "sim/bench/lib/resample.py",
         "sim/toolchain.json"
       ]
     },
@@ -55,6 +57,7 @@
         "sim/bench/lib/coherent.py",
         "sim/bench/lib/coherence.py",
         "sim/bench/lib/convergence.py",
+        "sim/bench/lib/resample.py",
         "sim/bench/lib/iip3.py",
         "sim/bench/lib/iip3_crosscheck.py",
         "sim/toolchain.json"
@@ -77,6 +80,7 @@
         "sim/bench/lib/coherent.py",
         "sim/bench/lib/coherence.py",
         "sim/bench/lib/convergence.py",
+        "sim/bench/lib/resample.py",
         "sim/bench/lib/psd.py",
         "sim/bench/lib/nfcommon.py",
         "sim/toolchain.json"
@@ -97,6 +101,7 @@
         "sim/bench/lib/coherent.py",
         "sim/bench/lib/coherence.py",
         "sim/bench/lib/convergence.py",
+        "sim/bench/lib/resample.py",
         "sim/toolchain.json"
       ]
     }
