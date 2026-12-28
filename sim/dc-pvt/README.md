@@ -41,8 +41,10 @@ also has a *supply-ramp deck*: every source ramps from zero to its value over
 10 µs and the operating point is the settled state at 40 µs, started with
 `uic` from the all-zero state. The parse reads the `op` when it is finite and
 the ramp otherwise. A ramp must come from a successful unit, reach 40 µs
-with finite samples and settle by the final sample. The record labels the
-method and the report that supplied the reading.
+with finite samples at intervals of at most 5 ns. Every measured column
+must stay within 0.1% of its endpoint (absolute tolerance 1e−9 in the
+column's units) throughout the final 10 µs. The record identifies the
+settling interval and the source of the reading.
 The first fleet jobs lost their ramp and start-up decks to the per-unit
 timeout — they began with an `op` of the all-zero or disabled state, which
 the fleet's engine does not give up on — and three small follow-up requests
@@ -57,10 +59,18 @@ the first 2 µs, and the "before the step" reading is the sample at 2 µs. It
 is run on the netlist and on a copy without its start-up path (the three
 `Xsu_*` instances and their comment removed). The trace carries the bias's own outputs (both
 gate nodes), the tail node, the IF pins and the supply current; PSP's `ide` is
-not a live transient quantity and is not read. A run has started when both
-gate nodes end within 10 mV and the supply current within 5 % of the `op` at
-the same point. An interrupted or missing run is inconclusive
-(`started: null`) and makes parsing exit nonzero.
+not a live transient quantity and is not read. The last sample at or before
+the enable edge must show the disabled gates, with `ng_tail` within 10 mV
+of ground and `pg` within 10 mV of VDD. The enabled reference at that
+corner must draw more than 1 µA in the tail and each bleed branch, with
+both gates driven away from their disabled rails. The nominal disabled
+readings are 40 nA in the tail and 0.11 nA in each bleed.
+
+With those preconditions, the circuit has started if each final gate
+voltage is within 10 mV of the reference and supply current is within 5%.
+A complete trace that stays disabled records `started: false`. An
+incomplete trace, invalid initial state or unusable reference records
+`started: null` and makes parsing exit nonzero.
 
 ## Where it runs
 
@@ -86,8 +96,14 @@ By default parsing pairs `report.json` with `out/` and each
 `report-TAG.json` with `out-TAG/` in the stage. With follow-ups, pass
 `--report` a comma-separated list in run order. Use `--outdir` with a
 matching list for custom directory names. A later report replaces a unit
-using only that report's output directory. The parse hashes the bytes it
-reads and verifies the report's digest when the report supplies one.
+using only that report's output directory. The parser requires a `batch`
+report for the grid and a `local` report for the pinned-engine comparison,
+even when their engine versions match. For each reading it checks the
+staged deck and any collected deck copy against the report's `deck_sha256`.
+The record identifies the report and output by hash. The parser also verifies
+the output hash when the report supplies one. Each run needs
+its own output directory and its own files. Byte-identical readings from
+independent runs are valid.
 
 **Engine.** `sim/toolchain.json` pins ngspice 46; the fleet's `ihp-sg13g2`
 image publishes ngspice **47**, and a request pinned to 46 is refused before
@@ -124,15 +140,17 @@ batch submission stopped before upload because the host lacked the
 cover exactly three points on ngspice 46. The bias rerun measures `EN` at
 1.62, 1.80 and 1.98 V at the corresponding supplies. Each record's
 evidence directory contains its request, report, decks and the readings
-hashed in `source.output_sha256`. A comparison to corrected fleet output
-is pending.
+hashed in `source.output_sha256`. At `ff_125c_1980mv`, driving `EN` to
+1.98 V gives a 7.155 mA tail and 15.654 mW on the pinned engine. The
+historical fleet row at this corner reads 7.132 mA and 15.607 mW with
+`EN` at 1.80 V. The corrected 45-point fleet extrema remain open.
 
 | Circuit | Record | Points | Tail current | Bleed current per source | Smallest MOS margin | Power | Engine |
 |---|---|---:|---|---|---|---|---|
 | fixed 0.63 V (record 0007 netlist) | [`2026-12-28T041700Z-dc-pvt-fixed.json`](records/2026-12-28T041700Z-dc-pvt-fixed.json) | 45 | 3.169–7.089 mA | 1.169–3.543 mA | -278 mV (`bleed_n`, `sf_125c_1980mv`) | 5.78–15.25 mW | ngspice 47 (fleet) |
 | on-chip bias, `EN` fixed at 1.80 V (historical) | [`2026-12-28T041700Z-dc-pvt-bias.json`](records/2026-12-28T041700Z-dc-pvt-bias.json) | 45 | 3.335–7.132 mA | 1.443–3.216 mA | -52 mV (`tail`, `ff_125c_1620mv`) | 6.19–15.61 mW | ngspice 47 (fleet) |
 
-### Fixed 0.63 V circuit
+### Historical fixed 0.63 V circuit
 
 | MOS set | T (°C) | VDD (V) | I_tail (mA) | I_bleed,p (mA) | I_bleed,n (mA) | Smallest MOS margin (mV) | I_supply (mA) | P (mW) | HBT flags | Method |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -182,7 +200,7 @@ is pending.
 | fs | 125 | 1.80 | 4.773 | 1.769 | 1.769 | 104 (`tail`) | 5.258 | 9.46 | outside model validity | op |
 | fs | 125 | 1.98 | 4.929 | 2.297 | 2.297 | 171 (`bleed_n`) | 5.466 | 10.82 | — | op |
 
-### On-chip bias
+### Historical on-chip bias with EN held at 1.80 V
 
 | MOS set | T (°C) | VDD (V) | I_tail (mA) | I_bleed,p (mA) | I_bleed,n (mA) | Smallest MOS margin (mV) | I_supply (mA) | P (mW) | HBT flags | Method |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|

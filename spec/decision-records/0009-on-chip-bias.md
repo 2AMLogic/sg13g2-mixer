@@ -141,7 +141,11 @@ Simulated DC readings, each cell the min–max over the points that share that a
 
 At fixed conditions the change is clearer than in the box-wide span. Tail current at 1.80 V, typical, over −40/27/125 °C: 5.02/4.73/4.28 mA (fixed, 1.17×) against 4.12/4.71/5.76 mA (biased, 1.40×); at 1.80 V, 27 °C, over the MOS sets ss/tt/ff/sf/fs: 3.47/4.73/6.15/4.08/5.40 mA (fixed, 1.77×) against 4.27/4.71/5.27/4.84/4.58 mA (biased, 1.23×). Bleed current per source at 27 °C, typical, over 1.62/1.80/1.98 V: 1.47/2.07/2.45 mA (fixed, 1.67×) against 1.93/2.06/2.17 mA (biased, 1.12×).
 
-Over the whole box the tail current spans 2.24× vs 2.14× (fixed vs biased) and each bleed current 3.03× vs 2.23×. The total span has not shrunk; its cause has changed. Against the fixed circuit the bias removes the threshold-voltage dependence — the process axis is now the narrowest — and the supply dependence of the bleed, whose gate is no longer a tap on a VDD-referenced divider. What remains is the reference's own law: its current is ∝ 1/µ, so it rises with temperature (at 27 °C, typical, the bleed `Vsg`, `VDD − pg`, reads 0.976 V/0.995 V/1.012 V at 1.62/1.80/1.98 V, so it still moves by 36 mV over the supply range through the mirror's channel-length modulation). For the RF pair, whose `gm` is `Ic/Vt`, a current rising with temperature is the mild case: `gm` moves with the square root of it.
+Over the whole box the tail current spans 2.24× vs 2.14× (fixed vs biased) and each bleed current 3.03× vs 2.23×. The total span has not shrunk; its cause has changed. Against the fixed circuit the bias removes the threshold-voltage dependence — the process axis is now the narrowest — and the supply dependence of the bleed, whose gate is no longer a tap on a VDD-referenced divider. What remains is the reference's own law: its current is ∝ 1/µ, so it rises with temperature (at 27 °C, typical, the bleed `Vsg`, `VDD − pg`, reads 0.976 V/0.995 V/1.012 V at 1.62/1.80/1.98 V, so it still moves by 36 mV over the supply range through the mirror's channel-length modulation). For each RF HBT, the ideal small-signal estimate is `gm = Ic / Vt`, with
+`Vt = kT/q`. At typical process and 1.80 V the archived RF-leg collector
+current rises from 2.060 mA at −40 °C to 2.873 mA at 125 °C. Thermal
+voltage rises faster, from 20.09 to 34.31 mV, so the estimated
+transconductance per leg falls from 102.5 to 83.7 mS.
 
 | Point | Fixed: smallest MOS margin | Bias: smallest MOS margin |
 |---|---|---|
@@ -199,7 +203,13 @@ R13 target: whole-block DC power < 10 mW at the typical corner, < 20 mW fallback
   (+5.287 mW) at `sf_125c_1980mv` (4.444 → 7.114 mA). The corrected
   fleet grid is needed to verify the worst increase with `EN` at VDD.
 - **Total** at the typical corner: 5.305 mA, **9.549 mW** (fixed circuit: 5.223 mA, 9.401 mW) — under the 10 mW target by 0.45 mW; both cells pass it, the biased one with less room.
-- **Worst case over the DC points:** 15.61 mW at `ff_125c_1980mv` (7.883 mA); the fixed circuit's worst is 15.25 mW at `ff_-040c_1980mv`. 20 of the 45 biased points read 10 mW or more (`tt_-040c_1980mv`, `tt_027c_1980mv`, `tt_125c_1800mv`, `tt_125c_1980mv`, `ss_027c_1980mv`, `ss_125c_1800mv`, `ss_125c_1980mv`, `ff_-040c_1980mv`, `ff_027c_1800mv`, `ff_027c_1980mv`, `ff_125c_1620mv`, `ff_125c_1800mv`, `ff_125c_1980mv`, `sf_-040c_1980mv`, `sf_027c_1980mv`, `sf_125c_1800mv`, `sf_125c_1980mv`, `fs_027c_1980mv`, `fs_125c_1800mv`, `fs_125c_1980mv`) — **a miss against the R13 target at those points, recorded as a miss**; all are under the 20 mW fallback.
+- **Worst case over the archived DC points:** 15.61 mW at `ff_125c_1980mv` (7.883 mA); the fixed circuit's worst is 15.25 mW at `ff_-040c_1980mv`. 20 of the 45 biased points read 10 mW or more (`tt_-040c_1980mv`, `tt_027c_1980mv`, `tt_125c_1800mv`, `tt_125c_1980mv`, `ss_027c_1980mv`, `ss_125c_1800mv`, `ss_125c_1980mv`, `ff_-040c_1980mv`, `ff_027c_1800mv`, `ff_027c_1980mv`, `ff_125c_1620mv`, `ff_125c_1800mv`, `ff_125c_1980mv`, `sf_-040c_1980mv`, `sf_027c_1980mv`, `sf_125c_1800mv`, `sf_125c_1980mv`, `fs_027c_1980mv`, `fs_125c_1800mv`, `fs_125c_1980mv`) — **a miss against the R13 target at those points, recorded as a miss**; all are under the 20 mW fallback.
+
+At the archived bias power maximum, `ff_125c_1980mv`, the corrected
+pinned-engine spot check draws 7.906 mA (15.654 mW) with `EN` at 1.98 V.
+The worst total and the largest same-corner increase with rail-driven
+enable still require the full fleet grids.
+[Three-point bias record](../../sim/dc-pvt/records/2026-12-28T045904Z-dc-pvt-crosscheck-bias.json)
 
 ### Disabled state
 
@@ -256,7 +266,12 @@ step halving 0.0027 dB, the LO at the pins 0.0240 dB, the 6 dB step, the DC
 power checks and the gain floor). V5 now uses `reltol=1e-5 trtol=1` to
 reduce integration error at both time steps under the existing gates.
 
-**Negative control.** The same four legs with `--en 0`
+**Negative control.** With `--en 0` and the passing run's
+`reltol=1e-5 trtol=1`, nominal-drive gain falls to **−100.627 dB** and DC
+power to 0.9019 mW. The −30 dB gain floor is the only failed gate.
+[Paired control record](../../sim/v5-design-cg/records/2026-12-28T060647933422Z-v5-negative-control-en-0v.json)
+
+The earlier four legs with `--en 0` and default solver settings
 ([record](../../sim/v5-design-cg/records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)),
 marked `control.is_control: true`, read **-100.622 dB** —
 the IF bin at the numerical floor — and fail the gain floor as required;

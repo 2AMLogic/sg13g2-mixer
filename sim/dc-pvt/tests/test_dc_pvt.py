@@ -211,16 +211,46 @@ class RecordTests(unittest.TestCase):
                  "columns": ["scale", "ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]}
         off = [0.001, 1.8, 0.6, 1.8, 1.8, 0.5e-3]
         on = [0.631, 0.799, 0.40, 1.60, 1.60, 5.3e-3]
-        rows = [[1e-6] + off, [2e-6] + off, [29e-6] + on, [30e-6] + on]
+        times = [i * bench.STARTUP_TSTEP_S for i in range(2401)]
+        rows = [[t, *(off if t <= bench.STARTUP_EN_STEP_S else on)] for t in times]
         started = bench.startup_record(entry, rows, op, None)
         self.assertTrue(started["started"])
         self.assertEqual(started["before_step"]["supply_current_a"], 0.5e-3)
         self.assertEqual(started["final"]["ng_tail_v"], 0.631)
-        stuck = [[1e-6] + off, [30e-6] + off]
+        stuck = [[t, *off] for t in times]
         not_started = bench.startup_record(entry, stuck, op, None)
         self.assertFalse(not_started["started"])
         self.assertAlmostEqual(not_started["gate_voltage_error_v"]["ng_tail"], 0.629)
         self.assertIsNone(bench.startup_record(entry, [], op, None)["started"])
+
+    def test_startup_needs_a_disabled_pre_edge_sample_and_a_conducting_reference(self):
+        archive = SIM / "dc-pvt/records/2026-12-28T041700Z-dc-pvt-bias.json"
+        record = json.loads(archive.read_text())
+        op = next(point for point in record["points"] if point["id"] == "ss_-040c_1800mv")
+        off = record["disabled"]
+        entry = {"id": "su", "point": op["id"], "with_startup": True, "temp_c": -40, "vdd_v": 1.80,
+                 "columns": ["scale", "ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]}
+
+        def sample(time, point):
+            return [time, point["bias_nodes"]["ng_tail"], point["bias_nodes"]["pg"], point["tail_node_v"],
+                    point["if_p_v"], point["if_n_v"], point["supply_current_a"]]
+
+        for before, after, reference, reason in [
+            (op, op, op, "not disabled"),
+            (off, off, off, "no conducting enabled reference"),
+            (off, off, {**off, "enabled": True, "enable_v": 1.80}, "no conducting enabled reference"),
+            (off, op, {**op, "tail": off["tail"]}, "no conducting enabled reference"),
+        ]:
+            with self.subTest(reason=reason):
+                trace = [sample(t, before if t <= bench.STARTUP_EN_STEP_S else after)
+                         for t in (i * bench.STARTUP_TSTEP_S for i in range(2401))]
+                result = bench.startup_record(entry, trace, reference, None)
+                self.assertIsNone(result["started"])
+                self.assertIn(reason, result["reason"])
+        trace = [sample(0, off), sample(bench.STARTUP_TSTOP_S, op)]
+        result = bench.startup_record(entry, trace, op, None)
+        self.assertIsNone(result["started"])
+        self.assertIn("no complete start-up trace", result["reason"])
 
     def test_the_table_has_a_row_per_point_with_the_margin_device(self):
         record = {"points": [self.record(id_tail=1e-3, vds_bias_p1=0.3, vdss_bias_p1=0.5, vce_sw_rn=0.2)
@@ -261,25 +291,34 @@ class CollectionTests(unittest.TestCase):
         path = outdir / unit / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(" ".join(map(str, row)) for row in rows) + "\n")
-        return {"id": unit, "status": status, "outputs": [rel], "output_sha256": {rel: reported_hash}}
+        deck = self.stage / f"{unit}.cir"
+        deck.write_text(f"* {unit}\n")
+        return {"id": unit, "deck": deck.name, "deck_sha256": bench.sha256(deck), "status": status,
+                "outputs": [rel], "output_sha256": {rel: reported_hash}}
 
-    def report(self, tag, units, version="47"):
+    def report(self, tag, units, version="47", backend="batch"):
         path = self.stage / f"report{tag}.json"
-        path.write_text(json.dumps({"environment": {"engine": "ngspice", "engine_version": version},
+        path.write_text(json.dumps({"backend": backend, "environment": {"engine": "ngspice", "engine_version": version},
                                     "units": units}))
         return str(path)
 
+    def collect(self, reports):
+        self.collection = bench.RunCollection(self.stage)
+        runs = self.collection.load_runs(reports, backend="batch", version=self.manifest["engine_version"])
+        return self.collection.collect(self.manifest, runs)
+
     def test_fleet_and_followup_read_only_their_paired_outputs(self):
         first = self.report("", [self.run_output("", self.pid, [self.data(1, id_tail=0.0047)])])
-        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1, id_tail=0.009)])], "46")
-        rows, _, _ = bench.collect(self.manifest, bench.load_runs(self.stage, first))
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1, id_tail=0.009)])], "46", "local")
+        rows, _, _ = self.collect(first)
         self.assertEqual(rows[self.pid]["tail"]["id_a"], 0.0047)
         self.assertEqual(rows[self.pid]["source"]["report"], "report.json")
+        self.assertEqual(rows[self.pid]["source"]["report_sha256"], bench.sha256(first))
         follow = self.report("-retry", [self.run_output("-retry", self.pid, [self.data(1, id_tail=0.0048)])])
-        rows, _, _ = bench.collect(self.manifest, bench.load_runs(self.stage, ",".join((first, follow))))
+        rows, _, _ = self.collect(",".join((first, follow)))
         self.assertEqual(rows[self.pid]["tail"]["id_a"], 0.0048)
         self.assertEqual(rows[self.pid]["source"]["report"], "report-retry.json")
-        comparison = bench.crosscheck_block(self.stage, rows, self.manifest)
+        comparison = bench.crosscheck_block(self.collection, rows, self.manifest)
         self.assertEqual([p["id"] for p in comparison["points"]], [self.pid])
         self.assertEqual(comparison["points"][0]["tail"]["pinned_a"], 0.009)
 
@@ -287,16 +326,81 @@ class CollectionTests(unittest.TestCase):
         op = self.run_output("", self.pid, [self.data(1)])
         report = self.report("", [op])
         local = self.run_output("-crosscheck", self.pid, [self.data(1)])
-        crosscheck = self.report("-crosscheck", [local], "46")
-        with self.assertRaisesRegex(SystemExit, "expected grid engine 47"):
+        crosscheck = self.report("-crosscheck", [local], "46", "local")
+        with self.assertRaisesRegex(SystemExit, "expected batch backend"):
             bench.main(["parse", "--dut", "bias", "--stage", str(self.stage),
                         "--report", ",".join((report, crosscheck))])
+
+    def test_backend_is_checked_even_when_both_engines_match(self):
+        (self.stage / "manifest.json").write_text(json.dumps({**self.manifest, "pinned_ngspice_major": "47"}))
+        for grid_backend, check_backend in [("local", "local"), ("batch", "batch"), ("batch", "local")]:
+            with self.subTest(grid=grid_backend, crosscheck=check_backend):
+                grid = self.report("", [self.run_output("", self.pid, [self.data(1)])], backend=grid_backend)
+                self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1)])],
+                            backend=check_backend)
+                output = self.stage / "comparison.json"
+                args = ["parse", "--dut", "bias", "--stage", str(self.stage), "--report", grid, "--record", str(output)]
+                if grid_backend == "batch" and check_backend == "local":
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(bench.main(args), 0)
+                    self.assertEqual(json.loads(output.read_text())["crosscheck"]["max_relative_current_difference"], 0)
+                else:
+                    with self.assertRaisesRegex(SystemExit, "backend"):
+                        bench.main(args)
+                    self.assertFalse(output.exists())
+
+    def test_both_runs_must_match_the_staged_deck_bytes(self):
+        for tag in ("", "-crosscheck"):
+            with self.subTest(tag=tag):
+                fleet = self.run_output("", self.pid, [self.data(1)])
+                local = self.run_output("-crosscheck", self.pid, [self.data(1)])
+                (fleet if tag == "" else local)["deck_sha256"] = "0" * 64
+                grid = self.report("", [fleet])
+                self.report("-crosscheck", [local], "46", "local")
+                output = self.stage / "comparison.json"
+                with self.assertRaisesRegex(SystemExit, "deck_sha256"):
+                    bench.main(["parse", "--dut", "bias", "--stage", str(self.stage),
+                                "--report", grid, "--record", str(output)])
+                self.assertFalse(output.exists())
+
+    def test_reused_output_directory_and_hardlinked_readings_are_rejected(self):
+        grid = self.report("", [self.run_output("", self.pid, [self.data(1)])])
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1)])], "46", "local")
+        directory_alias = self.stage / "alias"
+        directory_alias.symlink_to(self.stage / "out-crosscheck", target_is_directory=True)
+        output = self.stage / "comparison.json"
+        args = ["parse", "--dut", "bias", "--stage", str(self.stage), "--report", grid, "--record", str(output)]
+        with self.assertRaisesRegex(SystemExit, "reused output directory"):
+            bench.main(args + ["--outdir", str(directory_alias)])
+        rel = Path(self.pid, "out", f"{self.pid}.dat")
+        local = self.stage / "out-crosscheck" / rel
+        local.unlink()
+        local.hardlink_to(self.stage / "out" / rel)
+        with self.assertRaisesRegex(SystemExit, "reuses an output"):
+            bench.main(args)
+        self.assertFalse(output.exists())
+
+    def test_collected_deck_copy_must_match_its_report(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        (self.stage / "out" / self.pid / unit["deck"]).write_text("* different run")
+        with self.assertRaisesRegex(SystemExit, "does not match collected"):
+            self.collect(self.report("", [unit]))
+
+    def test_mismatched_engine_version_is_refused_for_each_backend(self):
+        report = self.report("", [self.run_output("", self.pid, [self.data(1)])], version="46")
+        with self.assertRaisesRegex(SystemExit, "expected ngspice 47 for batch"):
+            self.collect(report)
+        report = self.report("", [self.run_output("", self.pid, [self.data(1)])])
+        rows, _, _ = self.collect(report)
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1)])], "47", "local")
+        with self.assertRaisesRegex(SystemExit, "expected ngspice 46 for local"):
+            bench.crosscheck_block(self.collection, rows, self.manifest)
 
     def test_grid_rejects_mismatched_digest_and_wrong_enable(self):
         for kwargs, digest in [({}, "wrong hash"), ({"enable": 1.8}, None)]:
             unit = self.run_output("", self.pid, [self.data(1, **kwargs)], reported_hash=digest)
             report = self.report("", [unit])
-            rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+            rows, missing, _ = self.collect(report)
             self.assertFalse(rows)
             self.assertEqual([p["id"] for p in missing], [self.pid])
 
@@ -313,12 +417,22 @@ class CollectionTests(unittest.TestCase):
             with self.subTest(status=status, trace=trace):
                 ramp = self.run_output("", self.ramp, trace, status=status)
                 report = self.report("", [op, ramp])
-                rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+                rows, missing, _ = self.collect(report)
                 self.assertFalse(rows)
                 self.assertEqual([p["id"] for p in missing], [self.pid])
-        ramp = self.run_output("", self.ramp, [first, previous, last])
-        report = self.report("", [op, ramp])
-        rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+        trace = [self.data(i * bench.RAMP_TSTEP_S) for i in range(8001)]
+        supply_index = 1 + self.labels.index("isupply")
+        for row in trace:
+            fraction = max(0, (row[0] - 30e-6) / 10e-6)
+            row[supply_index] = 4.5e-3 + fraction * 0.5e-3
+        ramp = self.run_output("", self.ramp, trace)
+        rows, missing, _ = self.collect(self.report("", [op, ramp]))
+        self.assertFalse(rows)
+        self.assertEqual([p["id"] for p in missing], [self.pid])
+        for row in trace:
+            row[supply_index] = 4.5e-3
+        ramp = self.run_output("", self.ramp, trace)
+        rows, missing, _ = self.collect(self.report("", [op, ramp]))
         self.assertFalse(missing)
         self.assertEqual(rows[self.pid]["source"]["unit"], self.ramp)
         self.assertTrue(rows[self.pid]["settled"])
@@ -334,7 +448,8 @@ class CollectionTests(unittest.TestCase):
             ("pass", 3e-6, None),
             ("pass", bench.STARTUP_TSTOP_S, False),
         ]):
-            unit = self.run_output("", self.startup_id, [[0, *off], [time, *off]], status=status)
+            trace = [[i * bench.STARTUP_TSTEP_S, *off] for i in range(round(time / bench.STARTUP_TSTEP_S) + 1)]
+            unit = self.run_output("", self.startup_id, trace, status=status)
             report = self.report("", [op, unit])
             record = self.stage / f"record-{i}.json"
             with contextlib.redirect_stdout(io.StringIO()):

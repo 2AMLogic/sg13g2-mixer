@@ -132,6 +132,16 @@ class DeckTests(unittest.TestCase):
         self.assertIn("Venable EN 0 0.5",
                       bench.compose_deck(-40.0, runner.DT_S, "s.txt", enable_v=0.5))
 
+    def test_each_disabled_control_deck_differs_only_at_the_enable_source(self):
+        for dbm in bench.DRIVES_DBM:
+            for leg, dt in runner.leg_steps().items():
+                with self.subTest(dbm=dbm, leg=leg):
+                    samples = f"samples-{bench.leg_tag(dbm, leg)}.txt"
+                    enabled = bench.compose_deck(dbm, dt, samples)
+                    disabled = bench.compose_deck(dbm, dt, samples, enable_v=0)
+                    self.assertIn("Venable EN 0 0\n", disabled)
+                    self.assertEqual(disabled, enabled.replace("Venable EN 0 1.8\n", "Venable EN 0 0\n"))
+
     def test_render_inputs_replace_their_own_cards_and_nothing_else(self):
         """``source_lines``, ``header`` and ``options`` land where V5 renders its own cards;
         every other card is the default deck's, and an empty mapping adds no card."""

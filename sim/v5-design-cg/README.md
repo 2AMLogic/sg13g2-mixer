@@ -170,8 +170,15 @@ leaves the window by construction, as before; no peak `vce` reaches 1.6 V.
 
 ### Negative control: EN at 0 V
 
-The [record of 2026-12-28](records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)
-ran the same four legs with `--en 0`: `control.is_control: true`, claims no
+With the passing V5 solver settings (`reltol=1e-5 trtol=1`), the disabled
+cell reads **−100.627 dB** at −40 dBm and 0.9019 mW. The −30 dB gain
+floor is the only failed gate. All four decks use the same fixture,
+timesteps and integration options as the passing enabled run, with
+`Venable EN 0 0` as the sole change.
+[Paired disabled control](records/2026-12-28T060647933422Z-v5-negative-control-en-0v.json)
+
+The [earlier default-options control](records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)
+ran four legs with `--en 0`: `control.is_control: true`, claims no
 row, **not design evidence**. The bench failed as it must: **CG
 -100.622 dB**, below the −30 dB gain floor
 ("conversion gain collapsed"), plus 8 M4 failures on the
