@@ -143,7 +143,12 @@ def compose_deck(pin_dbm, dt_s, samples, options=None):
     # truncation-error control cut the step below the tran line's maximum.
     # Print the integer exactly, including records longer than 10 million points.
     count = "set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
+    # The raw record starts a margin before the grid, and ``linearize`` starts
+    # where the transient's saved points do: pin V5's record to the grid.
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
+    pin = f"setplot tran1\nlet lin-tstart = {runner.step_plan(dt_s)[2]}\n"
+    assert post.startswith("setplot tran1\n")
+    post = pin + post.removeprefix("setplot tran1\n")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
     return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
@@ -478,7 +483,15 @@ def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
     prints = runner.parse_prints(log)
     if prints["a_raw_points"] != points:
         raise RuntimeError(f"leg {tag}: {points} raw points written, {prints['a_raw_points']} counted in the deck")
-    bins, fft_wall = runner.fft_pass(ngspice, work, tag, dt, grid, samples, ka4().BINS, v5().IF_SENSE, "B-IP3")
+    # The second pass is simulator time too: it gets what the transient left of the leg's cap.
+    remaining = cap_s - wall
+    if remaining <= 0:
+        raise runner.CapExceeded(tag, cap_s, wall)
+    try:
+        bins, fft_wall = runner.fft_pass(ngspice, work, tag, dt, grid, samples, ka4().BINS, v5().IF_SENSE,
+                                         "B-IP3", cap_s=remaining)
+    except runner.CapExceeded as exc:
+        raise runner.CapExceeded(tag, cap_s, wall + exc.wall_s) from exc
     prints.update(bins)
     return tag, {"pin_dbm": pin, "leg": leg, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
                  "fft_wall_s": fft_wall, "prints": prints, "samples": samples,

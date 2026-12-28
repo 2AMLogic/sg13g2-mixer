@@ -112,16 +112,10 @@ class ResampleTests(unittest.TestCase):
                 for a, t in zip(samples, (T0 + i * DT for i in range(400))):
                     self.assertAlmostEqual(a, wave(t), delta=1e-13)
 
-    def test_record_may_start_after_the_grid_and_must_reach_its_end(self):
-        raw = [T0 + 0.4 * DT] + [T0 + i * DT for i in range(1, 300)]
+    def test_record_must_reach_the_grids_end(self):
         wave = ka4_wave(0)
-        samples = resample.resample(raw, [wave(t) for t in raw], T0, DT, 299)
-        # The first target sits 0.4 of a step before the record and is extrapolated
-        # from the first stencil; one sample so far off moves no bin of a 2^19 DFT.
-        self.assertLess(abs(samples[0] - wave(T0)), 1e-8)
-        self.assertLess(max(abs(a - wave(T0 + i * DT)) for i, a in enumerate(samples[1:], 1)), 1e-9)
-        short = raw[:290]
-        with self.assertRaises(ValueError):
+        short = [T0 + i * DT for i in range(290)]
+        with self.assertRaisesRegex(ValueError, "ends at"):
             resample.resample(short, [wave(t) for t in short], T0, DT, 299)
 
     def test_bad_records_are_refused(self):
@@ -178,6 +172,31 @@ class RawFileTests(unittest.TestCase):
         self.assertIn("Plotname: Transient Analysis\n", header)
         self.assertIn("No. Points: 9\n", header)
 
+    def test_clustered_start_is_exact_when_the_record_brackets_the_grid(self):
+        # The raw points bunch just after the grid's first sample: ten of them
+        # within 0.03 of a step. With the margin before it, nothing extrapolates.
+        offsets = [.344, .3448, .3464, .3492, .352, .35256, .35368, .35592, .3604, .36936]
+        margin = [float(k) for k in range(-runner.RAW_MARGIN_STEPS, 1)]
+        times = [T0 + k * DT for k in [*margin, *offsets, *range(1, 60)]]
+        for label, wave in (("constant", lambda t: 1.0), ("tones", ka4_wave(0))):
+            with self.subTest(label):
+                samples = resample.resample(times, [wave(t) for t in times], T0, DT, 40)
+                for i, value in enumerate(samples):
+                    self.assertAlmostEqual(value, wave(T0 + i * DT), delta=1e-8 if label == "tones" else 1e-12)
+
+    def test_a_record_that_starts_after_the_grid_is_refused(self):
+        offsets = [.344, .3448, .3464, .3492, .352, .35256, .35368, .35592, .3604, .36936]
+        times = [T0 + k * DT for k in [*offsets, *range(1, 50)]]
+        with self.assertRaisesRegex(ValueError, "after the grid's first sample"):
+            resample.resample(times, [1.0] * len(times), T0, DT, 40)
+
+    def test_an_ill_conditioned_stencil_is_refused(self):
+        # Bracketed, but ten points bunched to one side of a whole-step target.
+        bunch = [1.0 + 1e-3 * j for j in range(1, 10)]
+        times = [T0 + k * DT for k in [0.0, *bunch, *range(2, 30)]]
+        with self.assertRaisesRegex(ValueError, "ill-conditioned stencil"):
+            resample.resample(times, [1.0] * len(times), T0 + 0.5 * DT, DT, 4)
+
     def test_malformed_files_are_refused(self):
         with tempfile.TemporaryDirectory() as work:
             path = os.path.join(work, "r.bin")
@@ -198,13 +217,16 @@ class DeckTests(unittest.TestCase):
 
     def test_raw_deck_runs_the_transient_and_writes_the_raw_points(self):
         deck, n_window = runner.render_raw_deck("body", "if", DT, "raw-s1.bin")
-        self.assertEqual(deck, "body\n.control\nset specwindow=none\ntran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11\n"
+        self.assertEqual(deck, "body\n.control\nset specwindow=none\ntran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\n"
                                "set filetype=binary\nwrite raw-s1.bin v(if)\nset filetype=ascii\n.endc\n.end\n")
         self.assertEqual(n_window, runner.N_WINDOW)
         self.assertNotIn("linearize", deck)
         self.assertNotIn("wrdata", deck)
         halved, n_window = runner.render_raw_deck("body", "if", DT / 2, "raw-s2.bin")
-        self.assertIn("tran 6.25e-12 1.6384e-05 3.2768e-06 6.25e-12\n", halved)
+        _, stop, start, _ = re.search(r"^tran (\S+) (\S+) (\S+) (\S+)$", halved, re.M).groups()
+        margin = runner.RAW_MARGIN_STEPS * DT / 2
+        self.assertAlmostEqual(float(start), T0 - margin, delta=1e-18)
+        self.assertAlmostEqual(float(stop), T0 + 2 * runner.N_WINDOWS * runner.N_WINDOW * DT / 2 + margin, delta=1e-18)
         self.assertEqual(n_window, 2 * runner.N_WINDOW)
 
     def test_fft_deck_loads_each_window_and_fft_s_it_as_it_lies(self):
@@ -262,15 +284,19 @@ def fake_simulator(ngspice, deck_text, workdir, tag, cap_s=None):
                 log.append(f"{match.group(1)} = {coherent.dft_amplitude(values, int(match.group(2))):.9e}")
         return "\n".join(log) + "\n", 0.25
     tstep, tstop, tstart, _ = (float(x) for x in re.search(r"^tran (\S+) (\S+) (\S+) (\S+)$", deck_text, re.M).groups())
-    n_full = int(round((tstop - tstart) / tstep))
-    times = cut_times(mild_cuts(), n_full, tstep, tstart)
+    times = cut_times(mild_cuts(), int(round((tstop - tstart) / tstep)), tstep, tstart)
+    # ``wrdata`` follows the linearised record, on the grid: from ``lin-tstart``
+    # where the deck pins it, inside the raw record's margin.
+    pinned = re.search(r"^let lin-tstart = (\S+)$", deck_text, re.M)
+    grid_start = float(pinned.group(1)) if pinned else tstart
+    n_full = int(round((tstop - tstart) / tstep - 2 * (grid_start - tstart) / tstep))
     raw, node = re.search(r"^write (\S+) v\((\w+)\)$", deck_text, re.M).groups()
     wave = ka4_wave(0)
     resample.write_raw(os.path.join(workdir, raw), times, [wave(t) for t in times], f"v({node})")
     for path, vector in re.findall(r"^wrdata (\S+) (\S+)$", deck_text, re.M):
         with open(os.path.join(workdir, path), "w", encoding="utf-8") as fh:
             for i in range(n_full):
-                fh.write(f"{tstart + i * tstep:.9e} {wave(tstart + i * tstep) * (i % 2 and 1 or -1):.9e}\n")
+                fh.write(f"{grid_start + i * tstep:.9e} {wave(grid_start + i * tstep) * (i % 2 and 1 or -1):.9e}\n")
     return f"a_raw_points = {len(times):.6e}\n", 1.0
 
 
@@ -330,8 +356,8 @@ class BothBenchesTests(unittest.TestCase):
 
     def test_b_ip3_leg_takes_the_same_path(self):
         work = tempfile.mkdtemp()
-        with (mock.patch.object(self.small, "run_capped", side_effect=fake_simulator),
-              mock.patch.object(self.small, "run_ngspice", side_effect=fake_simulator) as simulator,
+        with (mock.patch.object(self.small, "run_capped", side_effect=fake_simulator) as simulator,
+              mock.patch.object(self.small, "run_ngspice") as uncapped,
               contextlib.redirect_stdout(io.StringIO()) as printed):
             tag, leg = self.ip3.run_leg("ngspice", work, 60.0, -44.0, "s1", self.small.DT_S)
         n_full, n_window = self.small.step_plan(self.small.DT_S)[:2]
@@ -343,7 +369,10 @@ class BothBenchesTests(unittest.TestCase):
             for tone, index in self.ka4.BINS.items():
                 deck = leg["prints"][f"a_{window}_{tone}"]
                 self.assertLess(abs(coherent.db(deck / coherent.dft_amplitude(samples, index))), 1e-6)
-        self.assertEqual(simulator.call_count, 1)
+        # Both passes run capped; the second gets what the transient left (1 s here).
+        uncapped.assert_not_called()
+        self.assertEqual([(call.args[3], call.args[4]) for call in simulator.call_args_list],
+                         [("m44-s1", 60.0), ("m44-s1-fft", 59.0)])
         self.assertEqual([line for line in simulator.call_args.args[1].splitlines() if line.startswith("load")],
                          ["load record-m44-s1-w1.bin", "load record-m44-s1-w2.bin"])
         self.assertIn("write samples-m44-s1-raw.bin v(ifd)", self.ip3.compose_deck(-44.0, self.small.DT_S, "samples-m44-s1.txt"))

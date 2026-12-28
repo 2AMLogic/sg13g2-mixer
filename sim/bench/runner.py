@@ -260,11 +260,23 @@ def two_step_run(ngspice, body, bins, node, workdir):
 # Python, then the deck half of M1 in a circuit-less second pass --------------
 
 
+RAW_MARGIN_STEPS = 16
+"""Protocol steps saved either side of the grid: no step exceeds one, so each
+side holds at least the half stencil ``resample.resample`` centres on."""
+
+
 def raw_record_block(dt_s, vectors, raw_file):
-    """The resampled path's record block: the transient, then the raw points in binary."""
+    """The resampled path's record block: the transient, then the raw points in binary.
+
+    The points are saved from :data:`RAW_MARGIN_STEPS` protocol steps before
+    the grid to as many after it, so that every grid sample has raw points on
+    both sides of it. Only what is stored changes, not where the grid lies.
+    """
     n_full, n_window, tstart, tstop = step_plan(dt_s)
+    margin = RAW_MARGIN_STEPS * dt_s
     block = coherent.RAW_RECIPE.format(
-        tstep=step_token(dt_s), tstart=tstart, tstop=tstop, raw=raw_file, vectors=vectors)
+        tstep=step_token(dt_s), tstart=float(f"{tstart - margin:.9g}"), tstop=float(f"{tstop + margin:.9g}"),
+        raw=raw_file, vectors=vectors)
     return block, n_window
 
 
@@ -295,15 +307,22 @@ def resample_file(raw_path, dt_s):
     return grid, resample.resample(times, values, tstart, dt_s, n_full), len(times)
 
 
-def fft_pass(ngspice, workdir, tag, dt_s, grid, samples, bins, node, title):
-    """Write the resampled record window by window and run the deck half of M1 on it: (prints, wall_s)."""
+def fft_pass(ngspice, workdir, tag, dt_s, grid, samples, bins, node, title, *, cap_s=None):
+    """Write the resampled record window by window and run the deck half of M1 on it: (prints, wall_s).
+
+    With ``cap_s`` the pass runs as a PDK leg does (:func:`run_capped`: one
+    thread, killed at the cap with :class:`CapExceeded`).
+    """
     _, n_window, _, _ = step_plan(dt_s)
     records = {}
     for window, times, values in zip(coherent.WINDOWS, windows(grid, n_window), windows(samples, n_window)):
         records[window] = f"record-{tag}-{window}.bin"
         resample.write_raw(os.path.join(workdir, records[window]), times, values, f"v({node})")
     deck = coherent.resampled_fft_deck(records, ((node, bins),), title)
-    log, wall = run_ngspice(ngspice, deck, workdir, f"{tag}-fft")
+    if cap_s is None:
+        log, wall = run_ngspice(ngspice, deck, workdir, f"{tag}-fft")
+    else:
+        log, wall = run_capped(ngspice, deck, workdir, f"{tag}-fft", cap_s)
     return parse_prints(log), wall
 
 

@@ -299,9 +299,11 @@ class PreconditionTests(unittest.TestCase):
         self.assertIn("Xdut RF LO_P LO_N", deck)
         # The IF record is the simulator's own points, written raw; its bins
         # are read from the resampled record by the circuit-less pass below.
-        self.assertIn("tran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11\nset filetype=binary\n"
+        self.assertIn("tran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\nset filetype=binary\n"
                       "write samples-m44-s1-raw.bin v(ifd)\nset filetype=ascii\n", deck)
         self.assertNotIn("wrdata samples-m44-s1.txt", deck)
+        # The margin moves where the saved points start, not V5's LO record.
+        self.assertIn("setplot tran1\nlet lin-tstart = 3.2768e-06\n", deck)
         for index in (14, 64, 114, 164, 39, 139):
             self.assertNotIn(f"= am[{index}]", deck)
 
@@ -363,6 +365,28 @@ class PreconditionTests(unittest.TestCase):
         self.assertEqual((leg["wall_s"], leg["fft_wall_s"]), (2.0, 0.5))
         self.assertEqual(leg["prints"]["a_w1_if"], 0.1)
         self.assertEqual(leg["prints"]["a_raw_points"], 4898.0)
+
+    def test_the_fft_pass_runs_on_what_is_left_of_the_legs_cap(self):
+        """A delayed second pass stops the leg as a delayed transient does."""
+        def capped(ngspice, deck_text, workdir, tag, cap_s):
+            if tag.endswith("-fft"):
+                raise runner.CapExceeded(tag, cap_s, cap_s + 0.5)
+            return "a_raw_points = 4.898e+03\n", 700.0
+
+        for label, side_effect, budgets, wall in (
+                ("delayed FFT", capped, [1200.0, 500.0], 1200.5),
+                ("nothing left", lambda *args: ("a_raw_points = 4.898e+03\n", 1200.0), [1200.0], 1200.0)):
+            with (self.subTest(label), tempfile.TemporaryDirectory() as work,
+                  mock.patch.object(bench.runner, "run_capped", side_effect=side_effect) as simulator,
+                  mock.patch.object(bench.runner, "parse_samples", return_value=[0.0] * 2 * N),
+                  mock.patch.object(bench.runner, "resample_file",
+                                    return_value=([0.0] * 2 * N, [0.1] * 2 * N, 4898)),
+                  mock.patch.object(bench.runner, "step_plan", return_value=(2 * N, N, 0.0, 1.0)),
+                  contextlib.redirect_stdout(io.StringIO())):
+                with self.assertRaises(runner.CapExceeded) as stop:
+                    bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
+                self.assertEqual((stop.exception.tag, stop.exception.wall_s), ("m44-s1", wall))
+                self.assertEqual([call.args[4] for call in simulator.call_args_list], budgets)
 
     def test_leg_refuses_a_raw_record_that_disagrees_with_the_deck_count(self):
         with tempfile.TemporaryDirectory() as work:

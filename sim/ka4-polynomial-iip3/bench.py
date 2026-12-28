@@ -168,7 +168,9 @@ def grade_closed_form(readings, closed):
     Every reading of a tone with a closed form is compared, the deck FFT's
     and the Python DFT's alike; a tone without one is absent from the
     result and ``worst`` is ``None`` when nothing was compared. A delta at
-    or above ``TOL_CLOSED_FORM_DB`` is a failure.
+    or above ``TOL_CLOSED_FORM_DB`` is a failure, and so is a reading that
+    is zero or not finite: it has no delta (``None``) and leaves ``worst``
+    to the others.
     """
     deltas, failures, worst = {}, [], None
     for leg, windows_read in readings.items():
@@ -180,6 +182,11 @@ def grade_closed_form(readings, closed):
                     continue
                 deltas[leg][window][tone] = {}
                 for method, value in tones[tone].items():
+                    if not (math.isfinite(value) and value > 0.0):
+                        deltas[leg][window][tone][method] = None
+                        failures.append(f"{leg}/{window} {tone} {method} closed form: "
+                                        f"no delta for amplitude {value}")
+                        continue
                     delta = abs(runner.db20(value / closed[tone]))
                     deltas[leg][window][tone][method] = delta
                     worst = delta if worst is None else max(worst, delta)

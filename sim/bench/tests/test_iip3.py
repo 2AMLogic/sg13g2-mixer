@@ -306,7 +306,7 @@ class TestKa4Bench(unittest.TestCase):
             rc = ka4.main(["--dump-deck"])
         self.assertEqual(rc, 0)
         deck = out.getvalue()
-        self.assertIn("\ntran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11\nset filetype=binary\n"
+        self.assertIn("\ntran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\nset filetype=binary\n"
                       "write raw-s1.bin v(if)\n", deck)
         self.assertNotIn("linearize", deck)
         deck += runner.coherent.resampled_fft_deck(
@@ -348,6 +348,17 @@ class TestKa4Bench(unittest.TestCase):
                 self.assertEqual(summary["sidebands"][side]["status"], "IIP3 unavailable")
                 self.assertEqual(summary["sidebands"][other]["status"], "ok")
                 self.assertTrue(any("IIP3 unavailable" in msg for msg in record["failures"]))
+
+    def test_zero_im3_on_the_nominal_case_still_writes_its_record(self):
+        status, record, _ = self._invoke(case="nominal", missing_side="zero_high", stdout=io.StringIO())
+        self.assertEqual(status, 1)
+        self.assertFalse(record["pass"])
+        self.assertTrue(any("im3h python_dft_v closed form: no delta" in f or
+                            "im3h deck_fft_v closed form: no delta" in f for f in record["failures"]))
+        deltas = [value for point in record["measured"]["sweep_points"].values() for leg in point["closed_form_delta_db"].values()
+                  for window in leg.values() for tone in window.values() for value in tone.values()]
+        self.assertIn(None, deltas)
+        self.assertTrue(any(value is not None for value in deltas))
 
     def test_missing_im3_reports_unavailable_and_fails(self):
         for mode in ("high", "zero_high", "both"):

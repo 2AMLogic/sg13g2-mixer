@@ -59,6 +59,7 @@ STEP_TOL = 4e-9              # a step within this of dt is the protocol step (ti
 _U_CACHE_TOL = 1e-9          # reuse the uniform weights while the target's place moves less than this
 _SLIDE_MAX = 3               # farther jumps recompute the node products from the nodes
 _SLIDE_LIMIT = 4096          # ... as does a stencil this many slides from its last recomputation
+MAX_AMPLIFICATION = 1e3      # largest sum of |weights| (Lebesgue function) a target may have
 
 _C = [1.0 / (math.factorial(j) * math.factorial(STENCIL - 1 - j) * (-1.0) ** (STENCIL - 1 - j))
       for j in range(STENCIL)]     # 1 / prod_{m != j} (j - m): the unit stencil's barycentric factors
@@ -113,12 +114,13 @@ def resample(raw_time, raw_value, t0, dt, n):
     """Uniform samples at ``t0 + i * dt`` (``i < n``) from the raw (time, value) points.
 
     ``raw_time`` strictly increasing, ``raw_value`` one value per time, at
-    least :data:`STENCIL` of them, and the grid inside the raw record
-    (the simulator's last point is the ``tran`` stop, one step past the
-    last target). The first raw point may fall after ``t0``: the simulator
-    stores its first point at or after the ``tran`` start, so the first
-    target or two are extrapolated from the first stencil. Standard library
-    only; the loop is plain Python, 1 us per target on an uncut record and
+    least :data:`STENCIL` of them, and the grid inside the raw record:
+    nothing is extrapolated. The simulator stores its first point at or
+    after the ``tran`` start, so the caller saves a margin before ``t0``
+    (``runner.raw_record_block``). A target whose weights sum in magnitude
+    to more than :data:`MAX_AMPLIFICATION` (points bunched to one side of
+    it) raises rather than returning a value that the differences of large
+    terms have made up. Standard library only; the loop is plain Python, 1 us per target on an uncut record and
     about 3 us where the simulator cut steps.
     """
     m = len(raw_time)
@@ -129,6 +131,8 @@ def resample(raw_time, raw_value, t0, dt, n):
     if n <= 0:
         raise ValueError("no samples requested")
     last = t0 + (n - 1) * dt
+    if raw_time[0] > t0:
+        raise ValueError(f"raw record starts at {raw_time[0]!r} after the grid's first sample {t0!r}")
     if raw_time[-1] < last:
         raise ValueError(f"raw record ends at {raw_time[-1]!r} before the grid's last sample {last!r}")
     # full[j]: the step raw_time[j] -> raw_time[j + 1] is dt. prefix[j] counts the
@@ -189,8 +193,15 @@ def resample(raw_time, raw_value, t0, dt, n):
                 out[i] = raw_value[s + d.index(0.0)]
                 continue
             acc = 0.0
+            size = 0.0
             for j in range(STENCIL):
-                acc += ell * raw_value[s + j] / (d[j] * bar[j])
+                weight = ell / (d[j] * bar[j])
+                acc += weight * raw_value[s + j]
+                size += abs(weight)
+            if not size <= MAX_AMPLIFICATION:
+                raise ValueError(f"ill-conditioned stencil at t = {t!r}: the weights sum to {size:.3g} "
+                                 f"in magnitude (limit {MAX_AMPLIFICATION:g}); the raw points around "
+                                 "it are too unevenly spaced to interpolate")
             out[i] = acc
             continue
         acc = 0.0
