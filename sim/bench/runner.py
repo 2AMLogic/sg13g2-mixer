@@ -142,26 +142,6 @@ def _real_error(text, needle):
     return False
 
 
-def run_ngspice(ngspice, deck_text, workdir, tag):
-    """Run one ``ngspice -b`` in ``workdir``; return (log_text, wall_s)."""
-    deck = os.path.join(workdir, f"deck-{tag}.cir")
-    log = os.path.join(workdir, f"run-{tag}.log")
-    with open(deck, "w", encoding="utf-8") as fh:
-        fh.write(deck_text)
-    t0 = time.monotonic()
-    proc = subprocess.run([ngspice, "-b", "-o", log, deck],
-                          capture_output=True, text=True, cwd=workdir)
-    wall = time.monotonic() - t0
-    if proc.returncode != 0:
-        raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
-    with open(log, "r", encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
-    for bad in ("Error:", "couldn't find", "failed"):
-        if _real_error(text, bad):
-            raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
-    return text, wall
-
-
 class CapExceeded(RuntimeError):
     """A leg reached the wall-clock cap and was killed; nothing converged."""
 
@@ -172,27 +152,33 @@ class CapExceeded(RuntimeError):
         self.completed_wall_s = {}
 
 
-def run_capped(ngspice, deck_text, workdir, tag, cap_s):
-    """One ``ngspice -b`` on one thread under ``cap_s`` seconds (a PDK leg).
+def _launch_ngspice(ngspice, deck_text, workdir, tag, cap_s=None):
+    """The one ``ngspice -b`` launch behind :func:`run_ngspice` and :func:`run_capped`.
 
-    The design benches' leg (V5's rule): the cap is stated before the
-    launch, a leg that reaches it is killed and raises :class:`CapExceeded`
-    naming the leg, and the error scan is ``run_ngspice``'s. The behavioural
-    benches keep ``run_ngspice``, which has no cap.
+    Writes ``deck-<tag>.cir`` in ``workdir``, runs it with its log at
+    ``run-<tag>.log``, and returns (log_text, wall_s), the simulator's
+    wall-clock time. A nonzero exit and a real diagnostic in the log both
+    raise ``RuntimeError``, the same for every caller. With ``cap_s`` the
+    launch takes the capped policy (one thread, killed at the cap) and a leg
+    that reaches it raises :class:`CapExceeded`; without, it inherits the
+    environment and has no timeout.
     """
     deck = os.path.join(workdir, f"deck-{tag}.cir")
     log = os.path.join(workdir, f"run-{tag}.log")
     with open(deck, "w", encoding="utf-8") as fh:
         fh.write(deck_text)
+    command = [ngspice, "-b", "-o", log, deck]
     t0 = time.monotonic()
-    try:
-        # ngspice's spinit may request multiple OpenMP threads; a leg uses
-        # one core regardless of that site default.
-        proc = subprocess.run([ngspice, "-b", "-o", log, deck],
-                              env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-                              capture_output=True, text=True, cwd=workdir, timeout=cap_s)
-    except subprocess.TimeoutExpired as exc:
-        raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
+    if cap_s is None:
+        proc = subprocess.run(command, capture_output=True, text=True, cwd=workdir)
+    else:
+        try:
+            # ngspice's spinit may request multiple OpenMP threads; a capped
+            # leg uses one core regardless of that site default.
+            proc = subprocess.run(command, env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                                  capture_output=True, text=True, cwd=workdir, timeout=cap_s)
+        except subprocess.TimeoutExpired as exc:
+            raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
     wall = time.monotonic() - t0
     if proc.returncode != 0:
         raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
@@ -202,6 +188,28 @@ def run_capped(ngspice, deck_text, workdir, tag, cap_s):
         if _real_error(text, bad):
             raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
     return text, wall
+
+
+def run_ngspice(ngspice, deck_text, workdir, tag):
+    """Run one ``ngspice -b`` in ``workdir``; return (log_text, wall_s).
+
+    The behavioural benches' launch: the environment is inherited and there
+    is no cap. :func:`_launch_ngspice` is the one implementation.
+    """
+    return _launch_ngspice(ngspice, deck_text, workdir, tag)
+
+
+def run_capped(ngspice, deck_text, workdir, tag, cap_s):
+    """One ``ngspice -b`` on one thread under ``cap_s`` seconds (a PDK leg).
+
+    The design benches' leg (V5's rule): the cap is stated before the
+    launch, a leg that reaches it is killed and raises :class:`CapExceeded`
+    naming the leg, and everything else (the command, the deck and log
+    names, the exit handling and the error scan) is ``run_ngspice``'s,
+    because both are :func:`_launch_ngspice`. The behavioural benches keep
+    ``run_ngspice``, which has no cap.
+    """
+    return _launch_ngspice(ngspice, deck_text, workdir, tag, cap_s)
 
 
 _PRINT_RE = re.compile(r"^\s*(a_\w+)\s*=\s*(\S+)\s*$", re.MULTILINE)
