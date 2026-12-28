@@ -1,0 +1,711 @@
+{
+ "schema": 1,
+ "bench": "dc-pvt",
+ "kind": "simulated",
+ "dut": "bias",
+ "netlist": {
+  "path": "design/mixer.spice",
+  "sha256": "sha256:c694dd12df8b0843241ed7bb610bb6c67b9e91f34a0734bc4a674f56859562bc"
+ },
+ "pins": {
+  "pdk": {
+   "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+   "tag": "v0.3.0",
+   "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e"
+  },
+  "ngspice_major": 46,
+  "files": [
+   {
+    "name": "models/cornerHBT.lib",
+    "kind": "library",
+    "sha256": "bae3d705445de8d6b8de4aa798a0e3e5e7cab617d6495d9c56473bc5377de462"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod.lib",
+    "kind": "library",
+    "sha256": "ae9288f885dd30fab24b07ed1e7e02e69eac9154022a0a6da576985183b0bd79"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "1e493f25150b25b64985acd3f1e7ed2eb2e6ca4b712adf45b2de2ce2ba1a0eb2"
+   },
+   {
+    "name": "models/sg13g2_hbt_stat.lib",
+    "kind": "library",
+    "sha256": "80d1893eb06a3417d05400335d8e58c8309b9c80061ca96ceff8f8fd68c9a7db"
+   },
+   {
+    "name": "models/capacitors_mod.lib",
+    "kind": "library",
+    "sha256": "94b569e695fd8a223a5a49a5b5a6b0d8a62408820bf0c2ed9dbcb0a8ab7d957e"
+   },
+   {
+    "name": "models/capacitors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "8ebc8369966951cfec0e91d603685f1975fbf9ceff2eef493a25357ce9ae5492"
+   },
+   {
+    "name": "models/capacitors_stat.lib",
+    "kind": "library",
+    "sha256": "68d2ef41174bcfae5997b355c4fd3dbe4f2b8ec4be30ff79d474052b3be1715a"
+   },
+   {
+    "name": "models/cornerCAP.lib",
+    "kind": "library",
+    "sha256": "4fc4a0f17ca2aef66ca38c2d2e7cead3307b69508d304ed073129565ec1c3e56"
+   },
+   {
+    "name": "models/cornerMOSlv.lib",
+    "kind": "library",
+    "sha256": "03d505847c880d233b341be115a1e5460edf4d8e9b3e8a7df791a52fa4455d67"
+   },
+   {
+    "name": "models/cornerRES.lib",
+    "kind": "library",
+    "sha256": "2c18502104146804444a567abfe7d00520752bf75426809f9d79f40198fe9c1e"
+   },
+   {
+    "name": "models/resistors_mod.lib",
+    "kind": "library",
+    "sha256": "c2329110bcb66894936e942d4cb73fc5eb9188c5230e1bebf18f60d9b00c5c7f"
+   },
+   {
+    "name": "models/resistors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "f0aa7d90b6489112ed256aaf4cb0a11b9ab17ebe0c3ce092f4f8c5ecb1fd1e15"
+   },
+   {
+    "name": "models/resistors_stat.lib",
+    "kind": "library",
+    "sha256": "183eb9192bf711db991b8df87e031bab2ca5e559c73393edc756fa02a2720d40"
+   },
+   {
+    "name": "models/sg13g2_moslv_mismatch.lib",
+    "kind": "library",
+    "sha256": "2d3251e2d42eadb0f8af152a4915fdc60a68bceb95a2d17a52f90cfb34b7e63e"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod.lib",
+    "kind": "library",
+    "sha256": "124c48af28aee8f4788170b50dbb4d798e7d830c6bb37516f749e16f676fa9db"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "67672ffa1f224294a90270f687d11b804a24dbf268071c5cd98923ab1b3e2f84"
+   },
+   {
+    "name": "models/sg13g2_moslv_parm.lib",
+    "kind": "library",
+    "sha256": "cbf10b8453a18bb70b8ad0d6e40faa0937338e699b5460947a94900db6c92a6e"
+   },
+   {
+    "name": "models/sg13g2_moslv_stat.lib",
+    "kind": "library",
+    "sha256": "7f4cf8df714e327348ba3975a2630e9d7dd7ae1a7a88817df4890e82745f0f52"
+   },
+   {
+    "name": "osdi/psp103.osdi",
+    "kind": "osdi",
+    "sha256": "8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317"
+   },
+   {
+    "name": "osdi/r3_cmc.osdi",
+    "kind": "osdi",
+    "sha256": "746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+   }
+  ]
+ },
+ "environment": {
+  "engine": "ngspice",
+  "engine_version": "46",
+  "ngspice_binary": "/workspace/work/2amlogic-sg13g2-mixer-461d2305/.loom/worktrees/2amlogic-sg13g2-mixer-461d2305/pr-277/.tools/ngspice-46/bin/ngspice",
+  "klt_version": "0.9.2.dev111+g978f7464fae1",
+  "max_workers": 1,
+  "engine_host": "local"
+ },
+ "points": [
+  {
+   "id": "tt_027c_1800mv",
+   "mos": "tt",
+   "sections": {
+    "hbt": "hbt_typ",
+    "mos": "mos_tt",
+    "res": "res_typ",
+    "cap": "cap_typ"
+   },
+   "temp_c": 27,
+   "vdd_v": 1.8,
+   "lo_common_mode_v": 1.74,
+   "enable_v": 1.8,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.004736290308174,
+    "vds_v": 0.4036680716709,
+    "vdss_v": 0.3040352684668,
+    "margin_v": 0.0996328032041
+   },
+   "bleed_p": {
+    "id_a": 0.00206117330548,
+    "vsd_v": 0.8631047413948,
+    "vdss_v": 0.4636389281674,
+    "margin_v": 0.3994658132274
+   },
+   "bleed_n": {
+    "id_a": 0.002061173305505,
+    "vsd_v": 0.8631047415609,
+    "vdss_v": 0.4636389281675,
+    "margin_v": 0.3994658133934
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": 0.0996328032041
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.4036680716709,
+     "vdss_v": 0.3040352684668,
+     "id_a": 0.004736290308174,
+     "margin_v": 0.0996328032041,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.8631047413948,
+     "vdss_v": 0.4636389281674,
+     "id_a": 0.00206117330548,
+     "margin_v": 0.3994658132274,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.8631047415609,
+     "vdss_v": 0.4636389281675,
+     "id_a": 0.002061173305505,
+     "margin_v": 0.3994658133934,
+     "saturated": true
+    },
+    "bias_n1": {
+     "instance": "xbn1",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.630407251323,
+     "vdss_v": 0.2922091534456,
+     "id_a": 5.010698366864e-05,
+     "margin_v": 0.3381980978774,
+     "saturated": true
+    },
+    "bias_n2": {
+     "instance": "xbn2",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.5344699429642,
+     "vdss_v": 0.1788373321941,
+     "id_a": 4.899813423932e-05,
+     "margin_v": 0.3556326107701,
+     "saturated": true
+    },
+    "bias_p1": {
+     "instance": "xbp1",
+     "model": "sg13_lv_pmos",
+     "vds_v": 1.08235609934,
+     "vdss_v": 0.4981561502577,
+     "id_a": 4.967303466804e-05,
+     "margin_v": 0.5841999490823001,
+     "saturated": true
+    },
+    "bias_p2": {
+     "instance": "xbp2",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9960228327836,
+     "vdss_v": 0.4981098417183,
+     "id_a": 4.945888382614e-05,
+     "margin_v": 0.49791299106530007,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.5332271869343,
+     "vbe_v": 0.8253358727011,
+     "ic_nx_a": 0.0002956363560058,
+     "faults": [],
+     "gbc_over_gm": 3.348786986441898e-10
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.5332271867682,
+     "vbe_v": 0.8253358727227,
+     "ic_nx_a": 0.0002956363550382,
+     "faults": [],
+     "gbc_over_gm": 3.3487869712982786e-10
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6578130076587,
+     "vbe_v": 0.8030857127361,
+     "ic_nx_a": 0.0001517684754658,
+     "faults": [],
+     "gbc_over_gm": 2.576491473324039e-10
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6578130076587,
+     "vbe_v": 0.8030857127361,
+     "ic_nx_a": 0.0001517684754659,
+     "faults": [],
+     "gbc_over_gm": 2.5764914733235635e-10
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.6578130078248,
+     "vbe_v": 0.8030857129022,
+     "ic_nx_a": 0.0001517684715893,
+     "faults": [],
+     "gbc_over_gm": 2.5764915390098043e-10
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.6578130078247,
+     "vbe_v": 0.8030857129022,
+     "ic_nx_a": 0.0001517684715894,
+     "faults": [],
+     "gbc_over_gm": 2.5764915390098043e-10
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.594708266264,
+   "if_n_v": 1.594708266264,
+   "tail_node_v": 0.4036680716709,
+   "bias_nodes": {
+    "ng_tail": 0.630407251323,
+    "pg": 0.8039771672164,
+    "enb": 0.03129848180579,
+    "en_lo": 0.8999942092452,
+    "en_hi": 1.799998625856,
+    "dn": 0.7179147982914,
+    "dp": 0.7176439006599
+   },
+   "supply_current_a": 0.005447417967798,
+   "enable_current_a": 3.5251933066e-05,
+   "power_w": 0.0098688058215552,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "source": {
+    "report": "report-crosscheck.json",
+    "report_sha256": "bdf506580832e72181d6569d561dbcdf9fde6e8ac8a25d68c9636fd059df30bd",
+    "unit": "tt_027c_1800mv",
+    "deck_sha256": "50832597af171422ca0ff53440b92b1bb6d05973a614e597c2bd5a10dfcb8bb6",
+    "output_sha256": "3de9fe0d261a88dd642782c71cc4d72edf7e6307be9b7866f93d045a8a1c6e18"
+   }
+  },
+  {
+   "id": "ss_-040c_1620mv",
+   "mos": "ss",
+   "sections": {
+    "hbt": "hbt_wcs",
+    "mos": "mos_ss",
+    "res": "res_wcs",
+    "cap": "cap_wcs"
+   },
+   "temp_c": -40,
+   "vdd_v": 1.62,
+   "lo_common_mode_v": 1.56,
+   "enable_v": 1.62,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.002917559704542,
+    "vds_v": 0.2310697490074,
+    "vdss_v": 0.2193821341702,
+    "margin_v": 0.011687614837199989
+   },
+   "bleed_p": {
+    "id_a": 0.001270926923215,
+    "vsd_v": 0.9188609867911,
+    "vdss_v": 0.3244138487525,
+    "margin_v": 0.5944471380385999
+   },
+   "bleed_n": {
+    "id_a": 0.001270926923216,
+    "vsd_v": 0.9188609867965,
+    "vdss_v": 0.3244138487525,
+    "margin_v": 0.594447138044
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": 0.011687614837199989
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.2310697490074,
+     "vdss_v": 0.2193821341702,
+     "id_a": 0.002917559704542,
+     "margin_v": 0.011687614837199989,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9188609867911,
+     "vdss_v": 0.3244138487525,
+     "id_a": 0.001270926923215,
+     "margin_v": 0.5944471380385999,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9188609867965,
+     "vdss_v": 0.3244138487525,
+     "id_a": 0.001270926923216,
+     "margin_v": 0.594447138044,
+     "saturated": true
+    },
+    "bias_n1": {
+     "instance": "xbn1",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.6129474218878,
+     "vdss_v": 0.205985098412,
+     "id_a": 3.082464102569e-05,
+     "margin_v": 0.4069623234758001,
+     "saturated": true
+    },
+    "bias_n2": {
+     "instance": "xbn2",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.5371568432294,
+     "vdss_v": 0.1319248921018,
+     "id_a": 3.274988482606e-05,
+     "margin_v": 0.4052319511276,
+     "saturated": true
+    },
+    "bias_p1": {
+     "instance": "xbp1",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9486769415801,
+     "vdss_v": 0.356316780295,
+     "id_a": 3.184224325998e-05,
+     "margin_v": 0.5923601612850999,
+     "saturated": true
+    },
+    "bias_p2": {
+     "instance": "xbp2",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.8892277598207,
+     "vdss_v": 0.356285533214,
+     "id_a": 3.173206880767e-05,
+     "margin_v": 0.5329422266067,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.4700692642015,
+     "vbe_v": 0.8765300909271,
+     "ic_nx_a": 0.0001821322357537,
+     "faults": [],
+     "gbc_over_gm": 6.31959356885424e-11
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.4700692641961,
+     "vbe_v": 0.8765300909279,
+     "ic_nx_a": 0.0001821322357591,
+     "faults": [],
+     "gbc_over_gm": 6.319593569528141e-11
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.782212663558,
+     "vbe_v": 0.8588500095589,
+     "ic_nx_a": 9.295570829351e-05,
+     "faults": [],
+     "gbc_over_gm": 7.096249789243594e-09
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.782212663558,
+     "vbe_v": 0.8588500095589,
+     "ic_nx_a": 9.295570829351e-05,
+     "faults": [],
+     "gbc_over_gm": 7.096249789243594e-09
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.7822126635634,
+     "vbe_v": 0.8588500095643,
+     "ic_nx_a": 9.295570831518e-05,
+     "faults": [],
+     "gbc_over_gm": 7.096249788781988e-09
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.7822126635634,
+     "vbe_v": 0.8588500095643,
+     "ic_nx_a": 9.295570831518e-05,
+     "faults": [],
+     "gbc_over_gm": 7.096249788781988e-09
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.483351676767,
+   "if_n_v": 1.483351676767,
+   "tail_node_v": 0.2310697490074,
+   "bias_nodes": {
+    "ng_tail": 0.6129474218878,
+    "pg": 0.7307722401793,
+    "enb": 0.02510135908702,
+    "en_lo": 0.809998546532,
+    "en_hi": 1.619999815893,
+    "dn": 0.6706777088115,
+    "dp": 0.6713230584199
+   },
+   "supply_current_a": 0.003487794542235,
+   "enable_current_a": 2.912549615584e-05,
+   "power_w": 0.005697410462193161,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "source": {
+    "report": "report-crosscheck.json",
+    "report_sha256": "bdf506580832e72181d6569d561dbcdf9fde6e8ac8a25d68c9636fd059df30bd",
+    "unit": "ss_-040c_1620mv",
+    "deck_sha256": "8400f13a857f4a9ed11dd789661da40c66065c99ad50d0b81a9fd31922adb850",
+    "output_sha256": "d1074668138f247f429ae0db4f494b4f0cf7b549a26c91cb5317da4a07cd03e9"
+   }
+  },
+  {
+   "id": "ff_125c_1980mv",
+   "mos": "ff",
+   "sections": {
+    "hbt": "hbt_bcs",
+    "mos": "mos_ff",
+    "res": "res_bcs",
+    "cap": "cap_bcs"
+   },
+   "temp_c": 125,
+   "vdd_v": 1.98,
+   "lo_common_mode_v": 1.92,
+   "enable_v": 1.98,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.006002386071176,
+    "vds_v": 0.617885042501,
+    "vdss_v": 0.417103164382,
+    "margin_v": 0.20078187811899995
+   },
+   "bleed_p": {
+    "id_a": 0.002863819063278,
+    "vsd_v": 0.7254852656227,
+    "vdss_v": 0.6254576988422,
+    "margin_v": 0.10002756678049995
+   },
+   "bleed_n": {
+    "id_a": 0.002863819063864,
+    "vsd_v": 0.7254852666074,
+    "vdss_v": 0.6254576988427,
+    "margin_v": 0.10002756776470001
+   },
+   "smallest_mos_margin": {
+    "device": "bleed_p",
+    "instance": "xbl_p",
+    "margin_v": 0.10002756678049995
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.617885042501,
+     "vdss_v": 0.417103164382,
+     "id_a": 0.006002386071176,
+     "margin_v": 0.20078187811899995,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.7254852656227,
+     "vdss_v": 0.6254576988422,
+     "id_a": 0.002863819063278,
+     "margin_v": 0.10002756678049995,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.7254852666074,
+     "vdss_v": 0.6254576988427,
+     "id_a": 0.002863819063864,
+     "margin_v": 0.10002756776470001,
+     "saturated": true
+    },
+    "bias_n1": {
+     "instance": "xbn1",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.6528064867842,
+     "vdss_v": 0.4073008935081,
+     "id_a": 6.369620625705e-05,
+     "margin_v": 0.24550559327609994,
+     "saturated": true
+    },
+    "bias_n2": {
+     "instance": "xbn2",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.5303814135225,
+     "vdss_v": 0.2520011503653,
+     "id_a": 6.81596851454e-05,
+     "margin_v": 0.2783802631572,
+     "saturated": true
+    },
+    "bias_p1": {
+     "instance": "xbp1",
+     "model": "sg13_lv_pmos",
+     "vds_v": 1.215751256192,
+     "vdss_v": 0.6631905700348,
+     "id_a": 6.892681269607e-05,
+     "margin_v": 0.5525606861572001,
+     "saturated": true
+    },
+    "bias_p2": {
+     "instance": "xbp2",
+     "model": "sg13_lv_pmos",
+     "vds_v": 1.105082441095,
+     "vdss_v": 0.6631315264158,
+     "id_a": 6.85381471944e-05,
+     "margin_v": 0.4419509146792,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.6366296918763,
+     "vbe_v": 0.7341519006147,
+     "ic_nx_a": 0.0003746954997734,
+     "faults": [],
+     "gbc_over_gm": 1.258762457187866e-09
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.6366296908916,
+     "vbe_v": 0.7341519006132,
+     "ic_nx_a": 0.0003746954999073,
+     "faults": [],
+     "gbc_over_gm": 1.2587624762997376e-09
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.642606960611,
+     "vbe_v": 0.6654777756247,
+     "ic_nx_a": 6.6797781561e-05,
+     "faults": [],
+     "gbc_over_gm": 1.8280319430864738e-09
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.642606960611,
+     "vbe_v": 0.6654777756247,
+     "ic_nx_a": 6.6797781561e-05,
+     "faults": [],
+     "gbc_over_gm": 1.8280319430864738e-09
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.6426069615958,
+     "vbe_v": 0.6654777766095,
+     "ic_nx_a": 6.679778180361e-05,
+     "faults": [],
+     "gbc_over_gm": 1.8280318999416121e-09
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.6426069615958,
+     "vbe_v": 0.6654777766095,
+     "ic_nx_a": 6.67977818036e-05,
+     "faults": [],
+     "gbc_over_gm": 1.8280318999421606e-09
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.897121694988,
+   "if_n_v": 1.897121694988,
+   "tail_node_v": 0.617885042501,
+   "bias_nodes": {
+    "ng_tail": 0.6528064867842,
+    "pg": 0.8749175589055,
+    "enb": 0.04728417707911,
+    "en_lo": 0.9899501256852,
+    "en_hi": 1.979989404766,
+    "dn": 0.7647005709883,
+    "dp": 0.764248743808
+   },
+   "supply_current_a": 0.006873162181345,
+   "enable_current_a": 4.222550536005e-05,
+   "power_w": 0.013692467619675998,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "source": {
+    "report": "report-crosscheck.json",
+    "report_sha256": "bdf506580832e72181d6569d561dbcdf9fde6e8ac8a25d68c9636fd059df30bd",
+    "unit": "ff_125c_1980mv",
+    "deck_sha256": "d5ff03796be8e910def6771899489516f464d8d37b18236b8ed6d598f4e7ad7f",
+    "output_sha256": "780f3d972987c3a027bfb441d08e179dade37911c8e2b48467c38f2646579746"
+   }
+  }
+ ],
+ "missing_points": [],
+ "date": "2026-12-28"
+}

@@ -25,7 +25,7 @@ python3 -I design/generate.py --check
 | RF | Single-ended 50 Ω source referred to VSS. The on-chip termination precedes the MIM coupling capacitor. |
 | LO_P, LO_N | DC-coupled differential sine source, 50 Ω per leg, low-side LO, 0 dBm total available at nominal R3 drive. Set the source common mode to 1.74 V at nominal supply. |
 | IF_P, IF_N | Differential collector outputs with internal pull-ups. Connect the external R9 load of 1 kΩ in parallel with 2 pF directly across the pins. |
-| EN | Logic enable. Drive EN to VDD to enable the reference or to VSS to disable the tail and bleeds. The pin drives two on-chip resistor dividers. At 1.80 V, 27 °C, the high driver sources 35.25 µA and the low driver sinks 44.01 µA. The nominal disabled cell draws 0.957 mA from VDD. [Bias and enable measurements](../spec/decision-records/0010-on-chip-bias.md#terminal-voltage-and-geometry-checks) |
+| EN | Logic enable. Drive EN to VDD to enable the reference or to VSS to disable the tail and bleeds. The pin drives two on-chip resistor dividers. At 1.80 V, 27 °C, the high driver sources 35.25 µA and the low driver sinks 44.01 µA. The nominal disabled cell draws 1.026 mA from VDD. [Bias and enable measurements](../spec/decision-records/0010-on-chip-bias.md#terminal-voltage-and-geometry-checks) |
 | VDD, VSS | Nominal 1.80 V supply and substrate/ground reference. |
 
 ### Cold start and nominal DC smoke
@@ -60,14 +60,14 @@ currents per emitter stripe (the netlist with the on-chip bias, record 0010).
 
 | HBT instances | Nx each | Vce (V) | Vbe (V) | Ic/Nx (mA) | DC state |
 |---|---:|---:|---:|---:|---|
-| gm_p, gm_n | 8 | 0.53481 | 0.82507 | 0.29353 | Forward active, equal RF leg currents |
-| sw_lp, sw_ln, sw_rp, sw_rn | 1 | 0.66785 | 0.80121 | 0.14296 | Forward active, each LO pair splits its leg current equally |
+| gm_p, gm_n | 8 | 0.53323 | 0.82534 | 0.29564 | Forward active, equal RF leg currents |
+| sw_lp, sw_ln, sw_rp, sw_rn | 1 | 0.65781 | 0.80309 | 0.15177 | Forward active, each LO pair splits its leg current equally |
 
-Each IF pin sits at 1.60662 V: the 680 Ω pull-up carries the 0.29 mA that the
-PMOS bleed sources leave in each leg, while the tail sinks 4.70253 mA at
-Vds = 0.40397 V against PSP's saturation voltage of 0.30315 V. Each bleed
-source delivers 2.06196 mA with 0.86122 V from source to drain against
-0.46375 V. The driven base sits at 1.229 V and each RF collector at 0.939 V,
+Each IF pin sits at 1.59471 V: the 680 Ω pull-up carries the 0.30 mA that the
+PMOS bleed sources leave in each leg, while the tail sinks 4.73629 mA at
+Vds = 0.40367 V against PSP's saturation voltage of 0.30404 V. Each bleed
+source delivers 2.06117 mA with 0.86310 V from source to drain against
+0.46364 V. The driven base sits at 1.229 V and each RF collector at 0.937 V,
 so the RF pair's base-collector junction is forward by 0.29 V; its
 small-signal conductance is 3 × 10⁻¹⁰ of the transconductance, which is what
 "forward active" is tested as here ([record 0007](../spec/decision-records/0007-pmos-bleed-sizing.md)).
@@ -77,8 +77,8 @@ of `gm`), every analog MOS device's saturation headroom (the tail sink, both ble
 sources and the four devices of the bias reference), 1% branch-current balance
 and a 1 mV differential IF offset limit, and prints the supply current and
 the enable input current. These tolerances apply to the symmetric DC smoke.
-The nominal gate voltages are 0.629 V at the tail and 0.804 V at the bleeds.
-VDD supplies 5.407 mA and EN supplies 35.25 µA, for 9.796 mW total.
+The nominal gate voltages are 0.630 V at the tail and 0.804 V at the bleeds.
+VDD supplies 5.447 mA and EN supplies 35.25 µA, for 9.869 mW total.
 The three pinned-engine spot checks and historical PVT data are in
 [`sim/dc-pvt`](../sim/dc-pvt/README.md). The
 [topology decision](../spec/decision-records/0006-gilbert-mixer.md) records

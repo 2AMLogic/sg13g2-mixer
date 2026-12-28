@@ -88,7 +88,7 @@ the enable edge must show the disabled gates, with `ng_tail` within 10 mV
 of ground and `pg` within 10 mV of VDD. The enabled reference at that
 corner must draw more than 1 µA in the tail and each bleed branch, with
 both gates driven away from their disabled rails. The nominal disabled
-readings are 49.1 nA in the tail and 0.134 nA in each bleed.
+readings are 51.1 nA in the tail and 0.139 nA in each bleed.
 
 With those preconditions, the circuit has started if each final gate
 voltage is within 10 mV of the reference and supply current is within 5%.
@@ -143,14 +143,19 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-The revised circuit's pinned ngspice 46 cross-check reads 4.703 mA at
-the nominal point, 2.923 mA at slow/cold/1.62 V and 2.494 mA at
-fast/hot/1.98 V. Total DC power is 9.796, 5.697 and 6.762 mW respectively.
-The fast/hot bleed devices miss saturation by 507 mV. The paired archives
+The revised circuit's pinned ngspice 46 cross-check reads 4.736 mA at
+the nominal point, 2.918 mA at slow/cold/1.62 V and 6.002 mA at
+fast/hot/1.98 V. Total DC power is 9.869, 5.697 and 13.692 mW respectively.
+The fast/hot point exceeds the 10 mW power target. The paired archives
 contain the three rendered decks, raw KLT report, report with output hashes,
-completion metadata and output bytes. [Revised bias](records/2026-12-28T2054Z-crosscheck-bias.json) ·
+completion metadata and output bytes. [Revised bias](records/2026-12-28T2109Z-crosscheck-bias.json) ·
 [Fixed control](records/2026-12-28T2054Z-crosscheck-fixed.json) ·
-[Disabled and cold-start checks](records/2026-12-28T2100Z-bias-enable.json)
+[Disabled and cold-start checks](records/2026-12-28T2109Z-bias-enable.json)
+
+An intermediate 2 µm inverter and 5 µm start-up resistor left the bleed
+devices 507 mV below saturation at the fast/hot point and drove `Xbp1`
+to 1.589 V on turn-off. The final inverter is 8 µm wide and the start-up
+resistor is 2 µm long. [Intermediate DC comparison](records/2026-12-28T2054Z-crosscheck-bias.json)
 
 ### Earlier bias circuit and fleet comparison
 

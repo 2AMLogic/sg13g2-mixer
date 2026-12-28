@@ -1,0 +1,89 @@
+{
+ "schema_version": 3,
+ "mode": "decks",
+ "backend": "local",
+ "engine": "ngspice",
+ "status": "pass",
+ "unit_count": 3,
+ "passed": 3,
+ "errored": 0,
+ "timed_out": 0,
+ "units": [
+  {
+   "id": "tt_027c_1800mv",
+   "status": "pass",
+   "exit_code": 0,
+   "timed_out": false,
+   "duration_s": 0.241,
+   "engine_version": "46",
+   "deck": "tt_027c_1800mv.cir",
+   "deck_sha256": "50832597af171422ca0ff53440b92b1bb6d05973a614e597c2bd5a10dfcb8bb6",
+   "stdout": "tt_027c_1800mv/stdout.bin",
+   "stderr": "tt_027c_1800mv/stderr.bin",
+   "outputs": [
+    "out/tt_027c_1800mv.dat"
+   ],
+   "missing_outputs": [],
+   "host_resolved": [],
+   "diagnostics": [],
+   "output_sha256": {
+    "out/tt_027c_1800mv.dat": "3de9fe0d261a88dd642782c71cc4d72edf7e6307be9b7866f93d045a8a1c6e18"
+   }
+  },
+  {
+   "id": "ss_-040c_1620mv",
+   "status": "pass",
+   "exit_code": 0,
+   "timed_out": false,
+   "duration_s": 0.281,
+   "engine_version": "46",
+   "deck": "ss_-040c_1620mv.cir",
+   "deck_sha256": "8400f13a857f4a9ed11dd789661da40c66065c99ad50d0b81a9fd31922adb850",
+   "stdout": "ss_-040c_1620mv/stdout.bin",
+   "stderr": "ss_-040c_1620mv/stderr.bin",
+   "outputs": [
+    "out/ss_-040c_1620mv.dat"
+   ],
+   "missing_outputs": [],
+   "host_resolved": [],
+   "diagnostics": [],
+   "output_sha256": {
+    "out/ss_-040c_1620mv.dat": "d1074668138f247f429ae0db4f494b4f0cf7b549a26c91cb5317da4a07cd03e9"
+   }
+  },
+  {
+   "id": "ff_125c_1980mv",
+   "status": "pass",
+   "exit_code": 0,
+   "timed_out": false,
+   "duration_s": 0.173,
+   "engine_version": "46",
+   "deck": "ff_125c_1980mv.cir",
+   "deck_sha256": "d5ff03796be8e910def6771899489516f464d8d37b18236b8ed6d598f4e7ad7f",
+   "stdout": "ff_125c_1980mv/stdout.bin",
+   "stderr": "ff_125c_1980mv/stderr.bin",
+   "outputs": [
+    "out/ff_125c_1980mv.dat"
+   ],
+   "missing_outputs": [],
+   "host_resolved": [],
+   "diagnostics": [],
+   "output_sha256": {
+    "out/ff_125c_1980mv.dat": "780f3d972987c3a027bfb441d08e179dade37911c8e2b48467c38f2646579746"
+   }
+  }
+ ],
+ "outdir": "/workspace/work/2amlogic-sg13g2-mixer-461d2305/.loom/worktrees/2amlogic-sg13g2-mixer-461d2305/pr-277/.tools/final-grid/out-crosscheck",
+ "environment": {
+  "engine": "ngspice",
+  "engine_version": "46",
+  "ngspice_binary": "/workspace/work/2amlogic-sg13g2-mixer-461d2305/.loom/worktrees/2amlogic-sg13g2-mixer-461d2305/pr-277/.tools/ngspice-46/bin/ngspice",
+  "klt_version": "0.9.2.dev111+g978f7464fae1",
+  "max_workers": 1,
+  "engine_host": "local"
+ },
+ "local_collection": {
+  "raw_report": "klt-crosscheck.json",
+  "sha256": "ef685ed7e0140a64409f450561dfe76edd8c7f997c57fd3b4655b0e1d1182b42"
+ }
+}

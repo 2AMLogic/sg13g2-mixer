@@ -55,8 +55,8 @@ The mirror drains `dn` and `dp` now sit at the inner taps of a three-resistor
 string, `pg → dn → dp → ng_tail`. With EN low, the two outer resistors
 divide the supply swing with the middle resistor and protect the mirror
 drains. When EN rises, the middle resistor (`Xsu_link`) feeds the tail gate
-and starts the loop. At nominal bias its terminals settle to 0.7177 V and
-0.7168 V, so its DC loading is small. Its current away from nominal depends
+and starts the loop. At nominal bias its terminals settle to 0.7179 V and
+0.7176 V, so its DC loading is small. Its current away from nominal depends
 on supply, process and temperature.
 
 EN drives two resistor dividers. `en_lo` drives a resistively loaded NMOS
@@ -67,9 +67,11 @@ the driver sources 35.25 µA. This current counts toward whole-block power.
 
 ## Terminal voltage and geometry checks
 
-The pinned LV card specifies 1.6 V for all six terminal pairs. The four
+The pinned LV card sets the warning threshold to 1.6 V for all six terminal
+pairs. Its characterization header specifies a 1.5 V maximum drain–source
+voltage. The regression checks both limits. The four
 reference MOSFETs and three enable MOSFETs have lengths of 0.30–0.50 µm
-and per-finger widths of 1.355–5.42 µm, within the model's characterized
+and per-finger widths of 1.355–8.00 µm, within the model's characterized
 ranges of 0.13–10 µm and 0.15–10 µm. The start-up link uses the existing
 `rppd` primitive. The vendor-cell LVS evidence for these primitives is in
 [record 0007](0007-pmos-bleed-sizing.md#device-eligibility-and-model-selection).
@@ -81,33 +83,36 @@ reference and enable devices are below. [Reproduce the checks](../../sim/dc-pvt/
 
 | Fixture | Largest absolute terminal difference |
 |---|---:|
-| Typical, 27 °C, 1.80 V, EN high | 1.083 V, `Xbp1` drain to source |
-| Typical, 27 °C, 1.80 V, EN low | 1.150 V, `Xbp1` drain to source |
-| Slow, −40 °C, 1.98 V, enable and disable | 1.564 V, `Xbp1` drain to source |
-| Fast, 125 °C, 1.98 V, enable and disable | 1.589 V, `Xbp1` drain to source |
+| Typical, 27 °C, 1.80 V, EN high | 1.082 V, `Xbp1` drain to source |
+| Typical, 27 °C, 1.80 V, EN low | 1.123 V, `Xpe` gate to source |
+| Slow, −40 °C, 1.98 V, enable and disable | 1.482 V, `Xbp1` drain to source |
+| Fast, 125 °C, 1.98 V, enable and disable | 1.429 V, `Xbn2` drain to bulk |
 
 ## Measurements of the revised cell
 
 | ngspice 46 operating point | Tail (mA) | Each bleed (mA) | Total DC power (mW) |
 |---|---:|---:|---:|
-| Slow, −40 °C, 1.62 V | 2.923 | 1.273 | 5.697 |
-| Typical, 27 °C, 1.80 V | 4.703 | 2.062 | 9.796 |
-| Fast, 125 °C, 1.98 V | 2.494 | 1.246 | 6.762 |
+| Slow, −40 °C, 1.62 V | 2.918 | 1.271 | 5.697 |
+| Typical, 27 °C, 1.80 V | 4.736 | 2.061 | 9.869 |
+| Fast, 125 °C, 1.98 V | 6.002 | 2.864 | 13.692 |
 
-The nominal cell adds 0.220 mA including its logic drive, or 0.395 mW,
-over record 0007. The fast/hot point has a −507 mV bleed saturation margin
-and all four switching HBTs leave their model window. The new levels and
+The nominal cell adds 0.260 mA including its logic drive, or 0.468 mW,
+over record 0007. The fast/hot point has 100 mV of bleed saturation margin and exceeds
+the 10 mW power target by 3.692 mW. The new levels and
 the resistive link change the corner behavior. The 45-point comparison is
 open in [#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281).
-[Bias spot checks](../../sim/dc-pvt/records/2026-12-28T2054Z-crosscheck-bias.json) ·
+[Bias spot checks](../../sim/dc-pvt/records/2026-12-28T2109Z-crosscheck-bias.json) ·
 [Fixed-bias comparison](../../sim/dc-pvt/records/2026-12-28T2054Z-crosscheck-fixed.json)
 
-At nominal supply the disabled tail reads 49.1 nA and each bleed reads
-0.134 nA. VDD supplies 0.957 mA (1.723 mW), including the protection
+At nominal supply the disabled tail reads 51.1 nA and each bleed reads
+0.139 nA. VDD supplies 1.026 mA (1.847 mW), including the protection
 string and enable dividers. In cold/slow start-up trials the reference
 reached its conducting operating point at 1.62, 1.80 and 1.98 V. Removing
-only `Xsu_link` left it disabled in all three trials.
-[Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-28T2100Z-bias-enable.json)
+only `Xsu_link` left it disabled in all three trials. That diagnostic copy
+also opens the drain protection string. At 1.98 V its final gate nodes
+were −0.051 V and 1.997 V, so its leakage readings are outside the
+validated bias configuration.
+[Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-28T2109Z-bias-enable.json)
 
 ## Historical corner box for the original bias circuit
 
@@ -315,7 +320,7 @@ twelve-digit fleet/local agreement is unverified.
 
 - The reference sets both gate voltages on chip. Its resistor link and
   finite switch leakage affect the corner currents. The recorded hot/fast
-  bleed headroom miss belongs to the revised cell.
+  power miss belongs to the revised cell.
 - The cell's port list changes: `VBIAS_EN` is replaced by `EN`. The V5
   fixture and the benches built on it (B-S11, B-ISO, B-IP3, B-P1) drive the
   logic level; `--en` replaces `--vbias-en` and 0 V is the disabled

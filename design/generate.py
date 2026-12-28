@@ -43,7 +43,7 @@ MOSS = (
 # Resistively level-shifted enable. Gate dividers keep both polarities of
 # switch within the LV terminal ratings even at the highest supply.
 SWITCHES = (
-    ("inv_n", "in", "sg13_lv_nmos", "enb", "en_lo", "VSS", "VSS", "w=2u l=0.5u"),
+    ("inv_n", "in", "sg13_lv_nmos", "enb", "en_lo", "VSS", "VSS", "w=8u l=0.5u"),
     ("enable_pullup", "pe", "sg13_lv_pmos", "pg", "en_hi", "VDD", "VDD", "w=240u l=0.3u ng=48"),
     ("enable_pulldown", "ne", "sg13_lv_nmos", "ng_tail", "enb", "VSS", "VSS", "w=60u l=0.3u ng=12"),
 )
@@ -112,7 +112,7 @@ def netlist():
         "Xr_dp dp ng_tail VSS rppd w=1u l=6.5u",
         "* Xsu_link feeds the low tail gate from pg to start the loop. At nominal",
         "* bias the drops across the two outer resistors nearly balance the link.",
-        "Xsu_link dn dp VSS rppd w=1u l=5u",
+        "Xsu_link dn dp VSS rppd w=1u l=2u",
         "* EN drives only dividers. en_lo and en_hi stay within 5/8 of a supply",
         "* of their switch sources. The divided inverter load bounds enb.",
         "Xr_el1 EN en_lo VSS rppd w=0.5u l=50u",

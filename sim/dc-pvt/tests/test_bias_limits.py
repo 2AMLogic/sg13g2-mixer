@@ -88,3 +88,7 @@ class BiasLimitsTests(unittest.TestCase):
                     worst = max((abs(r[i] - r[j]), device, a, b, r[0])
                                 for device, a, b, i, j in pairs for r in rows)
                     self.assertLessEqual(worst[0], 1.6, (point, state, worst))
+                    # The model header gives a stricter maximum for |Vds|.
+                    for device, drain, _, source, *_ in cards:
+                        peak = max(abs(r[index[drain]] - r[index[source]]) for r in rows)
+                        self.assertLessEqual(peak, 1.5, (point, state, device, peak))
