@@ -18,7 +18,8 @@
   - [0003 — value-preserving citation repairs](decision-records/0003-citation-repairs.md)
   - [0004 — target table README citation](decision-records/0004-target-table-readme-citation.md)
   - [0008 — B-IP3 halved-step gate on IM3: `reltol` 1e-4 in the bench, and why the −40 dBm level still does not pass](decision-records/0008-b-ip3-halved-step-gate.md)
-  - [0009 — On-chip constant-gm bias with a logic enable for the tail and bleed gates, replacing the external 0.63 V](decision-records/0009-on-chip-bias.md)
+  - [0009 — B-IP3 reading at `reltol` 1e-5: −48 and −44 dBm fail the halved-step gate; the bench keeps 1e-4, and what the device extrema say about linearity](decision-records/0009-b-ip3-reltol-1e-5-reading.md)
+  - [0010 — On-chip constant-gm bias with a logic enable for the tail and bleed gates, replacing the external 0.63 V](decision-records/0010-on-chip-bias.md)
 
 Spec changes go through a decision record. Agents do not relax a ratified row to
 make a result pass.

@@ -15,6 +15,7 @@ a stamped mechanic anywhere in this repo.
 | M5 IM3 / IIP3 slope fit | stamped copy | [`lib/iip3.py`](lib/iip3.py), wrapped by the local [`lib/iip3_crosscheck.py`](lib/iip3_crosscheck.py) |
 | M6 SSB/DSB noise factors and closed-form known answers | stamped copy | [`lib/noisefactor.py`](lib/noisefactor.py) |
 | M7 Welch 1-σ statistical error and its gate | written here | [`lib/convergence.py`](lib/convergence.py) |
+| resampling the simulator's own time points onto the protocol grid (the IM3 benches' record; `RAW_RECIPE` / `resampled_fft_deck` in `lib/coherent.py` are its two simulator passes, `runner.fft_pass` the second) | written here | [`lib/resample.py`](lib/resample.py) |
 
 Stamped copies (`coherence.py`, `psd.py`, `nfcommon.py`, `iip3.py`,
 `noisefactor.py`) are **verbatim**: never edit them in place. An improvement
@@ -32,7 +33,7 @@ third-party Python dependency, declared in
 [`requirements.txt`](requirements.txt). CI installs it into a venv; the
 bench cold start does the same via `sim/bench/mkenv.sh` (worktree-local
 `.tools/`, never a host-wide install). Everything else — `coherent.py`,
-`convergence.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
+`convergence.py`, `resample.py`, `lib/coherence.py`, `lib/nfcommon.py`, `lib/iip3.py`,
 `lib/noisefactor.py`, `iip3_crosscheck.py`, `runner.py`, `preflight.py`,
 `sibling.py`, and every bench under `sim/` including `s11-design` — is
 standard library only.

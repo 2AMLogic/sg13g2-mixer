@@ -6,7 +6,7 @@ the five LV MOS sections (`mos_tt`, `mos_ss`, `mos_ff`, and the skew corners
 `mos_sf` and `mos_fs` with the other models typical) at −40, 27 and 125 °C and
 1.62, 1.80 and 1.98 V, the HBT, resistor and capacitor sections applied as the
 consistent typ / slow / fast set. Issue [#273](https://github.com/2AMLogic/sg13g2-mixer/issues/273),
-scope items 1 and 3; the decision is [record 0009](../../spec/decision-records/0009-on-chip-bias.md).
+scope items 1 and 3; the decision is [record 0010](../../spec/decision-records/0010-on-chip-bias.md).
 **Simulated** readings; no row is claimed met.
 
 Two circuits are swept with the same decks' fixture:

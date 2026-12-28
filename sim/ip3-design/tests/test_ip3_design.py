@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -130,8 +131,8 @@ def synthetic_leg(pin, leg, **kwargs):
             prints[f"a_{window}_{name}"] = coherent.dft_amplitude(samples, index)
         prints[f"a_{window}_lo"] = coherent.dft_amplitude(lo, SMALL_LO)
     return {"pin_dbm": pin, "leg": leg, "dt_s": runner.leg_steps()[leg], "n_window": N, "wall_s": 1.0,
-            "prints": prints, "samples": samples * 2, "lo_samples": lo * 2, "raw_time_points": float(2 * N),
-            "deck_sha256": "sha256:0"}
+            "fft_wall_s": 0.5, "prints": prints, "samples": samples * 2, "lo_samples": lo * 2,
+            "raw_time_points": 2 * N, "deck_sha256": "sha256:0"}
 
 
 CONTEXT = {"cap_s": 1200.0, "toolchain": {"design": {"mixer.spice": "sha256:0"}},
@@ -153,6 +154,14 @@ class SolverSweepTests(unittest.TestCase):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as stop:
             bench.main(["--solver-sweep", "default", "--probe", "-44"])
         self.assertEqual(stop.exception.code, 2)
+
+    def test_options_is_refused_with_a_sweep_and_when_malformed(self):
+        for argv in (["--solver-sweep", "default", "--options", "reltol=1e-5"],
+                     ["--options", "reltol"], ["--options", "reltol=1e-5,reltol=1e-4"],
+                     ["--options", "reltol=1e-5 method=gear"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"), self.assertRaises(SystemExit) as stop:
+                bench.main(argv)
+            self.assertEqual(stop.exception.code, 2)
 
     def test_step_deltas_are_signed_per_tone_window_and_method(self):
         moved = levels()
@@ -244,10 +253,10 @@ class SolverSweepTests(unittest.TestCase):
 
 
 class RecordTests(unittest.TestCase):
-    def record(self, **kwargs):
+    def record(self, options=None, **kwargs):
         legs = {f"m{abs(pin):g}-{leg}": synthetic_leg(pin, leg, **kwargs) for pin in PINS for leg in ("s1", "s2")}
         with mock.patch.object(runner, "BIN_LO", SMALL_LO):
-            return bench.make_record(legs, **CONTEXT)
+            return bench.make_record(legs, **CONTEXT, options=options)
 
     def test_record_carries_the_reading_netlist_and_validity(self):
         record = self.record()
@@ -255,7 +264,10 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record["iip3"]["status"], "ok")
         self.assertAlmostEqual(record["iip3"]["iip3_dbm"], -12.0, places=5)
         self.assertEqual(record["netlist"], {"mixer.spice": "sha256:0"})
-        self.assertEqual(record["raw_time_points"], {tag: float(2 * N) for tag in record["deck_sha256"]})
+        self.assertEqual(record["raw_time_points"], {tag: 2 * N for tag in record["deck_sha256"]})
+        self.assertEqual(record["wall_clock_s"]["fft_m48-s1"], 0.5)
+        self.assertEqual(record["wall_clock_s"]["ngspice_m48-s1"], 1.0)
+        self.assertIn("resample.py", record["protocol"]["sampling"])
         self.assertEqual(record["protocol"]["solver_options"], bench.SOLVER_OPTIONS)
         self.assertEqual(record["protocol"]["pin_sweep_dbm_per_tone"], list(PINS))
         self.assertEqual(len(record["hbt_extrema"]), 6)
@@ -285,6 +297,68 @@ class RecordTests(unittest.TestCase):
         self.assertNotIn("fits", record)
         self.assertEqual(intercept_keys(record["iip3"]), [])
 
+    def test_recorded_command_replays_the_same_options_card(self):
+        """The command a record stores, fed back to the CLI, composes a deck
+        with the ``.options`` card the record was made under."""
+        def card(argv):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(bench.main([*argv, "--dump-deck"]), 0)
+            return [line for line in out.getvalue().split("\n") if line.startswith(".options")]
+
+        for options in (bench.SOLVER_OPTIONS, {"reltol": "1e-5"}, {"reltol": "1e-4", "method": "gear"}):
+            with self.subTest(options=options):
+                program, *argv = shlex.split(self.record(options=options)["command"])
+                self.assertEqual(program, "sim/ip3-design/run.sh")
+                self.assertEqual(card(argv), [runner.options_card(options).strip()])
+
+    def test_empty_or_repeated_option_is_refused(self):
+        for argv in (["--options", ""], ["--options", "reltol=1e-4", "--options", "reltol=1e-5"],
+                     ["--options", "", "--solver-sweep", "default"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                bench.main([*argv, "--dump-deck"])
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_invalid_reading_settings_stop_before_simulator_preflight(self):
+        invalid = (
+            (["--options", "reltoll=1e-5"], "reltoll"),
+            (["--options", "RELTOL=1e-4", "--options", "reltol=1e-5"], "repeated"),
+            (["--options", "temp=85"], "temp"),
+            (["--options", "method=gaer"], "method"),
+            (["--options", "trtol=1oops"], "trtol"),
+            (["--options", "reltol=0"], "reltol"),
+            (["--options", "reltol=0.001e309"], "reltol"),
+            (["--options", "reltol=5e-324"], "reltol"),
+        )
+        for mode in ([], ["--probe", "-44"], ["--dump-deck"]):
+            for flags, message in invalid:
+                with self.subTest(mode=mode, flags=flags), contextlib.redirect_stderr(io.StringIO()) as err:
+                    with (mock.patch.object(runner, "require_pinned_ngspice", side_effect=AssertionError),
+                          self.assertRaises(SystemExit) as stop):
+                        bench.main([*mode, *flags])
+                    self.assertEqual(stop.exception.code, 2)
+                    self.assertIn(message, err.getvalue())
+
+    def test_options_override_is_stated_and_spelled_out_in_the_command(self):
+        """A reading run under ``--options`` states it where the bench's setting
+        is stated, and its command reproduces it from any later default."""
+        default = self.record()
+        self.assertEqual((default["command"], default["protocol"]["solver_options"]),
+                         ("sim/ip3-design/run.sh", bench.SOLVER_OPTIONS))
+        self.assertEqual(self.record(options=bench.SOLVER_OPTIONS)["command"], "sim/ip3-design/run.sh")
+        for options, command in (({"reltol": "1e-5"}, "sim/ip3-design/run.sh --options reltol=1e-5"),
+                                 ({"reltol": "1e-4", "method": "gear"},
+                                  "sim/ip3-design/run.sh --options reltol=1e-4 --options method=gear")):
+            with self.subTest(options=options):
+                record = self.record(options=options)
+                self.assertTrue(record["pass"], record["failures"])
+                self.assertEqual(record["protocol"]["solver_options"], options)
+                self.assertEqual(record["command"], command)
+        stopped = bench.stopped_record(runner.CapExceeded("m44-s1", 1200.0, 1200.5), {}, levels=PINS,
+                                       **{**CONTEXT, "steps": bench.leg_steps(1)}, options={"reltol": "1e-5"})
+        self.assertEqual(stopped["command"], "sim/ip3-design/run.sh --options reltol=1e-5 --refine 1")
+        self.assertEqual(stopped["protocol"]["solver_options"], {"reltol": "1e-5"})
+
 
 class PreconditionTests(unittest.TestCase):
     def test_deck_has_two_tones_in_place_of_the_v5_source(self):
@@ -293,9 +367,16 @@ class PreconditionTests(unittest.TestCase):
         self.assertEqual([s[:3] for s in sources], [["vrf1", "srcrf", "srcmid"], ["vrf2", "srcmid", "0"]])
         for source, index in zip(sources, (16000, 16050)):
             self.assertAlmostEqual(float(source[-1].rstrip(")g")) * 1e9, index * runner.BIN_HZ, places=3)
-        for index in (14, 64, 114, 164, 39, 139):
-            self.assertIn(f"= am[{index}]", deck)
         self.assertIn("Xdut RF LO_P LO_N", deck)
+        # The IF record is the simulator's own points, written raw; its bins
+        # are read from the resampled record by the circuit-less pass below.
+        self.assertIn("tran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\nset filetype=binary\n"
+                      "write samples-m44-s1-raw.bin v(ifd)\nset filetype=ascii\n", deck)
+        self.assertNotIn("wrdata samples-m44-s1.txt", deck)
+        # The margin moves where the saved points start, not V5's LO record.
+        self.assertIn("setplot tran1\nlet lin-tstart = 3.2768e-06\n", deck)
+        for index in (14, 64, 114, 164, 39, 139):
+            self.assertNotIn(f"= am[{index}]", deck)
 
     def test_deck_carries_the_bench_solver_options_before_temp(self):
         def cards(deck):
@@ -320,15 +401,85 @@ class PreconditionTests(unittest.TestCase):
         # A caller of the shared fixture selects its own solver settings.
         self.assertEqual(cards(bench.v5().deck_body(-40.0)), [])
 
+    def test_known_answer_sources_hash_the_resampling_module(self):
+        self.assertIn("sim/bench/lib/resample.py", bench.KA4_SOURCES)
+        self.assertTrue(all(os.path.isfile(SIM.parent / name) for name in bench.KA4_SOURCES))
+
     def test_known_answer_deck_carries_the_options_it_is_given(self):
         body = bench.ka4().deck_body(-30.0, options={"reltol": "1e-4"})
         self.assertIn("\n.options reltol=1e-4\nvrf1 srcrf", body)
         self.assertNotIn(".options", bench.ka4().deck_body(-30.0))
 
+    def test_dump_deck_carries_the_options_given(self):
+        cases = (
+            ([], ".options reltol=1e-4"),
+            (["--options", "RELTOL=1e-5,method=GEAR", "--options", "TrTol=70"],
+             ".options reltol=1e-5 method=gear trtol=70"),
+        )
+        for extra, card in cases:
+            with self.subTest(extra=extra), contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(bench.main(["--dump-deck", "--pin-dbm", "-44", *extra]), 0)
+            self.assertEqual([line for line in printed.getvalue().split("\n") if line.startswith(".options")],
+                             [card])
+
     def test_deck_counts_the_simulators_own_time_points(self):
         deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
-        self.assertIn("setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\nsetplot $uniform",
-                      deck)
+        self.assertIn("set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\n"
+                      "print a_raw_points\n.endc", deck)
+
+    def test_leg_resamples_the_raw_record_and_reads_it_in_a_second_pass(self):
+        """``run_leg`` is the sampling path KA4 runs (issue #274): the circuit
+        deck's raw record goes through ``runner.resample_file`` and its bins
+        come from ``runner.fft_pass``, the circuit-less deck half of M1."""
+        deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
+        self.assertIn("set filetype=binary\nwrite samples-raw.bin v(ifd)", deck)
+        with tempfile.TemporaryDirectory() as work:
+            log = "a_raw_points = 4.898000e+03\n"
+            with (mock.patch.object(bench.runner, "run_capped", return_value=(log, 2.0)) as capped,
+                  mock.patch.object(bench.runner, "parse_samples", return_value=[0.0] * 2 * N),
+                  mock.patch.object(bench.runner, "resample_file", return_value=([0.0], [0.1], 4898)) as resampled,
+                  mock.patch.object(bench.runner, "fft_pass", return_value=({"a_w1_if": 0.1}, 0.5)) as fft,
+                  contextlib.redirect_stdout(io.StringIO())):
+                tag, leg = bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
+        self.assertEqual(tag, "m44-s1")
+        self.assertEqual(resampled.call_args.args[0], os.path.join(work, "samples-m44-s1-raw.bin"))
+        self.assertEqual(resampled.call_args.args[1], runner.DT_S)
+        self.assertEqual(fft.call_args.args[1:9],
+                         (work, "m44-s1", runner.DT_S, [0.0], [0.1], KA4.BINS, bench.v5().IF_SENSE, "B-IP3"))
+        self.assertEqual((capped.call_count, resampled.call_count, fft.call_count), (1, 1, 1))
+        self.assertEqual((leg["samples"], leg["raw_time_points"]), ([0.1], 4898))
+        self.assertEqual((leg["wall_s"], leg["fft_wall_s"]), (2.0, 0.5))
+        self.assertEqual(leg["prints"]["a_w1_if"], 0.1)
+        self.assertEqual(leg["prints"]["a_raw_points"], 4898.0)
+
+    def test_the_fft_pass_runs_on_what_is_left_of_the_legs_cap(self):
+        """A delayed second pass stops the leg as a delayed transient does."""
+        def capped(ngspice, deck_text, workdir, tag, cap_s):
+            if tag.endswith("-fft"):
+                raise runner.CapExceeded(tag, cap_s, cap_s + 0.5)
+            return "a_raw_points = 4.898e+03\n", 700.0
+
+        for label, side_effect, budgets, wall in (
+                ("delayed FFT", capped, [1200.0, 500.0], 1200.5),
+                ("nothing left", lambda *args: ("a_raw_points = 4.898e+03\n", 1200.0), [1200.0], 1200.0)):
+            with (self.subTest(label), tempfile.TemporaryDirectory() as work,
+                  mock.patch.object(bench.runner, "run_capped", side_effect=side_effect) as simulator,
+                  mock.patch.object(bench.runner, "parse_samples", return_value=[0.0] * 2 * N),
+                  mock.patch.object(bench.runner, "resample_file",
+                                    return_value=([0.0] * 2 * N, [0.1] * 2 * N, 4898)),
+                  mock.patch.object(bench.runner, "step_plan", return_value=(2 * N, N, 0.0, 1.0)),
+                  contextlib.redirect_stdout(io.StringIO())):
+                with self.assertRaises(runner.CapExceeded) as stop:
+                    bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
+                self.assertEqual((stop.exception.tag, stop.exception.wall_s), ("m44-s1", wall))
+                self.assertEqual([call.args[4] for call in simulator.call_args_list], budgets)
+
+    def test_leg_refuses_a_raw_record_that_disagrees_with_the_deck_count(self):
+        with tempfile.TemporaryDirectory() as work:
+            with (mock.patch.object(bench.runner, "run_capped", return_value=("a_raw_points = 4e+03\n", 2.0)),
+                  mock.patch.object(bench.runner, "resample_file", return_value=([0.0], [0.1], 4898)),
+                  contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError)):
+                bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
 
     def test_failed_known_answer_refuses(self):
         with self.assertRaises(SystemExit):

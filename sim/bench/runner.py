@@ -41,6 +41,7 @@ import time
 from sim.bench.lib import coherent
 from sim.bench.lib import coherence
 from sim.bench.lib import convergence
+from sim.bench.lib import resample
 
 # --- protocol constants (spec/target-spec.md, "Measurement protocol") ------
 DT_S = 12.5e-12            # transient step (6.25 ps for the halved leg)
@@ -141,26 +142,6 @@ def _real_error(text, needle):
     return False
 
 
-def run_ngspice(ngspice, deck_text, workdir, tag):
-    """Run one ``ngspice -b`` in ``workdir``; return (log_text, wall_s)."""
-    deck = os.path.join(workdir, f"deck-{tag}.cir")
-    log = os.path.join(workdir, f"run-{tag}.log")
-    with open(deck, "w", encoding="utf-8") as fh:
-        fh.write(deck_text)
-    t0 = time.monotonic()
-    proc = subprocess.run([ngspice, "-b", "-o", log, deck],
-                          capture_output=True, text=True, cwd=workdir)
-    wall = time.monotonic() - t0
-    if proc.returncode != 0:
-        raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
-    with open(log, "r", encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
-    for bad in ("Error:", "couldn't find", "failed"):
-        if _real_error(text, bad):
-            raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
-    return text, wall
-
-
 class CapExceeded(RuntimeError):
     """A leg reached the wall-clock cap and was killed; nothing converged."""
 
@@ -171,27 +152,33 @@ class CapExceeded(RuntimeError):
         self.completed_wall_s = {}
 
 
-def run_capped(ngspice, deck_text, workdir, tag, cap_s):
-    """One ``ngspice -b`` on one thread under ``cap_s`` seconds (a PDK leg).
+def _launch_ngspice(ngspice, deck_text, workdir, tag, cap_s=None):
+    """The one ``ngspice -b`` launch behind :func:`run_ngspice` and :func:`run_capped`.
 
-    The design benches' leg (V5's rule): the cap is stated before the
-    launch, a leg that reaches it is killed and raises :class:`CapExceeded`
-    naming the leg, and the error scan is ``run_ngspice``'s. The behavioural
-    benches keep ``run_ngspice``, which has no cap.
+    Writes ``deck-<tag>.cir`` in ``workdir``, runs it with its log at
+    ``run-<tag>.log``, and returns (log_text, wall_s), the simulator's
+    wall-clock time. A nonzero exit and a real diagnostic in the log both
+    raise ``RuntimeError``, the same for every caller. With ``cap_s`` the
+    launch takes the capped policy (one thread, killed at the cap) and a leg
+    that reaches it raises :class:`CapExceeded`; without, it inherits the
+    environment and has no timeout.
     """
     deck = os.path.join(workdir, f"deck-{tag}.cir")
     log = os.path.join(workdir, f"run-{tag}.log")
     with open(deck, "w", encoding="utf-8") as fh:
         fh.write(deck_text)
+    command = [ngspice, "-b", "-o", log, deck]
     t0 = time.monotonic()
-    try:
-        # ngspice's spinit may request multiple OpenMP threads; a leg uses
-        # one core regardless of that site default.
-        proc = subprocess.run([ngspice, "-b", "-o", log, deck],
-                              env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-                              capture_output=True, text=True, cwd=workdir, timeout=cap_s)
-    except subprocess.TimeoutExpired as exc:
-        raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
+    if cap_s is None:
+        proc = subprocess.run(command, capture_output=True, text=True, cwd=workdir)
+    else:
+        try:
+            # ngspice's spinit may request multiple OpenMP threads; a capped
+            # leg uses one core regardless of that site default.
+            proc = subprocess.run(command, env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                                  capture_output=True, text=True, cwd=workdir, timeout=cap_s)
+        except subprocess.TimeoutExpired as exc:
+            raise CapExceeded(tag, cap_s, time.monotonic() - t0) from exc
     wall = time.monotonic() - t0
     if proc.returncode != 0:
         raise RuntimeError(f"ngspice exited {proc.returncode} ({tag}): {proc.stderr[-2000:]}")
@@ -201,6 +188,28 @@ def run_capped(ngspice, deck_text, workdir, tag, cap_s):
         if _real_error(text, bad):
             raise RuntimeError(f"ngspice reported an error ({tag}); see {log}")
     return text, wall
+
+
+def run_ngspice(ngspice, deck_text, workdir, tag):
+    """Run one ``ngspice -b`` in ``workdir``; return (log_text, wall_s).
+
+    The behavioural benches' launch: the environment is inherited and there
+    is no cap. :func:`_launch_ngspice` is the one implementation.
+    """
+    return _launch_ngspice(ngspice, deck_text, workdir, tag)
+
+
+def run_capped(ngspice, deck_text, workdir, tag, cap_s):
+    """One ``ngspice -b`` on one thread under ``cap_s`` seconds (a PDK leg).
+
+    The design benches' leg (V5's rule): the cap is stated before the
+    launch, a leg that reaches it is killed and raises :class:`CapExceeded`
+    naming the leg, and everything else (the command, the deck and log
+    names, the exit handling and the error scan) is ``run_ngspice``'s,
+    because both are :func:`_launch_ngspice`. The behavioural benches keep
+    ``run_ngspice``, which has no cap.
+    """
+    return _launch_ngspice(ngspice, deck_text, workdir, tag, cap_s)
 
 
 _PRINT_RE = re.compile(r"^\s*(a_\w+)\s*=\s*(\S+)\s*$", re.MULTILINE)
@@ -252,6 +261,98 @@ def two_step_run(ngspice, body, bins, node, workdir):
         out[tag] = {"dt_s": dt, "n_window": n_window,
                     "prints": parse_prints(log), "samples": parse_samples(samples),
                     "wall_s": wall}
+    return out
+
+
+# --- the resampled path (issue #274): the simulator's own points, resampled in
+# Python, then the deck half of M1 in a circuit-less second pass --------------
+
+
+RAW_MARGIN_STEPS = 16
+"""Protocol steps saved either side of the grid: no step exceeds one, so each
+side holds at least the half stencil ``resample.resample`` centres on."""
+
+
+def raw_record_block(dt_s, vectors, raw_file):
+    """The resampled path's record block: the transient, then the raw points in binary.
+
+    The points are saved from :data:`RAW_MARGIN_STEPS` protocol steps before
+    the grid to as many after it, so that every grid sample has raw points on
+    both sides of it. Only what is stored changes, not where the grid lies.
+    """
+    n_full, n_window, tstart, tstop = step_plan(dt_s)
+    margin = RAW_MARGIN_STEPS * dt_s
+    block = coherent.RAW_RECIPE.format(
+        tstep=step_token(dt_s), tstart=float(f"{tstart - margin:.9g}"), tstop=float(f"{tstop + margin:.9g}"),
+        raw=raw_file, vectors=vectors)
+    return block, n_window
+
+
+def render_raw_deck(body, node, dt_s, raw_file):
+    """The resampled path's circuit deck: ``body`` around a raw record of ``node``.
+
+    No bin is read here: the deck half of M1 runs in :func:`fft_pass` once
+    the record is resampled. ``raw_file`` is interpolated verbatim into
+    ``write``, so it is a name relative to the simulator working directory,
+    as ``render_deck``'s ``samples_path`` is.
+    """
+    control, n_window = raw_record_block(dt_s, f"v({node})", raw_file)
+    return f"{body}\n.control\n{control}.endc\n.end\n", n_window
+
+
+def resample_file(raw_path, dt_s):
+    """(grid, samples, raw_points): the raw record of one leg on the protocol grid.
+
+    The grid is ``step_plan``'s: ``n_full`` samples from the settling
+    discard, the same grid ``linearize np=n_full`` lays down.
+    """
+    n_full, _, tstart, _ = step_plan(dt_s)
+    names, columns = resample.read_raw(raw_path)
+    if len(names) != 2 or names[0] != "time":
+        raise ValueError(f"{raw_path}: expected time and one vector, found {names}")
+    times, values = columns
+    grid = [tstart + i * dt_s for i in range(n_full)]
+    return grid, resample.resample(times, values, tstart, dt_s, n_full), len(times)
+
+
+def fft_pass(ngspice, workdir, tag, dt_s, grid, samples, bins, node, title, *, cap_s=None):
+    """Write the resampled record window by window and run the deck half of M1 on it: (prints, wall_s).
+
+    With ``cap_s`` the pass runs as a PDK leg does (:func:`run_capped`: one
+    thread, killed at the cap with :class:`CapExceeded`).
+    """
+    _, n_window, _, _ = step_plan(dt_s)
+    records = {}
+    for window, times, values in zip(coherent.WINDOWS, windows(grid, n_window), windows(samples, n_window)):
+        records[window] = f"record-{tag}-{window}.bin"
+        resample.write_raw(os.path.join(workdir, records[window]), times, values, f"v({node})")
+    deck = coherent.resampled_fft_deck(records, ((node, bins),), title)
+    if cap_s is None:
+        log, wall = run_ngspice(ngspice, deck, workdir, f"{tag}-fft")
+    else:
+        log, wall = run_capped(ngspice, deck, workdir, f"{tag}-fft", cap_s)
+    return parse_prints(log), wall
+
+
+def two_step_resampled_run(ngspice, body, bins, node, workdir, title):
+    """Both protocol legs on the resampled path, sequentially (the IM3 benches).
+
+    Returns {tag: {dt_s, n_window, prints, samples, wall_s, fft_wall_s,
+    raw_time_points}}: ``wall_s`` is the transient's simulator time,
+    ``fft_wall_s`` the circuit-less pass's, ``raw_time_points`` the number
+    of the simulator's own points the record was resampled from.
+    """
+    workdir = tempfile.mkdtemp(dir=os.path.abspath(workdir), prefix="run-")
+    out = {}
+    for tag, dt in leg_steps().items():
+        n_full, n_window, _, _ = step_plan(dt)
+        raw = f"raw-{tag}.bin"
+        deck, _ = render_raw_deck(body, node, dt, raw)
+        _, wall = run_ngspice(ngspice, deck, workdir, tag)
+        grid, samples, points = resample_file(os.path.join(workdir, raw), dt)
+        prints, fft_wall = fft_pass(ngspice, workdir, tag, dt, grid, samples, bins, node, title)
+        out[tag] = {"dt_s": dt, "n_window": n_window, "prints": prints, "samples": samples,
+                    "wall_s": wall, "fft_wall_s": fft_wall, "raw_time_points": points}
     return out
 
 

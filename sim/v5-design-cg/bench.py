@@ -33,7 +33,7 @@ step, whose gains must agree within ``STEP_MAX_DB`` (0.2 dB, B-CG);
 ``spec/target-spec.md``.
 
 The enable is the logic level ``EN_V`` of ``design/generate.py`` (VDD:
-the cell's on-chip bias sets its own gate voltages, record 0009) unless
+the cell's on-chip bias sets its own gate voltages, record 0010) unless
 ``--en`` overrides it; the record states the value used and marks a
 non-nominal level as a control run rather than design evidence. A reading
 below ``CG_FLOOR_DB`` is a collapsed cell, not a conversion gain: the bench

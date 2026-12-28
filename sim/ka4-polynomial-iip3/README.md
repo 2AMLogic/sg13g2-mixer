@@ -44,7 +44,10 @@ V4 noise (`B-NF`) is separate.
   window ($6.5536\text{ }\mu\text{s}$), $3.2768\text{ }\mu\text{s}$ settling
   discard ($\ge 2\text{ }\mu\text{s}$, on-grid), M1 deck-vs-Python agreement
   $< 0.05\text{ dB}$ and M4 following-window / step-halving convergence
-  $< 0.1\text{ dB}$ on all four reported bins, SSB (no image tones).
+  $< 0.1\text{ dB}$ on all four reported bins, SSB (no image tones). The
+  uniform record is the simulator's own time points resampled
+  ([Sampling](#sampling-issue-274)), and each IM3 bin is graded against
+  its closed form on that record within `0.1 dB` (`TOL_CLOSED_FORM_DB`).
 - **Independent closed-form IIP3 derivation (validation check 4):**
   - Polynomial input IIP3 peak amplitude per tone:
     $A_{\text{IIP3,in}} = \sqrt{4 |a_1| / (3 |a_3|)} = \sqrt{2/15} = 0.365148\text{ V peak}$.
@@ -95,9 +98,51 @@ runs with its own solver settings passes the same ones here, so the known
 answer validates the setting before any design deck runs with it
 ([ip3-design](../ip3-design/README.md#solver-settings) does).
 
-To inspect a 12.5 ps deck without running ngspice:
+To inspect a 12.5 ps circuit deck without running ngspice:
 `python3 sim/ka4-polynomial-iip3/bench.py --dump-deck` (optionally with
-`--case corrupt-im3h` or `--pin-dbm -30`).
+`--case corrupt-im3h` or `--pin-dbm -30`). It prints the first of the two
+simulator passes every leg takes ([Sampling](#sampling-issue-274)); the
+second is built per leg by `runner.fft_pass`.
+
+## Sampling (issue #274)
+
+ngspice keeps its own time points: the truncation check cuts the step
+below the `tran` line's maximum wherever it fails, and at a tight `reltol`
+that happens often (1 209 027 points for the 12.5 ps leg's 1 048 576 at
+−34 dBm, `reltol=1e-5`). The record used to be those points joined with
+straight lines (`linearize`, degree-1 interpolation in ngspice 46). The IF
+node carries the RF-by-LO sum products at 4.9 GHz at the fundamental's
+amplitude, 16 samples per period, and the chords are off by tens of µV
+there; the error repeats while the step pattern is uniform, but every cut
+changes it, and the changed part spreads into the IM3 bins at the IM3
+tones' own level. At `reltol=1e-5` that read −0.3 / +0.3 dB on the IM3
+bins, failed M4 (0.51 dB following window, 0.30 dB halved step) and moved
+the fixed/free fits 1.5 dB apart, while M1 stayed at 4e-6 dB because both
+halves read the same chords.
+
+The simulator's values at its own points are right (the closed form to
+1.2 nV); ngspice offers no better in-simulator interpolation
+(`linearize` is degree 1 by construction, and `interpolate()` loses its
+digits beyond degree 3 at these time scales). So every leg now runs in two
+passes (`sim/bench/lib/resample.py`, `sim/bench/runner.py`):
+
+1. The circuit deck writes the simulator's own points in binary
+   (`write`, full precision; `wrdata` prints nine digits).
+   `resample.resample` puts them on the protocol grid by ten-point
+   Lagrange interpolation (0.3 nV on the 4.9 GHz products under every cut
+   pattern tried, where straight lines move the IM3 bin by up to 0.5 dB),
+   and `runner.fft_pass` writes each window of the resampled record.
+2. A circuit-less `ngspice -b` (`coherent.resampled_fft_deck`) loads each
+   window and runs the deck half of M1 (`fft`) on it as it lies. The
+   Python half reads the same samples. Bins, drives, windows and gates
+   are unchanged.
+
+The record states the path (`protocol.sampling`), the simulator's point
+counts per leg (`raw_time_points`) and, per drive, leg, window and method,
+each IM3 bin against its closed form on the grid, `(3/8) |a3| A³ A_LO` per
+tone (`closed_form_im3_v`, `closed_form_delta_db`; the `corrupt-im3h`
+interferer adds in quadrature): the worst is `deltas.closed_form_im3_db`,
+gated at `TOL_CLOSED_FORM_DB`.
 
 ## Recorded runs (simulated, pinned ngspice-46, behavioural single corner)
 
@@ -106,6 +151,26 @@ To inspect a 12.5 ps deck without running ngspice:
 | `nominal` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh` | `0` / `true` | `[-34, -26]` (both) | `0.9948` / `2.9989` | `0.9948` / `2.9989` | `+1.1704` / `+1.2341` | `0.0936` (`< 0.5`) | `131.81` (`12.5 ps`: `43.73`, `6.25 ps`: `80.99`, post: `3.45`) | [`2026-12-13T054532201919Z-v4.json`](records/2026-12-13T054532201919Z-v4.json) |
 | `corrupt-im3h` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h` | `1` / `false` | low: `[-34, -26]`; high: none | `0.9948` / `2.9989` | unavailable | `IIP3 unavailable` (`no valid 1:3 region for the high IM3 sideband(s)`) | n/a | `133.96` (`12.5 ps`: `45.04`, `6.25 ps`: `81.81`, post: `3.35`) | [`2026-12-13T054534368862Z-v4-corrupt-im3h.json`](records/2026-12-13T054534368862Z-v4-corrupt-im3h.json) |
 | `missing-im3` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --case missing-im3` | `1` / `false` | none | unavailable | unavailable | `IIP3 unavailable` (both sidebands) | n/a (linear reference) | `126.34` (`12.5 ps`: `41.87`, `6.25 ps`: `77.20`, post: `3.42`) | [`2026-12-13T054526750568Z-v4-missing-im3.json`](records/2026-12-13T054526750568Z-v4-missing-im3.json) |
+
+### At `reltol=1e-5` on the resampled record (issue #274)
+
+Same pinned ngspice-46, usual discard, the three cases run concurrently on
+one host (wall clock inflated by the sharing). Each IM3 bin is within
+`3.4e-6 dB` of the closed form at every drive, step and window.
+
+| Case | Invocation | Exit / `pass` | M1 (dB) | M4 following window / halved step (dB) | IM3 vs closed form, worst (dB) | Fitted IIP3 free / fixed (dBm) | Worst IIP3 error (dB) | Wall clock (s) | Evidence record |
+|---|---|---|---:|---|---:|---|---:|---|---|
+| `nominal` | `NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" sim/ka4-polynomial-iip3/run.sh --options reltol=1e-5` | `0` / `true` | `3.9e-6` | `2.1e-6` / `7.8e-6` | `3.4e-6` | `+1.1559` / `+1.2366` | `0.0935` (`< 0.5`) | `227.42` (`12.5 ps`: `72.04`, `6.25 ps`: `108.47`, post: `7.41`) | [`2026-12-28T035650992972Z-v4.json`](records/2026-12-28T035650992972Z-v4.json) |
+| `corrupt-im3h` | `... run.sh --case corrupt-im3h --options reltol=1e-5` | `1` / `false` | `3.9e-6` | `3.1e-5` / `2.9e-5` | `3.0e-5` | `IIP3 unavailable` (`no valid 1:3 region for the high IM3 sideband(s)`) | n/a | `227.14` | [`2026-12-28T035650719249Z-v4-corrupt-im3h.json`](records/2026-12-28T035650719249Z-v4-corrupt-im3h.json) |
+| `missing-im3` | `... run.sh --case missing-im3 --options reltol=1e-5` | `1` / `false` | `0.357` (see below) | `19.6` / `44.2` | n/a (no IM3 to compare) | `IIP3 unavailable` (both sidebands) | n/a | `211.36` | [`2026-12-28T035634945785Z-v4-missing-im3.json`](records/2026-12-28T035634945785Z-v4-missing-im3.json) |
+
+Before the change the same nominal run read 0.5148 / 0.2960 dB on M4 at
+−34 dBm and failed. The `missing-im3` control's IM3 bins are empty: they
+read `1e-14` V at 12.5 ps and `1e-16` V at 6.25 ps, and on the 6.25 ps
+windows the deck FFT's and the Python DFT's own round-off differ by up to
+`0.36 dB` there (M1 says nothing about a bin with no tone in it; the
+defaults-setting control above read `2e-10 V` in those bins and agreed).
+Its M4 lines are the floor moving between windows, as in that control.
 
 In the `nominal` run, all four reported bins cleared M1 (`3.52e-6 dB < 0.05 dB`)
 and M4 (`following_window = 0.0076 dB`, `step_halving = 0.0092 dB`, both

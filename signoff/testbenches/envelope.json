@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 58/58 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 63/63 attestation checks passed (klt signoff --attest)",
   "source": "signoff/testbenches/inventory.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 58,
-    "passed_count": 58,
+    "check_count": 63,
+    "passed_count": 63,
     "checks": [
       {
         "check": "present",
@@ -61,7 +61,7 @@
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:2738b1048525d398900f37a83fba28acfbf9a65c7aa51c484e5dcd175825609c"
+        "content_hash": "sha256:6d889456841b359ea077a8e9f15b21d70018a976a0a1afda7ddf8eea338b1c6e"
       },
       {
         "check": "present",
@@ -75,9 +75,17 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
+        "path": "sim/bench/lib/resample.py",
+        "passed": true,
+        "content_hash": "sha256:7762e0086f6ca3075e9fea76854c4e01b6626fb9f3bbb51ae994ba85e4edcc31"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c5e40e26ae5cc0ade5d8e8e947e4e2f8acd7820ee867c1716802a28da610e33f"
+        "content_hash": "sha256:853d65747b2ccb003a5ea0fd48e24d032addcc0828353b628a0ad7eb6f117f41"
       },
       {
         "check": "present",
@@ -117,7 +125,7 @@
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:2738b1048525d398900f37a83fba28acfbf9a65c7aa51c484e5dcd175825609c"
+        "content_hash": "sha256:6d889456841b359ea077a8e9f15b21d70018a976a0a1afda7ddf8eea338b1c6e"
       },
       {
         "check": "present",
@@ -131,9 +139,17 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
+        "path": "sim/bench/lib/resample.py",
+        "passed": true,
+        "content_hash": "sha256:7762e0086f6ca3075e9fea76854c4e01b6626fb9f3bbb51ae994ba85e4edcc31"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c5e40e26ae5cc0ade5d8e8e947e4e2f8acd7820ee867c1716802a28da610e33f"
+        "content_hash": "sha256:853d65747b2ccb003a5ea0fd48e24d032addcc0828353b628a0ad7eb6f117f41"
       },
       {
         "check": "present",
@@ -173,7 +189,7 @@
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:2738b1048525d398900f37a83fba28acfbf9a65c7aa51c484e5dcd175825609c"
+        "content_hash": "sha256:6d889456841b359ea077a8e9f15b21d70018a976a0a1afda7ddf8eea338b1c6e"
       },
       {
         "check": "present",
@@ -203,9 +219,17 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
+        "path": "sim/bench/lib/resample.py",
+        "passed": true,
+        "content_hash": "sha256:7762e0086f6ca3075e9fea76854c4e01b6626fb9f3bbb51ae994ba85e4edcc31"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c5e40e26ae5cc0ade5d8e8e947e4e2f8acd7820ee867c1716802a28da610e33f"
+        "content_hash": "sha256:853d65747b2ccb003a5ea0fd48e24d032addcc0828353b628a0ad7eb6f117f41"
       },
       {
         "check": "present",
@@ -213,7 +237,7 @@
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
         "path": "sim/ka4-polynomial-iip3/bench.py",
         "passed": true,
-        "content_hash": "sha256:62d38272d07962e9c519c1193ead0d0520c3bfc60e251a8b44b5015aa10e8a85"
+        "content_hash": "sha256:0b3f3fec759a2369259a786759010329fda5ae1509b93fb7e20cf154f22c2e09"
       },
       {
         "check": "present",
@@ -245,7 +269,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:2738b1048525d398900f37a83fba28acfbf9a65c7aa51c484e5dcd175825609c"
+        "content_hash": "sha256:6d889456841b359ea077a8e9f15b21d70018a976a0a1afda7ddf8eea338b1c6e"
       },
       {
         "check": "present",
@@ -275,6 +299,14 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
+        "path": "sim/bench/lib/resample.py",
+        "passed": true,
+        "content_hash": "sha256:7762e0086f6ca3075e9fea76854c4e01b6626fb9f3bbb51ae994ba85e4edcc31"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/mkenv.sh",
         "passed": true,
         "content_hash": "sha256:4f3a3c7dcb4a5d6edd55003ead949d5247c744abc46ba6ae8a0f3b1dc0136f26"
@@ -293,7 +325,7 @@
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c5e40e26ae5cc0ade5d8e8e947e4e2f8acd7820ee867c1716802a28da610e33f"
+        "content_hash": "sha256:853d65747b2ccb003a5ea0fd48e24d032addcc0828353b628a0ad7eb6f117f41"
       },
       {
         "check": "present",
@@ -333,7 +365,7 @@
         "testbench": "sim/s11-design/testbench/tb.json",
         "path": "sim/bench/lib/coherent.py",
         "passed": true,
-        "content_hash": "sha256:2738b1048525d398900f37a83fba28acfbf9a65c7aa51c484e5dcd175825609c"
+        "content_hash": "sha256:6d889456841b359ea077a8e9f15b21d70018a976a0a1afda7ddf8eea338b1c6e"
       },
       {
         "check": "present",
@@ -347,9 +379,17 @@
         "check": "present",
         "role": "testbench_dependency",
         "testbench": "sim/s11-design/testbench/tb.json",
+        "path": "sim/bench/lib/resample.py",
+        "passed": true,
+        "content_hash": "sha256:7762e0086f6ca3075e9fea76854c4e01b6626fb9f3bbb51ae994ba85e4edcc31"
+      },
+      {
+        "check": "present",
+        "role": "testbench_dependency",
+        "testbench": "sim/s11-design/testbench/tb.json",
         "path": "sim/bench/runner.py",
         "passed": true,
-        "content_hash": "sha256:c5e40e26ae5cc0ade5d8e8e947e4e2f8acd7820ee867c1716802a28da610e33f"
+        "content_hash": "sha256:853d65747b2ccb003a5ea0fd48e24d032addcc0828353b628a0ad7eb6f117f41"
       },
       {
         "check": "present",
@@ -459,35 +499,35 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/ka1-ideal-multiplier/testbench/tb.json",
-        "declared": 7,
+        "declared": 8,
         "passed": true
       },
       {
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/ka2-switch-mixer/testbench/tb.json",
-        "declared": 7,
+        "declared": 8,
         "passed": true
       },
       {
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/ka4-polynomial-iip3/testbench/tb.json",
-        "declared": 9,
+        "declared": 10,
         "passed": true
       },
       {
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/ka5-window-coherence/testbench/tb.json",
-        "declared": 11,
+        "declared": 12,
         "passed": true
       },
       {
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "sim/s11-design/testbench/tb.json",
-        "declared": 7,
+        "declared": 8,
         "passed": true
       },
       {
@@ -531,7 +571,7 @@
         "path": "signoff/testbenches/inventory.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:5219781bb5655ca6ef60246fb96c00d48eeb36210953e762b62a5f917453735b"
+      "content_hash": "sha256:df0089828ce50f23a4658eb184d9870fff7e452f134ab1b9024c52bdd4f54a0c"
     }
   }
 }

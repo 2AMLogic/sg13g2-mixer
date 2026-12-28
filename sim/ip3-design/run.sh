@@ -5,8 +5,12 @@
 # sequential ngspice -b legs each (12.5 ps, 6.25 ps), each under the wall-clock
 # cap the README states. Every deck carries the bench's solver setting
 # (.options reltol=1e-4; sim/ip3-design/README.md, "Solver settings"), the
-# KA4 deck included. Writes records/<UTC-timestamp>-ip3.json (append-only).
+# KA4 deck included; --options NAME=VALUE[,NAME=VALUE] runs a reading under
+# another setting instead, which the record states and its command repeats.
+# Writes records/<UTC-timestamp>-ip3.json (append-only).
 # A reading: no row is claimed met. Standard library only.
+#   --options NAME=VALUE[,...]  a reading or a probe under this solver
+#       setting in place of the bench's (the known answer runs with it too)
 #   --solver-sweep SETTING...   diagnostic instead of a reading: both steps at
 #       one drive level under each solver setting, deltas recorded, no IIP3
 #       (records/<UTC-timestamp>-solver.json).

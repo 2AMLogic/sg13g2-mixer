@@ -1,4 +1,8 @@
-# 0009 — On-chip bias with a logic enable for the tail and bleed gates
+# 0010 — On-chip bias with a logic enable for the tail and bleed gates
+
+Numbering: this record was drafted as 0009 and renumbered when another record
+took that number on `main`. Evidence records written before the renumbering
+cite it as "record 0009" or `0009-on-chip-bias.md`.
 
 - Status: proposed
 - Date: 2026-12-28

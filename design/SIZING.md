@@ -51,6 +51,10 @@ The rppd value at `res_typ` is `260 Ω/sq · l/(w + 6 nm) + 2 · 35 Ω·µm/w`.
 All options keep the topology of record 0006, the tail geometry
 (`w=120u l=0.5u ng=24`), `V_LO,cm` = 1.74 V and the R9 load.
 
+`VBIAS_EN` below is the interface these options were compared with.
+[Record 0010](../spec/decision-records/0010-on-chip-bias.md) replaces it with
+the on-chip bias and the logic enable `EN`.
+
 | | Control (as committed) | Plain pull-up, 4.7 mA tail | Resistor bleed | PMOS bleed (chosen) |
 |---|---|---|---|---|
 | RF pair / quad | Nx=2 / Nx=1 | Nx=8 / Nx=1 | Nx=8 / Nx=1 | Nx=8 / Nx=1 |

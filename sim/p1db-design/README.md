@@ -147,7 +147,7 @@ The design bench uses the newest passing, non-control V5 record that
 matches the netlist hash. The historical sweep below used the
 [record-0007 V5 cell](../v5-design-cg/records/2026-12-24T114707828947Z-v5.json),
 with the external 0.63 V bias. The current on-chip-bias netlist uses its
-own [V5 design cell](../v5-design-cg/README.md#on-chip-bias-cell-record-0009).
+own [V5 design cell](../v5-design-cg/README.md#on-chip-bias-cell-record-0010).
 
 At −40 dBm the full-step gain matches that sweep's V5 reference to
 0.0001 dB. In the first full-step window the −40 and −46 dBm gains differ

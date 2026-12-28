@@ -6,7 +6,7 @@ The current sizing is decided in
 [record 0007](../spec/decision-records/0007-pmos-bleed-sizing.md); the load
 options it was chosen from are compared in [SIZING.md](SIZING.md). The tail
 and bleed gates are set by the cell's on-chip bias with a logic enable,
-[record 0009](../spec/decision-records/0009-on-chip-bias.md) (status
+[record 0010](../spec/decision-records/0010-on-chip-bias.md) (status
 `proposed`), which replaces the external 0.63 V of record 0007.
 
 ```sh
@@ -56,7 +56,7 @@ The DC fixture grounds RF through 50 Ω, sets both LO sources to 1.74 V
 through 50 Ω each (zero differential drive), connects the R9 load, and
 drives EN with 1.80 V. At 27 °C, 1.80 V and `hbt_typ / mos_tt / res_typ / cap_typ`,
 ngspice 46 reports the following simulated terminal voltages and VBIC collector
-currents per emitter stripe (the netlist with the on-chip bias, record 0009).
+currents per emitter stripe (the netlist with the on-chip bias, record 0010).
 
 | HBT instances | Nx each | Vce (V) | Vbe (V) | Ic/Nx (mA) | DC state |
 |---|---:|---:|---:|---:|---|

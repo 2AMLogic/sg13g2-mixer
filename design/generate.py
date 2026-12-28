@@ -2,7 +2,7 @@
 
 Sizing per spec/decision-records/0007-pmos-bleed-sizing.md; the option
 comparison is design/SIZING.md. The on-chip bias and logic enable are
-spec/decision-records/0009-on-chip-bias.md. Resistor comments give the
+spec/decision-records/0010-on-chip-bias.md. Resistor comments give the
 res_typ value of the rppd subcircuit (260 ohm/sq, 35 ohm*um end contacts,
 +6 nm width offset).
 """
@@ -68,7 +68,7 @@ BLEED = "w=84u l=0.5u ng=4"
 BIAS_HI = "w=1u l=8.55u"     # VDD to base: 2.28 kohm
 BIAS_LO = "w=1u l=18.95u"    # base to VSS: 4.96 kohm (record 0007's two lower resistors in series)
 IF_PULLUP = "w=1u l=2.36u"   # VDD to IF pin: 680 ohm
-# Bias reference (record 0009). xbn1 is a scaled finger of the tail sink and
+# Bias reference (record 0010). xbn1 is a scaled finger of the tail sink and
 # xbp2 a scaled finger of a bleed source: the reference current is 50 uA.
 REF_N1 = "w=1.355u l=0.5u ng=1"   # tail-gate replica: 50 uA at Vgs 0.63 V
 REF_N2 = "w=5.42u l=0.5u ng=1"    # four times xbn1: the gate-voltage difference across R_nr

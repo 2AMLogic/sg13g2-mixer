@@ -12,6 +12,12 @@ two series tones, one ``ngspice -b`` per drive level and timestep, each under
 a wall-clock cap. The fit is the stamped M5 mechanic through its cross-check
 wrapper, with KA4's fit policy; there is no second fit here.
 
+The IF record of every leg is sampled the way KA4's is (issue #274,
+``sim/bench/lib/resample.py``): the circuit deck writes the simulator's own
+time points, the runner resamples them onto the protocol grid, and the deck
+half of M1 runs on the resampled record in a second, circuit-less simulator
+pass. B-IP3 has no closed form of its own; the path is checked on KA4.
+
 An IIP3 value is recorded only when every gate and every fit path passes.
 Otherwise the record's ``iip3.status`` says which of these happened:
 
@@ -27,6 +33,9 @@ Compression is judged against a small-signal gain from outside the drive set
 every level.
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
+       bench.py [--options NAME=VALUE[,NAME=VALUE]]
+                                    (solver settings of every deck in place of
+                                    SOLVER_OPTIONS; the command records them)
        bench.py [--refine 1]      (halve both steps when the halved-step gate fails)
        bench.py --probe DBM [DBM ...]     (12.5 ps legs, printout only)
        bench.py --solver-sweep SETTING [SETTING ...]
@@ -34,9 +43,9 @@ Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
                                     solver setting; deltas recorded, no IIP3)
        bench.py --dump-deck [--pin-dbm DBM]
 
-Solver settings: every deck a reading runs (``SOLVER_OPTIONS``) carries one
-``.options`` card, the KA4 known answer included, and the bench refuses a
-reading unless KA4 ran with it.
+Solver settings: every deck a reading runs (``SOLVER_OPTIONS``, or the
+``--options`` given) carries one ``.options`` card, the KA4 known answer
+included, and the bench refuses a reading unless KA4 ran with it.
 """
 
 from __future__ import annotations
@@ -78,7 +87,7 @@ DEFAULT_SETTING = "default"
 # Every source file the KA4 known answer runs through: hashed into the record.
 KA4_SOURCES = ("sim/ka4-polynomial-iip3/bench.py", "sim/bench/runner.py", "sim/bench/lib/coherent.py",
                "sim/bench/lib/coherence.py", "sim/bench/lib/convergence.py", "sim/bench/lib/iip3.py",
-               "sim/bench/lib/iip3_crosscheck.py")
+               "sim/bench/lib/iip3_crosscheck.py", "sim/bench/lib/resample.py")
 
 
 v5 = sibling.v5
@@ -123,20 +132,29 @@ def deck_body(pin_dbm, options=None):
 
 
 def compose_deck(pin_dbm, dt_s, samples, options=None):
-    """One leg: the two-tone fixture, the shared M1 record, V5's device and LO reads."""
-    design, k = v5(), ka4()
+    """One leg's circuit deck: the two-tone fixture, the raw IF record, V5's device and LO reads.
+
+    The IF record is the simulator's own points of ``IF_SENSE``
+    (``<samples>-raw.bin``); ``run_leg`` resamples it and reads its bins
+    with ``runner.fft_pass``. The LO read keeps V5's linearised record.
+    """
+    design = v5()
     stem = samples[:-4] if samples.endswith(".txt") else samples
-    control, n_window = runner.record_block(
-        dt_s, f"v({design.IF_SENSE})", f"wrdata {samples} v({design.IF_SENSE})")
+    record = runner.raw_record_block(dt_s, f"v({design.IF_SENSE})", f"{stem}-raw.bin")[0]
     # The simulator's own time points in the transient plot: how far its
     # truncation-error control cut the step below the tran line's maximum.
-    count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
-    reads = design.coherent.two_window_fft(n_window, ((design.IF_SENSE, k.BINS),))
+    # Print the integer exactly, including records longer than 10 million points.
+    count = "set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
+    # The raw record starts a margin before the grid, and ``linearize`` starts
+    # where the transient's saved points do: pin V5's record to the grid.
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
+    pin = f"setplot tran1\nlet lin-tstart = {runner.step_plan(dt_s)[2]}\n"
+    assert post.startswith("setplot tran1\n")
+    post = pin + post.removeprefix("setplot tran1\n")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
     return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
-            f"{design.prelude()}{control}{count}{reads}{post}.endc\n.end\n")
+            f"{design.prelude()}{record}{post}{count}.endc\n.end\n")
 
 
 # --- known answer and small-signal reference -----------------------------------
@@ -341,6 +359,10 @@ def protocol_block(cap_s, levels, steps, options=None):
         "step_s": steps["s1"], "step_halved_s": steps["s2"],
         "window_points": runner.step_plan(steps["s1"])[1],
         "window": "rectangular (coherent tones)",
+        "sampling": ("the simulator's own IF time points (write, binary raw) resampled onto the protocol grid "
+                     "by ten-point Lagrange interpolation (sim/bench/lib/resample.py, issue #274), the path "
+                     "KA4 validates against its closed form; the deck FFT reads the resampled record in a "
+                     "second, circuit-less ngspice pass"),
         "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in steps.items()},
         "ngspice_thread_limit": 1,
         # The .options card of every deck a reading ran, the KA4 deck included.
@@ -369,8 +391,12 @@ def tolerances():
             "per_point_spread_db": k.MAX_POINT_SPREAD_DB, "compression_db": 1.0}
 
 
-def base_record(cap_s, levels, toolchain, known_answer, reference, steps):
+def base_record(cap_s, levels, toolchain, known_answer, reference, steps, options=None):
+    options = SOLVER_OPTIONS if options is None else options
     refine = round(math.log2(runner.DT_S / steps["s1"]))
+    # A setting other than the bench's is spelled out, so the command reproduces
+    # the record from any later default.
+    override = "" if options == SOLVER_OPTIONS else "".join(f" --options {name}={value}" for name, value in options.items())
     return {
         "schema": 1,
         "bench": BENCH,
@@ -383,22 +409,22 @@ def base_record(cap_s, levels, toolchain, known_answer, reference, steps):
         "netlist": toolchain.get("design"),
         "known_answer": known_answer,
         "small_signal_reference": reference,
-        "protocol": protocol_block(cap_s, levels, steps),
+        "protocol": protocol_block(cap_s, levels, steps, options),
         "tolerances": tolerances(),
         "wall_clock_cap_s_per_leg": cap_s,
-        "command": "sim/ip3-design/run.sh" + (f" --refine {refine}" if refine else ""),
+        "command": "sim/ip3-design/run.sh" + override + (f" --refine {refine}" if refine else ""),
         "date": runner.record_date(),
     }
 
 
-def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
+def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps, options=None):
     design = v5()
     levels, deltas, gate_failures = read_levels(legs)
     iip3, fits, failures = assess(levels, reference["cg_db"], gate_failures)
     extrema = {tag: {grid: design.device_report(leg["prints"], grid) for grid in design.GRIDS}
                for tag, leg in legs.items()}
     validity = design.model_validity(extrema)
-    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps, options)
     if not validity["inside"]:
         record["row_claim"] = "none: the cell is outside model validity, so this reading claims no row"
     record.update({
@@ -415,15 +441,16 @@ def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
         "model_validity": validity,
         "pass": not failures,
         "failures": failures,
-        "wall_clock_s": {f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+        "wall_clock_s": {**{f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+                         **{f"fft_{tag}": leg["fft_wall_s"] for tag, leg in legs.items()}},
         "raw_time_points": {tag: leg["raw_time_points"] for tag, leg in legs.items()},
         "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
     })
     return record
 
 
-def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, steps, levels):
-    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
+def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, steps, levels, options=None):
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps, options)
     record.update({
         "status": "stopped",
         "iip3": {"status": "stopped", "reason": str(exc)},
@@ -441,28 +468,41 @@ def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference,
 
 
 def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
+    """One design leg: the capped transient, then the resampled record and its deck FFT."""
     options = SOLVER_OPTIONS if options is None else options
     tag = f"m{abs(pin):g}-{leg}"
-    samples = f"samples-{tag}.txt"
-    deck = compose_deck(pin, dt, samples, options)
+    deck = compose_deck(pin, dt, f"samples-{tag}.txt", options)
     print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, {setting_label(options)}, "
           f"cap {cap_s:g} s)", flush=True)
     log, wall = runner.run_capped(ngspice, deck, work, tag, cap_s)
-    print(f"leg {tag}: ngspice done in {wall:.1f} s", flush=True)
+    print(f"leg {tag}: ngspice done in {wall:.1f} s; resampling the IF record", flush=True)
     stem = os.path.join(work, f"samples-{tag}")
+    grid, samples, points = runner.resample_file(stem + "-raw.bin", dt)
     prints = runner.parse_prints(log)
+    if prints["a_raw_points"] != points:
+        raise RuntimeError(f"leg {tag}: {points} raw points written, {prints['a_raw_points']} counted in the deck")
+    # The second pass is simulator time too: it gets what the transient left of the leg's cap.
+    remaining = cap_s - wall
+    if remaining <= 0:
+        raise runner.CapExceeded(tag, cap_s, wall)
+    try:
+        bins, fft_wall = runner.fft_pass(ngspice, work, tag, dt, grid, samples, ka4().BINS, v5().IF_SENSE,
+                                         "B-IP3", cap_s=remaining)
+    except runner.CapExceeded as exc:
+        raise runner.CapExceeded(tag, cap_s, wall + exc.wall_s) from exc
+    prints.update(bins)
     return tag, {"pin_dbm": pin, "leg": leg, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
-                 "prints": prints, "samples": runner.parse_samples(stem + ".txt"),
+                 "fft_wall_s": fft_wall, "prints": prints, "samples": samples,
                  "lo_samples": runner.parse_samples(stem + "-lo.txt"),
-                 "raw_time_points": prints["a_raw_points"],
+                 "raw_time_points": points,
                  "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
 
 
-def probe(ngspice, work, cap_s, pins, reference):
+def probe(ngspice, work, cap_s, pins, reference, options=None):
     """12.5 ps legs only, for choosing drive levels. Writes no record."""
     k = ka4()
     for pin in pins:
-        _, leg = run_leg(ngspice, work, cap_s, pin, "s1", runner.DT_S)
+        _, leg = run_leg(ngspice, work, cap_s, pin, "s1", runner.DT_S, options)
         tones = runner.tone_readings({"s1": leg}, k.BINS)["s1"]
         point = path_points({pin: {"s1": tones}}, "s1", "w1", "python_dft_v")[0]
         print(f"probe {pin:g} dBm: " + ", ".join(f"{n} {point[f'p_{n}_dbm']:.3f}" for n in k.REPORT_TONES)
@@ -470,6 +510,28 @@ def probe(ngspice, work, cap_s, pins, reference):
               f"(small signal {reference['cg_db']:.3f}); point IIP3 low "
               f"{pin + (point['p_if1_dbm'] - point['p_im3l_dbm']) / 2:.3f}, high "
               f"{pin + (point['p_if2_dbm'] - point['p_im3h_dbm']) / 2:.3f} dBm (probe only)", flush=True)
+
+
+def reading_options(tokens):
+    """Parse B-IP3 overrides before the same settings go to KA4 and the mixer."""
+    # ngspice ignores unknown option names and treats case variants as one name.
+    options = runner.parse_options(token.lower() for token in tokens)
+    for name, value in options.items():
+        if name == "method":
+            if value not in ("gear", "trap"):
+                raise ValueError("method must be gear or trap")
+        elif name in ("reltol", "trtol"):
+            if not re.fullmatch(r"[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?", value):
+                raise ValueError(f"{name} requires a positive decimal tolerance, got {value!r}")
+            # ngspice scales the mantissa by the exponent separately: even
+            # 0.001e309 overflows there although Python's float("0.001e309") is finite.
+            mantissa, _, exponent = value.partition("e")
+            tolerance = float(mantissa) * float("1e" + (exponent or "0"))
+            if tolerance <= 0 or not math.isfinite(tolerance):
+                raise ValueError(f"{name} requires a positive finite tolerance, got {value!r}")
+        else:
+            raise ValueError(f"unsupported B-IP3 option {name!r}; choose reltol, trtol or method")
+    return options
 
 
 # --- solver sweep (a diagnostic: one drive level, no fit) -----------------------
@@ -647,19 +709,30 @@ def main(argv=None):
                          "NAME=VALUE[,NAME=VALUE]); records their step-halving deltas and no IIP3")
     ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0],
                     help="--dump-deck only, and the drive level of --solver-sweep (default: %(default)s)")
+    ap.add_argument("--options", action="append", metavar="NAME=VALUE[,NAME=VALUE]",
+                    help="override the solver settings for a reading or probe, including KA4. "
+                         "Use reltol, trtol or method (gear/trap), each name once across all flags")
     args = ap.parse_args(argv)
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
     settings = None
     if args.solver_sweep and args.probe:
         ap.error("--solver-sweep and --probe are separate diagnostics; give one of them")
+    if args.solver_sweep and args.options is not None:
+        ap.error("--solver-sweep names a setting per token; no --options with it")
     if args.solver_sweep:
         try:
             settings = sweep_settings(args.solver_sweep)
         except ValueError as exc:
             ap.error(str(exc))
+    options = SOLVER_OPTIONS
+    if args.options is not None:
+        try:
+            options = reading_options(args.options)
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.dump_deck:
-        sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt"))
+        sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt", options))
         return 0
 
     version = runner.require_pinned_ngspice(args.ngspice, "B-IP3")
@@ -667,7 +740,7 @@ def main(argv=None):
         return 1
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
-    known_answer = run_ka4(args.ngspice, work)          # refuses before any PDK leg
+    known_answer = run_ka4(args.ngspice, work, options)    # refuses before any PDK leg
     design_preflight(work)                              # netlist, PDK closure and OSDI hashes
     toolchain = v5().pins(version)
     cap_s = args.cap_minutes * 60.0
@@ -678,23 +751,23 @@ def main(argv=None):
     reference = small_signal_reference(toolchain["design"]["mixer.spice"])
     if args.probe:
         try:
-            probe(args.ngspice, work, cap_s, args.probe, reference)
+            probe(args.ngspice, work, cap_s, args.probe, reference, options)
         except runner.CapExceeded as exc:
             print(f"STOPPED: {exc}")
             return EXIT_STOPPED
         return 0
 
-    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, {setting_label(SOLVER_OPTIONS)}, "
+    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, {setting_label(options)}, "
           f"{len(PIN_SWEEP_DBM) * len(steps)} legs ({', '.join(f'{dt * 1e12:g} ps' for dt in steps.values())}); "
           f"scratch {work}", flush=True)
     context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference,
-               "steps": steps}
+               "steps": steps, "options": options}
     legs = {}
     t0 = time.monotonic()
     try:
         for pin in PIN_SWEEP_DBM:
             for leg, dt in steps.items():
-                tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt)
+                tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt, options)
                 legs[tag] = data
     except runner.CapExceeded as exc:
         record = stopped_record(exc, {tag: leg["wall_s"] for tag, leg in legs.items()},

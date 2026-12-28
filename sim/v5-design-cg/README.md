@@ -13,7 +13,7 @@ of row R5, not a verdict. No row is claimed met.
 
 - **DUT**: `sg13g2_mixer` from `design/mixer.spice` (2 × `npn13G2` Nx=8 RF pair,
   4 × `npn13G2` Nx=1 switching quad, one `sg13_lv_nmos` tail sink, two
-  `sg13_lv_pmos` bleed sources, the on-chip bias of [record 0009](../../spec/decision-records/0009-on-chip-bias.md)
+  `sg13_lv_pmos` bleed sources, the on-chip bias of [record 0010](../../spec/decision-records/0010-on-chip-bias.md)
   — four analog MOS devices of the reference plus the enable and start-up
   switches — `rppd`, `cap_cmim`). Corner `hbt_typ / mos_tt /
   res_typ / cap_typ`, 27 °C, 1.80 V, `EN` at 1.80 V (logic high): the nominal
@@ -125,7 +125,7 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-### On-chip bias cell: record 0009
+### On-chip bias cell: record 0010
 
 The [passing rerun](records/2026-12-28T051406869291Z-v5.json) used
 `reltol=1e-5 trtol=1` for all four legs. It reads **+6.865 dB** at −40 dBm
@@ -140,7 +140,7 @@ allocation estimate used free memory and excluded reclaimable page cache.
 
 The [original run](records/2026-12-28T042714602774Z-v5.json) used the
 default solver settings on the on-chip bias netlist with `EN` at 1.80 V
-([record 0009](../../spec/decision-records/0009-on-chip-bias.md)). It
+([record 0010](../../spec/decision-records/0010-on-chip-bias.md)). It
 **fails**: the M4 step-halving gate on the LO-frequency component at the IF
 output reads 0.1077 dB against the 0.1 dB limit (the one gate
 record 0007's cell passed with 0.0917 dB, its narrowest margin). Every other
