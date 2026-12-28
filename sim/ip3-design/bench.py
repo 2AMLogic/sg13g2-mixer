@@ -364,7 +364,7 @@ def protocol_block(cap_s, levels, steps, options=None):
                          f"side, {design.LO_OC_SIDE_V:.7g} V peak per side open circuit, common mode "
                          f"{design.LO_COMMON_MODE_V} V",
             "load": f"R9: {runner.R_LOAD:g} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
-            "enable": f"VBIAS_EN {design.VBIAS_EN_V:g} V",
+            "enable": f"EN {design.EN_V:g} V (logic level; the on-chip bias sets the gate voltages)",
         },
         "sideband": "SSB (no image tone)",
     }

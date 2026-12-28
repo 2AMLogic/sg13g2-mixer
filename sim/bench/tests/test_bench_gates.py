@@ -568,7 +568,7 @@ class TestCappedArgs(unittest.TestCase):
     the runner and taken by V5, B-S11 and B-ISO alike (issue #258)."""
 
     COMMON = ["--ngspice", "--record", "--workdir", "--dump-deck"]
-    OWN = {"v5-design-cg": ["--vbias-en"], "s11-design": ["--fixture", "--fault"],
+    OWN = {"v5-design-cg": ["--en"], "s11-design": ["--fixture", "--fault"],
            "iso-design": ["--run"]}
     OUT_OF_RANGE = (("--discard-windows", "-1", "--discard-windows must be 0 or more"),
                     ("--cap-minutes", "0", "--cap-minutes must be positive"),
@@ -634,8 +634,8 @@ class TestCappedArgs(unittest.TestCase):
 
     def test_v5_keeps_its_own_enable_check_after_the_shared_ones(self):
         v5 = load_bench("v5-design-cg")
-        for argv, message in ((["--vbias-en", "-1"], "--vbias-en must be 0 or more"),
-                              (["--vbias-en", "-1", "--discard-windows", "-1"],
+        for argv, message in ((["--en", "-1"], "--en must be 0 or more"),
+                              (["--en", "-1", "--discard-windows", "-1"],
                                "--discard-windows must be 0 or more")):
             err = io.StringIO()
             with (contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err),

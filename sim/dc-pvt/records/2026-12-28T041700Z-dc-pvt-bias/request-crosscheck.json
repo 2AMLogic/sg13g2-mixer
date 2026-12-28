@@ -1,0 +1,38 @@
+{
+ "_comment": "sg13g2-mixer dc-pvt: DC operating points of the bias circuit over the PVT corner box (issue #273). Pre-composed decks; the pinned model libraries and OSDI binaries are shipped beside them.",
+ "backend": "local",
+ "engine": "ngspice",
+ "engine_version": "46",
+ "models": {
+  "pdk": "ihp-sg13g2"
+ },
+ "decks": [
+  {
+   "id": "tt_027c_1800mv",
+   "deck": "tt_027c_1800mv.cir",
+   "outputs": [
+    "out/tt_027c_1800mv.dat"
+   ],
+   "timeout_s": 120
+  },
+  {
+   "id": "ss_-040c_1620mv",
+   "deck": "ss_-040c_1620mv.cir",
+   "outputs": [
+    "out/ss_-040c_1620mv.dat"
+   ],
+   "timeout_s": 120
+  },
+  {
+   "id": "ff_125c_1980mv",
+   "deck": "ff_125c_1980mv.cir",
+   "outputs": [
+    "out/ff_125c_1980mv.dat"
+   ],
+   "timeout_s": 120
+  }
+ ],
+ "options": {
+  "ngspice_binary": "/home/ubuntu/GitHub/sg13g2-mixer/.loom/worktrees/issue-273/.tools/ngspice-46/bin/ngspice"
+ }
+}

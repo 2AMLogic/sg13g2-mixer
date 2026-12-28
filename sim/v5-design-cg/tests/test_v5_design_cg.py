@@ -14,6 +14,7 @@ from unittest import mock
 
 SIM = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SIM.parent))
+from design import generate
 from sim.bench import runner
 
 spec = importlib.util.spec_from_file_location("v5-bench", SIM / "v5-design-cg" / "bench.py")
@@ -27,6 +28,9 @@ SATURATED = dict(vds_min=0.153, vds_max=0.157, vdss_min=0.1378, vdss_max=0.1378,
 INSIDE_MOS = {"tail": SATURATED,
               "bleed_p": dict(vds_min=0.75, vds_max=0.78, vdss_min=0.46, vdss_max=0.46, margin_min=0.29),
               "bleed_n": dict(vds_min=0.75, vds_max=0.78, vdss_min=0.46, vdss_max=0.46, margin_min=0.29)}
+# Every analog MOS device of design/generate.py (MOSS) is reported: the bias reference's four.
+for _name in (mos[0] for mos in bench.MOSS if mos[0].startswith("bias_")):
+    INSIDE_MOS[_name] = dict(vds_min=0.33, vds_max=0.75, vdss_min=0.17, vdss_max=0.50, margin_min=0.16)
 
 
 def tone(peak, index, n):
@@ -82,8 +86,8 @@ def cell(if_peak=None, low_scale_db=0.0, **kwargs):
     return legs
 
 
-def evaluate(legs, vbias_en_v=0.63, **overrides):
-    record = bench.evaluate(legs, cap_s=1200.0, toolchain={"ngspice": "test"}, vbias_en_v=vbias_en_v)
+def evaluate(legs, enable_v=1.8, **overrides):
+    record = bench.evaluate(legs, cap_s=1200.0, toolchain={"ngspice": "test"}, enable_v=enable_v)
     record.update(overrides)
     return record
 
@@ -99,10 +103,10 @@ def dump_deck(*argv):
 class DeckTests(unittest.TestCase):
     def test_deck_states_the_cell_and_reads_the_protocol_bins(self):
         deck = dump_deck("--dump-deck")
-        for line in ("Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer",
+        for line in ("Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer",
                      "Rload IF_P IF_N 1k", "Cload IF_P IF_N 2p", "rsrf srcrf RF 50",
                      "rlop lop LO_P 50", "rlon lon LO_N 50", "Vsupply VDD 0 1.8",
-                     "Venable VBIAS_EN 0 0.63", ".temp 27", ".include mixer.spice",
+                     "Venable EN 0 1.8", ".temp 27", ".include mixer.spice",
                      ".lib models/cornerHBT.lib hbt_typ", ".lib models/cornerMOSlv.lib mos_tt",
                      ".lib models/cornerRES.lib res_typ", ".lib models/cornerCAP.lib cap_typ",
                      "vrf srcrf 0 SIN(0 6.32455532m 2.44140625g)",
@@ -123,10 +127,10 @@ class DeckTests(unittest.TestCase):
                     if quantity.endswith(hbt):
                         self.assertIn(f"print a_{grid}_{quantity}", deck)
 
-    def test_vbias_en_override_reaches_the_deck(self):
-        self.assertIn("Venable VBIAS_EN 0 0", dump_deck("--dump-deck", "--vbias-en", "0"))
-        self.assertIn("Venable VBIAS_EN 0 0.5",
-                      bench.compose_deck(-40.0, runner.DT_S, "s.txt", vbias_en_v=0.5))
+    def test_en_override_reaches_the_deck(self):
+        self.assertIn("Venable EN 0 0", dump_deck("--dump-deck", "--en", "0"))
+        self.assertIn("Venable EN 0 0.5",
+                      bench.compose_deck(-40.0, runner.DT_S, "s.txt", enable_v=0.5))
 
     def test_render_inputs_replace_their_own_cards_and_nothing_else(self):
         """``source_lines``, ``header`` and ``options`` land where V5 renders its own cards;
@@ -140,7 +144,7 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(rendered[at - 1:at + 2], [".include mixer.spice", ".options reltol=1e-4", ".temp 27"])
         at = rendered.index("vrf1 a b SIN(0 1 2g)")
         self.assertEqual(rendered[at - 1:at + 3],
-                         ["Venable VBIAS_EN 0 0.63", "vrf1 a b SIN(0 1 2g)", "vrf2 b 0 SIN(0 1 3g)", "rsrf srcrf RF 50"])
+                         ["Venable EN 0 1.8", "vrf1 a b SIN(0 1 2g)", "vrf2 b 0 SIN(0 1 3g)", "rsrf srcrf RF 50"])
 
         def rest(lines):
             return [line for line in lines[lines.index(first_lib):] if not line.startswith(("vrf", ".options"))]
@@ -202,11 +206,16 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(sorted(record["hbt_extrema"]), ["m40-s1", "m40-s2", "m46-s1", "m46-s2"])
         self.assertIn("ngspice_m40-s1_12.5ps", record["wall_clock_s"])
         self.assertEqual(record["dut"], "design/mixer.spice sg13g2_mixer: 2 x npn13G2 Nx=8 (RF pair), "
-                        "4 x npn13G2 Nx=1 (switching quad), 1 x sg13_lv_nmos tail sink, "
-                        "2 x sg13_lv_pmos bleed sources, rppd, cap_cmim")
-        self.assertEqual(record["protocol"]["ports"]["enable"], "VBIAS_EN 0.63 V")
-        self.assertEqual(record["control"], {"vbias_en_v": 0.63, "nominal_enable_v": 0.63, "is_control": False})
-        self.assertEqual(set(record["hbt_extrema"]["m40-s1"]["raw"]["mos"]), {"tail", "bleed_p", "bleed_n"})
+                        "4 x npn13G2 Nx=1 (switching quad), "
+                        + ", ".join(f"{count} x {model} ({generate.ROLES[model]})"
+                                    for model, count in (("sg13_lv_nmos", 6), ("sg13_lv_pmos", 8)))
+                        + ", rppd, cap_cmim")
+        self.assertEqual(record["protocol"]["ports"]["enable"],
+                         "EN 1.8 V (logic level; the on-chip bias sets the gate voltages)")
+        self.assertEqual(record["control"], {"enable_v": 1.8, "nominal_enable_v": 1.8, "is_control": False})
+        self.assertEqual(set(record["hbt_extrema"]["m40-s1"]["raw"]["mos"]), {mos[0] for mos in bench.MOSS})
+        self.assertEqual(set(record["hbt_extrema"]["m40-s1"]["raw"]["mos"]),
+                         {"tail", "bleed_p", "bleed_n", "bias_n1", "bias_n2", "bias_p1", "bias_p2"})
         self.assertEqual(record["hbt_extrema"]["m40-s1"]["raw"]["tail"],
                          record["hbt_extrema"]["m40-s1"]["raw"]["mos"]["tail"])
         json.dumps(record, allow_nan=False)
@@ -220,12 +229,23 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(evaluate(cell(if_peak=floor_v * 10 ** (0.01 / 20)))["pass"])
         self.assertFalse(evaluate(cell(if_peak=floor_v * 10 ** (-0.01 / 20)))["pass"])
 
-    def test_non_nominal_enable_bias_is_marked_as_a_control_run(self):
-        record = evaluate(cell(), vbias_en_v=0.0)
-        self.assertEqual(record["control"], {"vbias_en_v": 0.0, "nominal_enable_v": 0.63, "is_control": True})
-        self.assertEqual(record["protocol"]["ports"]["enable"], "VBIAS_EN 0 V")
-        self.assertIn("control run at VBIAS_EN 0 V (nominal enable 0.63 V), not design evidence",
-                      record["row_claim"])
+    def test_non_nominal_enable_level_is_marked_as_a_control_run(self):
+        record = evaluate(cell(), enable_v=0.0)
+        self.assertEqual(record["control"], {"enable_v": 0.0, "nominal_enable_v": 1.8, "is_control": True})
+        self.assertEqual(record["protocol"]["ports"]["enable"],
+                         "EN 0 V (logic level; the on-chip bias sets the gate voltages)")
+        self.assertIn("control run at EN 0 V (nominal enable 1.8 V), not design evidence", record["row_claim"])
+        self.assertTrue(record["pass"])
+
+    def test_bias_device_margin_is_reported_apart_from_the_bleeds(self):
+        mos = {name: dict(values) for name, values in INSIDE_MOS.items()}
+        mos["bias_n2"]["margin_min"] = -0.005
+        record = evaluate(cell(mos=mos))
+        self.assertEqual(record["model_validity"]["tail_sink_leaves_saturation"], [])
+        self.assertEqual(record["model_validity"]["bleed_source_leaves_saturation"], [])
+        self.assertEqual(record["model_validity"]["bias_device_leaves_saturation"],
+                         [f"{tag}/{grid}: bias_n2 margin -5.0000 mV"
+                          for tag in ("m40-s1", "m40-s2", "m46-s1", "m46-s2") for grid in ("raw", "uni")])
         self.assertTrue(record["pass"])
 
     def test_compression_fails_the_six_db_step(self):

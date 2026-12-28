@@ -151,7 +151,7 @@ class DeckTests(unittest.TestCase):
 
     def test_design_deck_is_the_v5_fixture_with_the_waves(self):
         deck = dump_deck("--dump-deck", "--design")
-        for line in ("Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer",
+        for line in ("Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer",
                      "ba a 0 V = V(srcrf) * 0.5", "bb b 0 V = V(RF) - V(srcrf) * 0.5",
                      "pre_osdi osdi/psp103.osdi", ".lib models/cornerHBT.lib hbt_typ",
                      "vlop lop 0 SIN(1.74 0.4472136 2.431640625g)", "print a_w1_lo", "print a_raw_vce_max_gm_p"):

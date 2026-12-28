@@ -1,0 +1,256 @@
+"""The DC PVT sweep's deck rendering and record building, without a PDK or a simulator."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+SIM = Path(__file__).resolve().parents[2]
+sys.path.insert(0, SIM.parent)
+
+spec = importlib.util.spec_from_file_location("dc-pvt-bench", SIM / "dc-pvt" / "bench.py")
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+
+
+def values_for(design, **overrides):
+    """One enabled operating point near the typical corner, keyed by the op column labels."""
+    values = {}
+    for hbt in design.hbts:
+        density = 0.29e-3 if hbt.name.startswith("gm_") else 0.14e-3
+        values.update({f"vce_{hbt.name}": 0.53, f"vbe_{hbt.name}": 0.82, f"icnx_{hbt.name}": density,
+                       f"gm_{hbt.name}": 8e-3, f"gmu_{hbt.name}": 1e-12})
+    values.update({"IF_P": 1.60, "IF_N": 1.60})
+    for mos in design.moss:
+        vds = 0.40 if mos.name == "tail" else 0.86
+        values.update({f"vds_{mos.name}": vds, f"vdss_{mos.name}": vds / 2, f"id_{mos.name}": 50e-6})
+    values.update({"tail": 0.40, "isupply": 5.3e-3, "ienable": 1e-12, "enable": design.enable_v})
+    for node in design.extra:
+        values[node] = 0.8
+    values["id_tail"], values["id_bleed_p"], values["id_bleed_n"] = 4.7e-3, 2.06e-3, 2.06e-3
+    values.update(overrides)
+    return values
+
+
+class GridTests(unittest.TestCase):
+    def test_the_box_is_five_mos_sets_by_three_temperatures_by_three_supplies(self):
+        points = bench.points()
+        self.assertEqual(len(points), 45)
+        ids = [bench.point_id(p) for p in points]
+        self.assertEqual(len(set(ids)), 45)
+        self.assertTrue(all("/" not in i and ".." not in i for i in ids))
+        self.assertEqual(bench.point_id(bench.Point("ss", -40, 1.62)), "ss_-040c_1620mv")
+        self.assertEqual(bench.point_id(bench.NOMINAL), "tt_027c_1800mv")
+
+    def test_the_skew_corners_keep_the_other_models_typical_and_the_sets_are_consistent(self):
+        for mos in ("tt", "ss", "ff", "sf", "fs"):
+            libs = bench.corner_libs(bench.Point(mos, 27, 1.8))
+            self.assertIn(f".lib models/cornerMOSlv.lib {mos.replace('tt', 'mos_tt') if mos == 'tt' else 'mos_' + mos}", libs)
+        self.assertIn("cornerHBT.lib hbt_typ", bench.corner_libs(bench.Point("sf", 27, 1.8)))
+        self.assertIn("cornerRES.lib res_typ", bench.corner_libs(bench.Point("fs", 27, 1.8)))
+        self.assertIn("cornerHBT.lib hbt_wcs", bench.corner_libs(bench.Point("ss", 27, 1.8)))
+        self.assertIn("cornerCAP.lib cap_bcs", bench.corner_libs(bench.Point("ff", 27, 1.8)))
+
+    def test_the_lo_common_mode_sits_sixty_millivolts_under_every_supply(self):
+        self.assertEqual([bench.lo_common_mode_v(v) for v in bench.SUPPLIES_V], [1.56, 1.74, 1.92])
+        for dut in ("fixed", "bias"):
+            for vdd in bench.SUPPLIES_V:
+                deck, unit = bench.op_deck(bench.Point("tt", 27, vdd), bench.dut(dut))
+                self.assertIn(f"Vlo locm 0 {vdd - 0.06:.2f}\n", deck)
+                self.assertIn(f"Vsupply VDD 0 {vdd:.2f}\n", deck)
+
+
+class DeckTests(unittest.TestCase):
+    def test_the_fixed_deck_drives_the_external_bias_and_the_old_port_order(self):
+        design = bench.dut("fixed")
+        deck, unit = bench.op_deck(bench.Point("ss", -40, 1.62), design)
+        self.assertEqual(unit, "ss_-040c_1620mv")
+        for line in (".lib models/cornerHBT.lib hbt_wcs", ".lib models/cornerMOSlv.lib mos_ss",
+                     ".lib models/cornerRES.lib res_wcs", ".lib models/cornerCAP.lib cap_wcs",
+                     ".include mixer.spice", ".temp -40", "Vsupply VDD 0 1.62", "Venable VBIAS_EN 0 0.63",
+                     "Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer", "op",
+                     "let isupply = -i(vsupply)", "let ienable = -i(venable)",
+                     f"wrdata out/{unit}.dat", "pre_osdi osdi/psp103.osdi"):
+            self.assertIn(line + "\n" if not line.startswith(("wrdata", "Xdut")) else line, deck)
+        self.assertNotIn("-i(vsupply)", deck.split("let")[1].split("\n", 1)[1])
+
+    def test_the_bias_deck_drives_a_logic_level_on_en(self):
+        design = bench.dut("bias")
+        deck, unit = bench.op_deck(bench.NOMINAL, design)
+        self.assertEqual(unit, "tt_027c_1800mv")
+        self.assertIn("Venable EN 0 1.8\n", deck)
+        self.assertIn("Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer\n", deck)
+        deck, unit = bench.op_deck(bench.NOMINAL, design, enabled=False)
+        self.assertEqual(unit, "off_tt_027c_1800mv")
+        self.assertIn("Venable EN 0 0\n", deck)
+        self.assertIn("EN 0 V", deck)
+
+    def test_every_analog_mos_device_and_every_bias_node_is_probed_in_order(self):
+        design = bench.dut("bias")
+        probes, labels = bench.op_probes(design)
+        self.assertEqual(labels[:5 * len(design.hbts):5], ["vce_" + h.name for h in design.hbts])
+        self.assertEqual(labels[-7:], ["ng_tail", "pg", "enb", "su", "isupply", "ienable", "enable"])
+        for mos in design.moss:
+            for label in (f"vds_{mos.name}", f"vdss_{mos.name}", f"id_{mos.name}"):
+                self.assertIn(label, labels)
+        self.assertEqual(len(labels), len(probes))
+        self.assertEqual(labels[-1], "enable")
+        self.assertEqual(labels.count("tail"), 1)
+
+    def test_the_supply_ramp_fallback_ramps_every_source_and_reads_the_same_columns(self):
+        for dut in ("fixed", "bias"):
+            design = bench.dut(dut)
+            op, unit = bench.op_deck(bench.Point("ff", 125, 1.98), design)
+            ramp, fid = bench.ramp_deck(bench.Point("ff", 125, 1.98), design)
+            self.assertEqual(fid, f"ramp_{unit}")
+            self.assertIn(f"wrdata out/{fid}.dat", ramp)
+            self.assertNotIn(f"out/{unit}.dat", ramp)
+            self.assertIn("Vsupply VDD 0 PWL(0 0 1e-05 1.98)", ramp)
+            self.assertIn("Vlo locm 0 PWL(0 0 1e-05 1.92)", ramp)
+            self.assertIn("tran 5e-09 4e-05 uic\n", ramp)
+            self.assertNotIn("\nop\n", ramp)
+            self.assertIn("\ntran 5e-09 4e-05 uic\n", ramp)
+            op_probes = op.split("wrdata", 1)[1].split("\n", 1)[0]
+            ramp_probes = ramp.split("wrdata", 1)[1].split("\n", 1)[0]
+            self.assertEqual(op_probes.replace(f"out/{unit}.dat", ""), ramp_probes.replace(f"out/{fid}.dat", ""))
+
+    def test_the_start_up_decks_step_the_enable_and_the_control_drops_the_start_up_path(self):
+        design = bench.dut("bias")
+        with open(design.netlist_path, encoding="ascii") as fh:
+            netlist = fh.read()
+        control, removed = bench.without_startup(netlist)
+        self.assertEqual(removed, 3)
+        self.assertNotIn("Xsu_", control)
+        self.assertIn("Xbn1", control)
+        for with_startup in (True, False):
+            deck, unit, labels = bench.startup_deck(bench.Point("ss", -40, 1.62), design, with_startup=with_startup)
+            self.assertIn("Venable EN 0 PWL(0 0 2e-06 0 2.002e-06 1.62)\n", deck)
+            self.assertIn("tran 5e-09 1.2e-05 uic\n", deck)
+            self.assertNotIn("\nop\n", deck)
+            self.assertIn(".temp -40", deck)
+            self.assertIn("cornerHBT.lib hbt_wcs", deck)
+            self.assertIn("mixer.spice" if with_startup else "mixer-nostartup.spice", deck)
+            self.assertNotIn("[ide]", deck)
+            self.assertEqual(labels, ["ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"])
+        self.assertEqual(bench.startup_id(bench.Point("ss", -40, 1.62), True), "su_ss_-040c_1620mv")
+        self.assertEqual(bench.startup_id(bench.Point("ss", -40, 1.62), False), "sunone_ss_-040c_1620mv")
+        self.assertEqual([p.vdd_v for p in bench.startup_points()], [1.62, 1.80, 1.98])
+        self.assertTrue(all(p.temp_c == -40 and p.mos == "ss" for p in bench.startup_points()))
+
+    def test_dump_deck_renders_one_operating_point_per_circuit(self):
+        for dut, enable in (("fixed", "Venable VBIAS_EN 0 0.63"), ("bias", "Venable EN 0 1.8")):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                status = bench.main(["dump-deck", "--dut", dut, "ss_-040c_1620mv"])
+            self.assertEqual(status, 0)
+            self.assertIn(enable, out.getvalue())
+            self.assertIn(".temp -40\n", out.getvalue())
+
+
+class RecordTests(unittest.TestCase):
+    def record(self, dut="bias", **overrides):
+        design = bench.dut(dut)
+        return bench.op_record("x", bench.NOMINAL, design, values_for(design, **overrides))
+
+    def test_a_clean_point_names_the_tail_as_the_smallest_margin_and_flags_nothing(self):
+        record = self.record()
+        self.assertEqual(record["smallest_mos_margin"]["device"], "tail")
+        self.assertEqual(record["hbt_flags"], [])
+        self.assertEqual(record["failures"], [])
+        self.assertEqual(record["power_w"], 1.8 * 5.3e-3)
+        self.assertEqual(record["lo_common_mode_v"], 1.74)
+        self.assertEqual(set(record["bias_nodes"]), {"ng_tail", "pg", "enb", "su"})
+        self.assertEqual(record["mos"], "tt")
+        self.assertEqual(set(record["devices"]), {mos.name for mos in bench.dut("bias").moss})
+
+    def test_lost_headroom_and_a_drained_sink_are_recorded_not_raised(self):
+        record = self.record(vds_tail=0.2, vdss_tail=0.3, **{"id_tail": 0.0})
+        self.assertFalse(record["devices"]["tail"]["saturated"])
+        self.assertEqual(record["failures"], ["tail lacks saturation headroom or drain current"])
+        self.assertEqual(record["smallest_mos_margin"]["device"], "tail")
+        self.assertAlmostEqual(record["smallest_mos_margin"]["margin_v"], -0.1)
+        bias = self.record(vds_bias_n2=0.1)
+        self.assertEqual(bias["smallest_mos_margin"]["device"], "bias_n2")
+        self.assertEqual(bias["failures"], [])
+
+    def test_hbts_outside_the_window_or_above_the_vce_limit_are_flagged(self):
+        record = self.record(vce_sw_lp=0.30, vbe_gm_n=0.60, icnx_gm_p=3.5e-3, vce_gm_p=1.7)
+        self.assertEqual(record["hbt_flags"], [
+            "gm_p: outside model validity", "gm_p: above Vce reliability limit (1.700 V > 1.6 V)",
+            "gm_n: outside model validity", "sw_lp: outside model validity"])
+
+    def test_leg_imbalance_and_if_offset_fail_the_point(self):
+        record = self.record(icnx_gm_n=0.29e-3 * 0.98, IF_N=1.603)
+        self.assertEqual(record["failures"], ["RF leg currents differ by more than 1%",
+                                              "differential IF offset exceeds 1 mV"])
+
+    def test_the_disabled_point_is_reported_without_the_enabled_checks(self):
+        design = bench.dut("bias")
+        values = values_for(design, id_tail=4e-8, id_bleed_p=1e-10, id_bleed_n=1e-10,
+                            isupply=0.501e-3, vds_tail=0.0, enable=0.0, icnx_gm_p=2.5e-9, vbe_gm_p=0.51)
+        for mos in design.moss:
+            values[f"id_{mos.name}"] = 1e-10
+        record = bench.op_record("off", bench.NOMINAL, design, values, enabled=False)
+        self.assertFalse(record["enabled"])
+        self.assertEqual(record["failures"], [])
+        self.assertEqual(record["supply_current_a"], 0.501e-3)
+        self.assertTrue(any("gm_p" in flag for flag in record["hbt_flags"]))
+
+    def test_the_start_up_verdict_compares_the_gate_nodes_and_the_supply_current_with_the_op(self):
+        design = bench.dut("bias")
+        op = self.record()
+        op["bias_nodes"] = {"ng_tail": 0.63, "pg": 0.80, "enb": 0.0, "su": 0.0}
+        entry = {"id": "su", "point": "tt_027c_1800mv", "with_startup": True, "temp_c": 27, "vdd_v": 1.8,
+                 "columns": ["scale", "ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]}
+        off = [0.001, 1.8, 0.6, 1.8, 1.8, 0.5e-3]
+        on = [0.631, 0.799, 0.40, 1.60, 1.60, 5.3e-3]
+        rows = [[1e-6] + off, [2e-6] + off, [29e-6] + on, [30e-6] + on]
+        started = bench.startup_record(entry, design, rows, {"tt_027c_1800mv": op})
+        self.assertTrue(started["started"])
+        self.assertEqual(started["before_step"]["supply_current_a"], 0.5e-3)
+        self.assertEqual(started["final"]["ng_tail_v"], 0.631)
+        stuck = [[1e-6] + off, [30e-6] + off]
+        not_started = bench.startup_record(entry, design, stuck, {"tt_027c_1800mv": op})
+        self.assertFalse(not_started["started"])
+        self.assertAlmostEqual(not_started["gate_voltage_error_v"]["ng_tail"], 0.629)
+        self.assertFalse(bench.startup_record(entry, design, [], {"tt_027c_1800mv": op})["started"])
+
+    def test_the_table_has_a_row_per_point_with_the_margin_device(self):
+        record = {"points": [self.record(id_tail=1e-3, vds_bias_p1=0.3, vdss_bias_p1=0.5, vce_sw_rn=0.2)
+                             for _ in range(45)]}
+        rows = bench.table(record).splitlines()
+        self.assertEqual(len(rows), 47)
+        self.assertIn("| tt | 27 | 1.80 | 1.000 | 2.060 | 2.060 | -200 (bias_p1) | 5.300 | 9.54 | outside model validity |", rows[2])
+        json.dumps(record, allow_nan=False)
+
+
+class RenderingTests(unittest.TestCase):
+    def test_the_stage_layout_pins_every_model_file_and_osdi_binary_beside_the_decks(self):
+        with __import__("tempfile").TemporaryDirectory() as tmp:
+            stage = os.path.join(tmp, "stage")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bench.main(["render", "--dut", "fixed", "--stage", stage,
+                                             "--engine-version", "47"]), 0)
+            request = json.load(open(os.path.join(stage, "request.json")))
+            self.assertEqual(request["backend"], "batch")
+            self.assertEqual(request["engine_version"], "47")
+            self.assertEqual(request["models"], {"pdk": "ihp-sg13g2"})
+            ids = [d["id"] for d in request["decks"]]
+            self.assertEqual(len(ids), 91)
+            self.assertEqual(len(set(ids)), len(ids))
+            self.assertEqual(sum(i.startswith("ramp_") for i in ids), 45)
+            self.assertIn("off_tt_027c_1800mv", ids)
+            manifest = json.load(open(os.path.join(stage, "manifest.json")))
+            self.assertEqual(manifest["pinned_ngspice_major"], "46")
+            self.assertEqual(manifest["engine_version"], "47")
+            self.assertEqual(len(manifest["pins"]["files"]), 20)
+            self.assertEqual(sorted(os.listdir(os.path.join(stage, "models"))), sorted(
+                os.path.basename(f["name"]) for f in manifest["pins"]["files"] if f["kind"] == "library"))
+            self.assertEqual(sorted(os.listdir(os.path.join(stage, "osdi"))), ["psp103.osdi", "r3_cmc.osdi"])
+            self.assertTrue(all(d["outputs"] == [f"out/{d['id']}.dat"] for d in request["decks"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

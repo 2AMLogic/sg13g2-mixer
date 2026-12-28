@@ -144,6 +144,14 @@ in [#246](https://github.com/2AMLogic/sg13g2-mixer/issues/246).
 | -40 | 12.5 | 6.804 | 140.97 | 140.97 | 0.359 | 181.6 |
 
 At −40 dBm the full-step gain matches the same-netlist V5 reference to
+
+The reference is pinned to `sim/v5-design-cg/records/2026-12-24T114707828947Z-v5.json`,
+a passing record of the record-0007 netlist (the external 0.63 V, kept as
+`sim/dc-pvt/fixed-vbias-0v63.spice`). The on-chip-bias netlist of
+[record 0009](../../spec/decision-records/0009-on-chip-bias.md) has no passing
+V5 record at the time of writing, so `v5_reference()` refuses it and the
+design sweep does not run on it; the record below is a reading of the
+record-0007 netlist.
 0.0001 dB. In the first full-step window the −40 and −46 dBm gains differ
 by 0.0234 dB. At both drives, the switching quad drops below the HBT model
 window’s 0.4 V VCE limit.

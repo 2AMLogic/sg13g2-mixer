@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import os
 import unittest
 from unittest import mock
 
@@ -87,7 +88,7 @@ class Sweep(unittest.TestCase):
         self.assertEqual((out["status"], out["p1db"]), ("reference_failed", None))
 
     def test_reference_checks_every_step_and_window_before_sweeping(self):
-        v5 = bench.v5_reference()["cg_db"]
+        v5 = bench.v5_reference(netlist=str(Path(__file__).resolve().parents[2] / "dc-pvt" / "fixed-vbias-0v63.spice"))["cg_db"]
         for axis in ("s2", "w2", "s2/w2"):
             with self.subTest(axis=axis):
                 def measure(requests):

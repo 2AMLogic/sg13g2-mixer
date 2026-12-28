@@ -13,10 +13,15 @@ of row R5, not a verdict. No row is claimed met.
 
 - **DUT**: `sg13g2_mixer` from `design/mixer.spice` (2 × `npn13G2` Nx=8 RF pair,
   4 × `npn13G2` Nx=1 switching quad, one `sg13_lv_nmos` tail sink, two
-  `sg13_lv_pmos` bleed sources, `rppd`, `cap_cmim`). Corner `hbt_typ / mos_tt /
-  res_typ / cap_typ`, 27 °C, 1.80 V, `VBIAS_EN` 0.63 V: the nominal enabled
-  point of the DC smoke. The record's `dut` text is generated from
-  `design/generate.py`, so it always names the devices simulated.
+  `sg13_lv_pmos` bleed sources, the on-chip bias of [record 0009](../../spec/decision-records/0009-on-chip-bias.md)
+  — four analog MOS devices of the reference plus the enable and start-up
+  switches — `rppd`, `cap_cmim`). Corner `hbt_typ / mos_tt /
+  res_typ / cap_typ`, 27 °C, 1.80 V, `EN` at 1.80 V (logic high): the nominal
+  enabled point of the DC smoke. The record's `dut` text is generated from
+  `design/generate.py`, so it always names the devices simulated. The records
+  of record 0007's netlist below were taken with `VBIAS_EN` at 0.63 V on the
+  external gate bias that record describes; the netlist itself is kept as
+  `sim/dc-pvt/fixed-vbias-0v63.spice`.
 - **RF**: the R2 50 Ω single-ended source at −40 dBm available and at the 6 dB
   lower step (−46 dBm), f_RF = 2.44140625 GHz (bin 16 000), the LNA protocol's
   mid-band point. **No balun**: the single-ended pin drives the on-chip active
@@ -55,9 +60,9 @@ reported as a reading: the floor sits 9 dB under the first design cell
 (−219.8 dB, below). When a gate fails during evaluation, the bench writes a
 failed record and exits 1.
 
-`--vbias-en V` runs the cell at another enable bias; the default is
-`VBIAS_EN_V` of `design/generate.py`. The record states the value in
-`control` and `protocol.ports.enable`, and a non-nominal bias is labelled a
+`--en V` runs the cell at another enable level; the default is `EN_V` of
+`design/generate.py` (1.80 V, the logic high). The record states the value in
+`control` and `protocol.ports.enable`, and a non-nominal level is labelled a
 control run, not design evidence.
 
 The image and RF-feedthrough bins are numerical-floor diagnostics at this
@@ -68,9 +73,11 @@ the operating point independently of measurement convergence.
 **Model validity.** Per HBT over the analysis window: min and max `vce`, min and
 max `vbe`, and peak `ic/Nx`, read twice — on the simulator's own time points
 (`raw`) and on the uniform protocol grid (`uni`) — with, for every MOS device
-of the DUT (`MOSS` in `design/generate.py`: the tail sink and both bleed
-sources), its headroom voltage, PSP's saturation voltage and their minimum
-margin (record 0006: "recheck tail compliance under LO drive"). A device is **outside** when `vce` leaves
+of the DUT (`MOSS` in `design/generate.py`: the tail sink, both bleed
+sources and the four analog devices of the on-chip bias), its headroom
+voltage, PSP's saturation voltage and their minimum margin (record 0006:
+"recheck tail compliance under LO drive"); a bias device leaving saturation
+is listed apart from the tail and the bleeds. A device is **outside** when `vce` leaves
 0.4–2.0 V, `vbe` leaves 0.65–0.96 V or `ic/Nx` reaches 3 mA; the cell is outside
 if any device is, on either grid. Peak `vce` above 1.6 V is a separate
 reliability finding. A switching quad drives its devices through cut-off every
@@ -115,7 +122,53 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-### Re-sized cell: record 0007
+### On-chip bias cell: record 0009
+
+The [record of 2026-12-28](records/2026-12-28T042714602774Z-v5.json) ran the
+netlist with the on-chip bias and `EN` at 1.80 V
+([record 0009](../../spec/decision-records/0009-on-chip-bias.md)). It
+**fails**: the M4 step-halving gate on the LO-frequency component at the IF
+output reads 0.1077 dB against the 0.1 dB limit (the one gate
+record 0007's cell passed with 0.0917 dB, its narrowest margin). Every other
+gate passed and the gain reading is reported, but no passing cell is
+claimed; the decision record says what follows for B-IP3 and B-P1. The host
+was shared (load average 34 on 16 cores), which is why the legs took longer
+than the records below.
+
+| Quantity | Reading |
+|---|---|
+| **CG at −40 dBm** (s1/w1, 12.5 ps) | **+6.875 dB** (record 0007's cell: +6.804 dB; +0.071 dB) |
+| CG at −40 dBm, halved step (s2/w1, 6.25 ps) | +6.878 dB |
+| CG at −46 dBm (s1/w1) | +6.899 dB |
+| 6 dB step, worst over legs and windows | 0.0235 dB (< 0.2 dB: linear, not compression) |
+| Following window / step halving, IF tone | 0.0000001 dB / 0.0027 dB (< 0.1 dB) |
+| Following window / step halving, LO at pins | 0.0000000 dB / 0.0240 dB |
+| **Following window / step halving, LO at IF output** | 0.0000018 dB / **0.1077 dB: fails (≥ 0.1 dB)** |
+| M1, deck FFT vs Python DFT (IF / LO at pins / LO at IF output) | 0.0000019 / 0.0000006 / 0.0000008 dB (< 0.05 dB) |
+| DC power from the block supply, same run | 9.5499 mW (5.30550 mA) |
+| LO swing at the pins | 0.4447 V peak differential |
+| Simulator time per leg (m40-s1, m40-s2, m46-s1, m46-s2) | 545.32, 834.11, 499.29, 788.90 s |
+| Four-leg cell elapsed time | 2667.62 s simulator + 13.13 s processing = **2680.75 s** |
+
+Model validity over the analysis window: the tail stays saturated (minimum
+margin 99.1 mV), so do both bleed sources
+(205 mV) and the four bias devices
+(338–666 mV; they have their own list,
+`model_validity.bias_device_leaves_saturation`, empty). The switching quad
+leaves the window by construction, as before; no peak `vce` reaches 1.6 V.
+
+### Negative control: EN at 0 V
+
+The [record of 2026-12-28](records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)
+ran the same four legs with `--en 0`: `control.is_control: true`, claims no
+row, **not design evidence**. The bench failed as it must: **CG
+-100.622 dB**, below the −30 dB gain floor
+("conversion gain collapsed"), plus 8 M4 failures on the
+LO-frequency component at the IF output, itself at the numerical floor. DC
+power 0.9019 mW (the two base dividers: the
+disabled point of the DC record).
+
+### Re-sized cell: record 0007 (the netlist with the external 0.63 V)
 
 The [record of 2026-12-24](records/2026-12-24T114707828947Z-v5.json), the
 PMOS-bleed sizing of [record 0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)

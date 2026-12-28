@@ -32,14 +32,15 @@ step, whose gains must agree within ``STEP_MAX_DB`` (0.2 dB, B-CG);
 2 x 50 ohm; ``MODEL_WINDOW`` is the npn13G2 model-card window of
 ``spec/target-spec.md``.
 
-The enable bias is ``VBIAS_EN_V`` of ``design/generate.py`` unless
-``--vbias-en`` overrides it; the record states the value used and marks a
-non-nominal bias as a control run rather than design evidence. A reading
+The enable is the logic level ``EN_V`` of ``design/generate.py`` (VDD:
+the cell's on-chip bias sets its own gate voltages, record 0009) unless
+``--en`` overrides it; the record states the value used and marks a
+non-nominal level as a control run rather than design evidence. A reading
 below ``CG_FLOOR_DB`` is a collapsed cell, not a conversion gain: the bench
-reports it and fails (the VBIAS_EN-at-0 V negative control must not pass).
+reports it and fails (the EN-at-0 V negative control must not pass).
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
-       bench.py [--discard-windows K] [--cap-minutes M] [--vbias-en V]
+       bench.py [--discard-windows K] [--cap-minutes M] [--en V]
        bench.py --dump-deck
 """
 
@@ -60,7 +61,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from design.generate import HBTS, MOSS, NETLIST, PORTS, VBIAS_EN_V   # noqa: E402
+from design.generate import EN_V, HBTS, MOSS, NETLIST, PORTS   # noqa: E402
 from design.generate import describe, mos_probe   # noqa: E402
 from sim.bench import preflight                                 # noqa: E402
 from sim.bench import runner                                     # noqa: E402
@@ -136,7 +137,7 @@ def leg_tag(dbm, leg):
     return f"m{abs(dbm):g}-{leg}"
 
 
-def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
+def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, enable_v=EN_V, *,
               source_lines=None, header=None, options=None):
     """The DUT fixture at one RF/LO bin plan; ``lo_side_v`` of 0 leaves the LO off.
 
@@ -186,12 +187,12 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
 .include mixer.spice
 {_OPTIONS}.temp {CORNER['temp_c']}
 Vsupply VDD 0 {VDD_V}
-Venable VBIAS_EN 0 {vbias_en_v:g}
+Venable EN 0 {enable_v:g}
 {source_lines}
 rsrf srcrf RF {runner.RS_RF:g}
 {_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
 Cload IF_P IF_N {runner.C_LOAD * 1e12:g}p
-Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
+Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer
 e{IF_SENSE} {IF_SENSE} 0 IF_P IF_N 1
 e{LO_SENSE} {LO_SENSE} 0 LO_P LO_N 1
 """
@@ -275,26 +276,26 @@ def prelude():
     return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
 
 
-def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_en_v=VBIAS_EN_V):
+def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_v=EN_V):
     """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
     stem = samples[:-4] if samples.endswith(".txt") else samples
     control, n_window = runner.record_block(
         dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
     reads = coherent.two_window_fft(n_window, ((IF_SENSE, bins()),))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
-    return f"{deck_body(dbm, vbias_en_v=vbias_en_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
+    return f"{deck_body(dbm, enable_v=enable_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
 
 
 
 
-def run_cell(ngspice, workdir, cap_s, watch=None, vbias_en_v=VBIAS_EN_V):
+def run_cell(ngspice, workdir, cap_s, watch=None, enable_v=EN_V):
     """Every leg in order: each drive, the protocol step, then its halving."""
     legs = {}
     for dbm in DRIVES_DBM:
         for leg, dt in runner.leg_steps().items():
             tag = leg_tag(dbm, leg)
             samples = f"samples-{tag}.txt"
-            deck = compose_deck(dbm, dt, samples, vbias_en_v=vbias_en_v)
+            deck = compose_deck(dbm, dt, samples, enable_v=enable_v)
             if watch:
                 watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
             try:
@@ -361,14 +362,14 @@ def mean(values):
 
 
 def validity_summary(extrema):
-    """The four finding lists over every leg and grid of ``device_report`` output.
+    """The five finding lists over every leg and grid of ``device_report`` output.
 
     Model-window faults, peak ``vce`` above the reliability limit, the tail
-    sink leaving saturation, and any other MOS device (the bleed sources)
-    leaving saturation. The cell is inside the window when the first list is
-    empty; the other three are reported separately.
+    sink leaving saturation, the bleed sources leaving saturation, and the
+    on-chip bias's devices (``bias_*``) leaving saturation. The cell is inside
+    the window when the first list is empty; the others are reported separately.
     """
-    findings, reliability, tails, bleeds = [], [], [], []
+    findings, reliability, tails, bleeds, bias = [], [], [], [], []
     for tag, grids in extrema.items():
         for grid, report in grids.items():
             for name, entry in report["hbt"].items():
@@ -379,13 +380,13 @@ def validity_summary(extrema):
             for mos, entry in report["mos"].items():
                 if not entry["saturated_throughout"]:
                     line = f"{tag}/{grid}: {mos} margin {entry['margin_min_v'] * 1e3:.4f} mV"
-                    (tails if mos == "tail" else bleeds).append(line)
-    return findings, reliability, tails, bleeds
+                    (tails if mos == "tail" else bias if mos.startswith("bias_") else bleeds).append(line)
+    return findings, reliability, tails, bleeds, bias
 
 
 def model_validity(extrema):
     """The record's model-validity block: the window, and the findings over ``extrema``."""
-    findings, reliability, tails, bleeds = validity_summary(extrema)
+    findings, reliability, tails, bleeds, bias = validity_summary(extrema)
     return {
         "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
                    "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
@@ -397,6 +398,7 @@ def model_validity(extrema):
         "vce_reliability_findings": reliability,
         "tail_sink_leaves_saturation": tails,
         "bleed_source_leaves_saturation": bleeds,
+        "bias_device_leaves_saturation": bias,
     }
 
 
@@ -405,7 +407,7 @@ def keyed(mapping):
     return {f"{dbm:g}": value for dbm, value in mapping.items()}
 
 
-def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
+def evaluate(legs, *, cap_s, toolchain, enable_v=EN_V):
     """Grade the legs and build the evidence record (pure: no simulator)."""
     drives = sorted({leg["dbm"] for leg in legs.values()})
     deltas = {"step_6db_db": None,
@@ -480,7 +482,7 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
     if nominal is not None and nominal < CG_FLOOR_DB:
         failures.append(f"{NOMINAL_DBM:g} dBm CG {nominal:.3f} dB is below the {CG_FLOOR_DB:g} dB floor "
                         "of an enabled cell: conversion gain collapsed")
-    control = vbias_en_v != VBIAS_EN_V
+    control = enable_v != EN_V
     record = {
         "schema": 1,
         "bench": BENCH,
@@ -488,10 +490,10 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
         "kind": "simulated",
         "check": "B-CG: conversion gain of design/mixer.spice at the typical corner, "
                  "with the per-HBT model-validity report",
-        "row_claim": ("none: control run at VBIAS_EN "
-                      f"{vbias_en_v:g} V (nominal enable {VBIAS_EN_V:g} V), not design evidence"
+        "row_claim": ("none: control run at EN "
+                      f"{enable_v:g} V (nominal enable {EN_V:g} V), not design evidence"
                       if control else "none: R5 is a typ-corner reading; no row is claimed met"),
-        "control": {"vbias_en_v": vbias_en_v, "nominal_enable_v": VBIAS_EN_V, "is_control": control},
+        "control": {"enable_v": enable_v, "nominal_enable_v": EN_V, "is_control": control},
         "dut": describe(),
         "corner": CORNER,
         "toolchain": toolchain,
@@ -512,7 +514,7 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
                              f"total, low side, {LO_OC_SIDE_V:.7g} V peak per side open circuit, "
                              f"common mode {LO_COMMON_MODE_V} V",
                 "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
-                "enable": f"VBIAS_EN {vbias_en_v:g} V",
+                "enable": f"EN {enable_v:g} V (logic level; the on-chip bias sets the gate voltages)",
             },
             "sideband": "SSB (image tone absent)",
             "sense_nodes": f"{IF_SENSE} = V(IF_P) - V(IF_N) and {LO_SENSE} = V(LO_P) - V(LO_N) "
@@ -599,15 +601,15 @@ def summary_line(record):
             f"({len(validity['findings'])} findings); no row claimed")
 
 
-def measure_cell(ngspice, work, cap_s, toolchain, watch=None, vbias_en_v=VBIAS_EN_V):
+def measure_cell(ngspice, work, cap_s, toolchain, watch=None, enable_v=EN_V):
     """Time all four legs, readback and grading through the final DFT."""
     t0 = time.monotonic()
     try:
-        legs = run_cell(ngspice, work, cap_s, watch=watch, vbias_en_v=vbias_en_v)
+        legs = run_cell(ngspice, work, cap_s, watch=watch, enable_v=enable_v)
     except CapExceeded as exc:
         record = stopped_record(cap_s, exc, toolchain)
     else:
-        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, vbias_en_v=vbias_en_v)
+        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, enable_v=enable_v)
     elapsed = time.monotonic() - t0
     times = record["wall_clock_s"]
     times["post_processing"] = elapsed - sum(times.values())
@@ -621,13 +623,13 @@ def main(argv=None):
     runner.add_bench_args(ap, workdir,
                           record_help="output path (default: new UTC-stamped evidence record)")
     runner.add_capped_args(ap, CAP_MINUTES)
-    ap.add_argument("--vbias-en", type=float, default=VBIAS_EN_V,
-                    help="VBIAS_EN gate bias in V (default: the design's nominal enable, "
-                         "%(default)s; 0 disables the tail sink: a negative control)")
+    ap.add_argument("--en", type=float, default=EN_V,
+                    help="EN logic level in V (default: the design's nominal enable, %(default)s; "
+                         "0 disables the cell: a negative control)")
     args = ap.parse_args(argv)
     runner.check_capped_args(ap, args)
-    if args.vbias_en < 0:
-        ap.error("--vbias-en must be 0 or more")
+    if args.en < 0:
+        ap.error("--en must be 0 or more")
     with runner.discard_override(args.discard_windows):
         return run(args)
 
@@ -635,7 +637,7 @@ def main(argv=None):
 def run(args):
     if args.dump_deck:
         sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt",
-                                      vbias_en_v=args.vbias_en))
+                                      enable_v=args.en))
         return 0
 
     paths = preflight.verify()
@@ -653,7 +655,7 @@ def run(args):
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
     record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True),
-                          vbias_en_v=args.vbias_en)
+                          enable_v=args.en)
     path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
     if record.get("status") == "stopped":
         print(f"STOPPED: {record['stopped']['detail']}")

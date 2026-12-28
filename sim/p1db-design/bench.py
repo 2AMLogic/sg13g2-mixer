@@ -476,12 +476,16 @@ def known_answer(out_cubic, out_linear):
             "linear_control_status": out_linear["status"], "pass": not failures}, failures
 
 
-def v5_reference():
-    """The same-netlist V5 -40 dBm gain; refuses a record of another netlist."""
+def v5_reference(netlist=None):
+    """The same-netlist V5 -40 dBm gain; refuses a record of another netlist or a failed one.
+
+    ``netlist`` defaults to ``design/mixer.spice``; a test may name another netlist that has a
+    passing record (``sim/dc-pvt/fixed-vbias-0v63.spice`` is the record-0007 netlist).
+    """
     with open(os.path.join(ROOT, V5_RECORD), encoding="utf-8") as fh:
         record = json.load(fh)
     pinned = record["toolchain"]["design"]["mixer.spice"]
-    current = "sha256:" + v5().sha256(v5().NETLIST)
+    current = "sha256:" + v5().sha256(netlist or v5().NETLIST)
     if pinned != current or not record["pass"]:
         raise SystemExit(f"{V5_RECORD} is not a passing record of this netlist ({pinned} vs {current})")
     return {"record": V5_RECORD, "mixer_spice": pinned,

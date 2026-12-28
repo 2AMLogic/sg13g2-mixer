@@ -39,7 +39,11 @@ bench's solver setting does about it is under
   the lowest drive step, so it cannot see a set compressed at every level.
   Each fundamental's gain is also compared with the conversion gain of the
   newest passing V5 record of the same netlist hash. Without such a record
-  the bench refuses to run.
+  the bench refuses to run — as it does on the on-chip-bias netlist of
+  [record 0009](../../spec/decision-records/0009-on-chip-bias.md) at the
+  time of writing, whose only V5 record fails the step-halving gate on the
+  LO-feedthrough tone. The IIP3 record below is a reading of the record-0007
+  netlist (the external 0.63 V), kept as `sim/dc-pvt/fixed-vbias-0v63.spice`.
 
 ## Outcomes
 

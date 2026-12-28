@@ -359,9 +359,18 @@ class PreconditionTests(unittest.TestCase):
                 bench.check_ka4(0, path, options)
 
     def test_reference_is_bound_to_the_netlist(self):
+        """The reference is the passing, non-control V5 record of exactly this netlist's bytes.
+
+        ``design/mixer.spice`` (the on-chip-bias netlist, record 0009) has no passing V5 record
+        yet -- its cell fails the step-halving gate on the LO-feedthrough tone -- so the lookup
+        for it must refuse; the record-0007 netlist, kept byte for byte as the DC sweep's control,
+        still has its passing record and is what the binding is read against.
+        """
         with self.assertRaises(SystemExit):
             bench.small_signal_reference("sha256:" + "0" * 64)
-        found = bench.small_signal_reference(bench.file_sha256("design/mixer.spice"))
+        with self.assertRaises(SystemExit):
+            bench.small_signal_reference(bench.file_sha256("design/mixer.spice"))
+        found = bench.small_signal_reference(bench.file_sha256("sim/dc-pvt/fixed-vbias-0v63.spice"))
         self.assertIn("v5-design-cg", found["record"])
 
 

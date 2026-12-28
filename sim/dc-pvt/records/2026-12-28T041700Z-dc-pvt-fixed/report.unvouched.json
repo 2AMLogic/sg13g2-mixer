@@ -1,0 +1,2671 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "batch",
+  "engine": "ngspice",
+  "status": "error",
+  "unit_count": 91,
+  "passed": 45,
+  "errored": 0,
+  "timed_out": 46,
+  "units": [
+    {
+      "id": "tt_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.305,
+      "engine_version": "47",
+      "deck": "tt_-040c_1620mv.cir",
+      "deck_sha256": "bb6bc50853da4b9428d80ce4d55236cc6549fdb923283ae25187e5d965b3dda5",
+      "stdout": "tt_-040c_1620mv/stdout.bin",
+      "stderr": "tt_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/tt_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_-040c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_tt_-040c_1620mv.cir",
+      "deck_sha256": "42ea96e30675f77296ae6438196328f300478303a743811aedc0d197041576bd",
+      "stdout": "ramp_tt_-040c_1620mv/stdout.bin",
+      "stderr": "ramp_tt_-040c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_-040c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_-040c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.004,
+      "engine_version": "47",
+      "deck": "tt_-040c_1800mv.cir",
+      "deck_sha256": "0c5b7b0bff648335b456a91b537fe8805fb49ed83c2909f654b5e094d6a54d8d",
+      "stdout": "tt_-040c_1800mv/stdout.bin",
+      "stderr": "tt_-040c_1800mv/stderr.bin",
+      "outputs": [
+        "out/tt_-040c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_tt_-040c_1800mv.cir",
+      "deck_sha256": "616d62509e42af478fa5370b5f20efdc9bc49266e2bbaaebcb5a24fada8d20d9",
+      "stdout": "ramp_tt_-040c_1800mv/stdout.bin",
+      "stderr": "ramp_tt_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_-040c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.893,
+      "engine_version": "47",
+      "deck": "tt_-040c_1980mv.cir",
+      "deck_sha256": "2f14791df1665508e8cd4889e1ccddc97f6d1586416afb0119bb44ec377e40b1",
+      "stdout": "tt_-040c_1980mv/stdout.bin",
+      "stderr": "tt_-040c_1980mv/stderr.bin",
+      "outputs": [
+        "out/tt_-040c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.02,
+      "engine_version": null,
+      "deck": "ramp_tt_-040c_1980mv.cir",
+      "deck_sha256": "b13d921f7a5feda6aedf1369c792cf77cf9b4f4d2fcabc70dd14b2963498f055",
+      "stdout": "ramp_tt_-040c_1980mv/stdout.bin",
+      "stderr": "ramp_tt_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_027c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.696,
+      "engine_version": "47",
+      "deck": "tt_027c_1620mv.cir",
+      "deck_sha256": "cbee46d9c54d635bf9ee97f3e0936ca0c730d94ff8f7a90f3afa35845dcf4525",
+      "stdout": "tt_027c_1620mv/stdout.bin",
+      "stderr": "tt_027c_1620mv/stderr.bin",
+      "outputs": [
+        "out/tt_027c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_027c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.024,
+      "engine_version": null,
+      "deck": "ramp_tt_027c_1620mv.cir",
+      "deck_sha256": "2b5d70f21cba7c6d87e7320880c5f28fd10f217bf584d7cc9b4ae8dca49e4ea8",
+      "stdout": "ramp_tt_027c_1620mv/stdout.bin",
+      "stderr": "ramp_tt_027c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_027c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.734,
+      "engine_version": "47",
+      "deck": "tt_027c_1800mv.cir",
+      "deck_sha256": "55be2a0d60572ce50b54aa92059f88605ed722f09397d95567a8c6d9e23a534c",
+      "stdout": "tt_027c_1800mv/stdout.bin",
+      "stderr": "tt_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/tt_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.014,
+      "engine_version": null,
+      "deck": "ramp_tt_027c_1800mv.cir",
+      "deck_sha256": "f938737a6d33a75d2575298565022f6264e1d18126faf195907605dc0ef76006",
+      "stdout": "ramp_tt_027c_1800mv/stdout.bin",
+      "stderr": "ramp_tt_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_027c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.669,
+      "engine_version": "47",
+      "deck": "tt_027c_1980mv.cir",
+      "deck_sha256": "e1edcd61af72460e9ace385f2cd036b98cdaa5f283c740b052d3c8476d608640",
+      "stdout": "tt_027c_1980mv/stdout.bin",
+      "stderr": "tt_027c_1980mv/stderr.bin",
+      "outputs": [
+        "out/tt_027c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_027c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.014,
+      "engine_version": null,
+      "deck": "ramp_tt_027c_1980mv.cir",
+      "deck_sha256": "1e93d6fac809e8c2eaa973f3e21590a6b5df0c82bd92dc93b1c639476928c965",
+      "stdout": "ramp_tt_027c_1980mv/stdout.bin",
+      "stderr": "ramp_tt_027c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_027c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.33,
+      "engine_version": "47",
+      "deck": "tt_125c_1620mv.cir",
+      "deck_sha256": "e07d8ba5516df84205d96773813663608f90dcd782af217cc1ff63643168923b",
+      "stdout": "tt_125c_1620mv/stdout.bin",
+      "stderr": "tt_125c_1620mv/stderr.bin",
+      "outputs": [
+        "out/tt_125c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_125c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.016,
+      "engine_version": null,
+      "deck": "ramp_tt_125c_1620mv.cir",
+      "deck_sha256": "920bfc04dc58de5ba347a534c6927454f50bfd32219ac1a43d8f60b74682d16f",
+      "stdout": "ramp_tt_125c_1620mv/stdout.bin",
+      "stderr": "ramp_tt_125c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_125c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.858,
+      "engine_version": "47",
+      "deck": "tt_125c_1800mv.cir",
+      "deck_sha256": "fd222a2175969e3cb1538149751f522f698d37585236a3db7610197e5e84572c",
+      "stdout": "tt_125c_1800mv/stdout.bin",
+      "stderr": "tt_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/tt_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_125c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.018,
+      "engine_version": null,
+      "deck": "ramp_tt_125c_1800mv.cir",
+      "deck_sha256": "0d5af8ba4950d95cf39b77debac8d432a8f46a24aa1bc6cc9a92056950ca831f",
+      "stdout": "ramp_tt_125c_1800mv/stdout.bin",
+      "stderr": "ramp_tt_125c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_125c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 13.359,
+      "engine_version": "47",
+      "deck": "tt_125c_1980mv.cir",
+      "deck_sha256": "c4dee0b0313b761ce156db0e77c591b685c0c883f8aa3bba33dfb9e17d4bb0b6",
+      "stdout": "tt_125c_1980mv/stdout.bin",
+      "stderr": "tt_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/tt_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/tt_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_tt_125c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.011,
+      "engine_version": null,
+      "deck": "ramp_tt_125c_1980mv.cir",
+      "deck_sha256": "be4645457951642fcd9fd530a76add5491b03acb40a0e5f48da8ec489e22daa6",
+      "stdout": "ramp_tt_125c_1980mv/stdout.bin",
+      "stderr": "ramp_tt_125c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_tt_125c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_tt_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.301,
+      "engine_version": "47",
+      "deck": "ss_-040c_1620mv.cir",
+      "deck_sha256": "774963c30877f28f562b1d1945b8b432a78f1867f328338b0aa25d156244ee10",
+      "stdout": "ss_-040c_1620mv/stdout.bin",
+      "stderr": "ss_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ss_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_-040c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.022,
+      "engine_version": null,
+      "deck": "ramp_ss_-040c_1620mv.cir",
+      "deck_sha256": "2b7f6c7b5f8d99ac07eb259208c0d5086793db94508f5d9adf692bc81b271102",
+      "stdout": "ramp_ss_-040c_1620mv/stdout.bin",
+      "stderr": "ramp_ss_-040c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_-040c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-040c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.04,
+      "engine_version": "47",
+      "deck": "ss_-040c_1800mv.cir",
+      "deck_sha256": "33b173a7d2cb33abbec2045e38d870a146ef12f899e4d457809a99f237f8ade9",
+      "stdout": "ss_-040c_1800mv/stdout.bin",
+      "stderr": "ss_-040c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ss_-040c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.011,
+      "engine_version": null,
+      "deck": "ramp_ss_-040c_1800mv.cir",
+      "deck_sha256": "799820b5ac15576c97c57a6119300ef4e967210a648583475fa01f5a33efb3b2",
+      "stdout": "ramp_ss_-040c_1800mv/stdout.bin",
+      "stderr": "ramp_ss_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_-040c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.941,
+      "engine_version": "47",
+      "deck": "ss_-040c_1980mv.cir",
+      "deck_sha256": "4e5bce462aebc0f4fd8a43ce931510a28cc816a023021c386fe455a6a81cdd2c",
+      "stdout": "ss_-040c_1980mv/stdout.bin",
+      "stderr": "ss_-040c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ss_-040c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.016,
+      "engine_version": null,
+      "deck": "ramp_ss_-040c_1980mv.cir",
+      "deck_sha256": "e43094494a795ff65f67dd83b3f9e19427bfa659fce6a9fda5fd4004f2dae761",
+      "stdout": "ramp_ss_-040c_1980mv/stdout.bin",
+      "stderr": "ramp_ss_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_027c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.787,
+      "engine_version": "47",
+      "deck": "ss_027c_1620mv.cir",
+      "deck_sha256": "e336dc6b56c10779b43fb62210411387c56341a51aa830838184bd4baee01dc0",
+      "stdout": "ss_027c_1620mv/stdout.bin",
+      "stderr": "ss_027c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ss_027c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_027c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.012,
+      "engine_version": null,
+      "deck": "ramp_ss_027c_1620mv.cir",
+      "deck_sha256": "524e52f2ebbe50e6d0c271bd553b64c64820b9d4990a2307ffe5e21f91c6c91b",
+      "stdout": "ramp_ss_027c_1620mv/stdout.bin",
+      "stderr": "ramp_ss_027c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_027c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.029,
+      "engine_version": null,
+      "deck": "ss_027c_1800mv.cir",
+      "deck_sha256": "307b88c9a9b92e9d035cf45ce4566f824069e1611252b867a959617ac5356fd7",
+      "stdout": "ss_027c_1800mv/stdout.bin",
+      "stderr": "ss_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ss_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ss_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.013,
+      "engine_version": null,
+      "deck": "ramp_ss_027c_1800mv.cir",
+      "deck_sha256": "744330777c8d056be846fa4079657601e6c0f7115e5d8f4180ebdb15e9e20dea",
+      "stdout": "ramp_ss_027c_1800mv/stdout.bin",
+      "stderr": "ramp_ss_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_027c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.008,
+      "engine_version": "47",
+      "deck": "ss_027c_1980mv.cir",
+      "deck_sha256": "34a405ecd08a21d1cf41e7fc0dce18afc7e066a5cc7164589bcc910eb5ebb920",
+      "stdout": "ss_027c_1980mv/stdout.bin",
+      "stderr": "ss_027c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ss_027c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_027c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.02,
+      "engine_version": null,
+      "deck": "ramp_ss_027c_1980mv.cir",
+      "deck_sha256": "f939b4cf78ebc5c685bc0285b6675e154bf76cd119d54c570d8cf71f655f9c88",
+      "stdout": "ramp_ss_027c_1980mv/stdout.bin",
+      "stderr": "ramp_ss_027c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_027c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 21.096,
+      "engine_version": "47",
+      "deck": "ss_125c_1620mv.cir",
+      "deck_sha256": "68e888f87e45555c57bfa817c1f9612e8980c3ef2eea67a13edd3aeef4f3d3d8",
+      "stdout": "ss_125c_1620mv/stdout.bin",
+      "stderr": "ss_125c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ss_125c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_125c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.013,
+      "engine_version": null,
+      "deck": "ramp_ss_125c_1620mv.cir",
+      "deck_sha256": "0236f4597ed16e41c37356f878362c72ce8550b350d2d9d927814c4ec1904fb6",
+      "stdout": "ramp_ss_125c_1620mv/stdout.bin",
+      "stderr": "ramp_ss_125c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_125c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 19.415,
+      "engine_version": "47",
+      "deck": "ss_125c_1800mv.cir",
+      "deck_sha256": "8b877720e8eb43e912eec2776e5402d39d8b0d4094e54e9d1c93435ae55733a4",
+      "stdout": "ss_125c_1800mv/stdout.bin",
+      "stderr": "ss_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ss_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_125c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.011,
+      "engine_version": null,
+      "deck": "ramp_ss_125c_1800mv.cir",
+      "deck_sha256": "35d5608b52feaed30128403e067325d6d6062bc18218b4564e9dddfa94fe7821",
+      "stdout": "ramp_ss_125c_1800mv/stdout.bin",
+      "stderr": "ramp_ss_125c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_125c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.94,
+      "engine_version": "47",
+      "deck": "ss_125c_1980mv.cir",
+      "deck_sha256": "dd33b36876f4e4b4700b700aeb53d8c8636e742aefe505d5a4a7abf76810ad6a",
+      "stdout": "ss_125c_1980mv/stdout.bin",
+      "stderr": "ss_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ss_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ss_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ss_125c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.014,
+      "engine_version": null,
+      "deck": "ramp_ss_125c_1980mv.cir",
+      "deck_sha256": "d845a0a375654b38bd7f2919697e70f0d1baed8e12f6732269dfa92c075b72cc",
+      "stdout": "ramp_ss_125c_1980mv/stdout.bin",
+      "stderr": "ramp_ss_125c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ss_125c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ss_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.828,
+      "engine_version": "47",
+      "deck": "ff_-040c_1620mv.cir",
+      "deck_sha256": "202863acaa1181b3d4cff2110637c5aa3ca75f0a6635e10cb2565e7bc278d48c",
+      "stdout": "ff_-040c_1620mv/stdout.bin",
+      "stderr": "ff_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ff_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_-040c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.018,
+      "engine_version": null,
+      "deck": "ramp_ff_-040c_1620mv.cir",
+      "deck_sha256": "8982131d8810aebf70ecb02951c96948ad700362f3789560d415299f8f930dfc",
+      "stdout": "ramp_ff_-040c_1620mv/stdout.bin",
+      "stderr": "ramp_ff_-040c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_-040c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-040c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.13,
+      "engine_version": "47",
+      "deck": "ff_-040c_1800mv.cir",
+      "deck_sha256": "2f71707c37ab0a447277d28530477826ba17a7c769585ef26481bac183675493",
+      "stdout": "ff_-040c_1800mv/stdout.bin",
+      "stderr": "ff_-040c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ff_-040c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.016,
+      "engine_version": null,
+      "deck": "ramp_ff_-040c_1800mv.cir",
+      "deck_sha256": "7bc712ab8adb5b37b2e2422018c9f0252678727968f1405dc3571784bea792d8",
+      "stdout": "ramp_ff_-040c_1800mv/stdout.bin",
+      "stderr": "ramp_ff_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.061,
+      "engine_version": null,
+      "deck": "ff_-040c_1980mv.cir",
+      "deck_sha256": "b844346452306a4bcff98c02d5d40bea25ab06d654ea6385553f9dec1d5fb665",
+      "stdout": "ff_-040c_1980mv/stdout.bin",
+      "stderr": "ff_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ff_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ff_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_ff_-040c_1980mv.cir",
+      "deck_sha256": "6faf5ab13522745fa6c709e9fb5bbe2a0abc11ee7b1e83e404e8f7ddd5fa745f",
+      "stdout": "ramp_ff_-040c_1980mv/stdout.bin",
+      "stderr": "ramp_ff_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_027c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.656,
+      "engine_version": "47",
+      "deck": "ff_027c_1620mv.cir",
+      "deck_sha256": "4a45bfaaeb80616aa162c6dc01ce9d6711bdd8245d16d992648c14d285ee4f82",
+      "stdout": "ff_027c_1620mv/stdout.bin",
+      "stderr": "ff_027c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ff_027c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_027c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.016,
+      "engine_version": null,
+      "deck": "ramp_ff_027c_1620mv.cir",
+      "deck_sha256": "d6b585f775bbbc1fea098c6d652e3b6316270a8eeb3b8f3175725df25e5836ed",
+      "stdout": "ramp_ff_027c_1620mv/stdout.bin",
+      "stderr": "ramp_ff_027c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_027c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.617,
+      "engine_version": "47",
+      "deck": "ff_027c_1800mv.cir",
+      "deck_sha256": "7d1a3d4eea25e4fb99a29086946ca883d946c20a7fe4ffa2550f537e96716a7d",
+      "stdout": "ff_027c_1800mv/stdout.bin",
+      "stderr": "ff_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ff_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.007,
+      "engine_version": null,
+      "deck": "ramp_ff_027c_1800mv.cir",
+      "deck_sha256": "594a4891e8b3f5a709ca3fe023e1d4daa4ed27c018cb1978c938d10f1163a332",
+      "stdout": "ramp_ff_027c_1800mv/stdout.bin",
+      "stderr": "ramp_ff_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_027c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.983,
+      "engine_version": "47",
+      "deck": "ff_027c_1980mv.cir",
+      "deck_sha256": "2ba93d33608f82023fed06e1e440f05c3d6cfc084c6be29f56109f3b4522560c",
+      "stdout": "ff_027c_1980mv/stdout.bin",
+      "stderr": "ff_027c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ff_027c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_027c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.018,
+      "engine_version": null,
+      "deck": "ramp_ff_027c_1980mv.cir",
+      "deck_sha256": "95a4be00f92998d77bf4e7f77bd80ce76cf79db777b028261bf1cfd06680ba96",
+      "stdout": "ramp_ff_027c_1980mv/stdout.bin",
+      "stderr": "ramp_ff_027c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_027c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 13.22,
+      "engine_version": "47",
+      "deck": "ff_125c_1620mv.cir",
+      "deck_sha256": "bc1d4e8591a93b5bd8c89d778b924e173b3e6173051806f6105395222f77568d",
+      "stdout": "ff_125c_1620mv/stdout.bin",
+      "stderr": "ff_125c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ff_125c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_125c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_ff_125c_1620mv.cir",
+      "deck_sha256": "ee29067076bf76b454053b3a345724da8ba6dbc80f1b5c843dfb699546c1495c",
+      "stdout": "ramp_ff_125c_1620mv/stdout.bin",
+      "stderr": "ramp_ff_125c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_125c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 13.808,
+      "engine_version": "47",
+      "deck": "ff_125c_1800mv.cir",
+      "deck_sha256": "2ecbfce8a1117a01cdfdc71b7090e235ab5ac7c37260ecfae51ceb783b391ad1",
+      "stdout": "ff_125c_1800mv/stdout.bin",
+      "stderr": "ff_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ff_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_125c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.012,
+      "engine_version": null,
+      "deck": "ramp_ff_125c_1800mv.cir",
+      "deck_sha256": "8ef2ec452387cc238ce20e5dc019263b9379a736bc923469b5e5f10a0ec62f42",
+      "stdout": "ramp_ff_125c_1800mv/stdout.bin",
+      "stderr": "ramp_ff_125c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_125c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 14.075,
+      "engine_version": "47",
+      "deck": "ff_125c_1980mv.cir",
+      "deck_sha256": "d5acf43b4f49a8a289af8ad3a00634790eb38e3b2b57a92193814495d75767e5",
+      "stdout": "ff_125c_1980mv/stdout.bin",
+      "stderr": "ff_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ff_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ff_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_ff_125c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.02,
+      "engine_version": null,
+      "deck": "ramp_ff_125c_1980mv.cir",
+      "deck_sha256": "b45d23fece5d7055a91e515fc3732a43d0f1f16f549ae1d16b214865261e9266",
+      "stdout": "ramp_ff_125c_1980mv/stdout.bin",
+      "stderr": "ramp_ff_125c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_ff_125c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_ff_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.222,
+      "engine_version": "47",
+      "deck": "sf_-040c_1620mv.cir",
+      "deck_sha256": "8187d75e184e1a3a725c9e16a09198165f7d73dfd23e7241ca3e2c1c2432f78b",
+      "stdout": "sf_-040c_1620mv/stdout.bin",
+      "stderr": "sf_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/sf_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_-040c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.019,
+      "engine_version": null,
+      "deck": "ramp_sf_-040c_1620mv.cir",
+      "deck_sha256": "9eed8dcc7d92466a3296b5ca8430a6c1ab9781ddd477a2ae15e9d1b365f5b101",
+      "stdout": "ramp_sf_-040c_1620mv/stdout.bin",
+      "stderr": "ramp_sf_-040c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_-040c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-040c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.308,
+      "engine_version": "47",
+      "deck": "sf_-040c_1800mv.cir",
+      "deck_sha256": "9ff2f1091b1a421befed0dac5e29db8ca55b55f7fecfd29fd5d6956a1c16081b",
+      "stdout": "sf_-040c_1800mv/stdout.bin",
+      "stderr": "sf_-040c_1800mv/stderr.bin",
+      "outputs": [
+        "out/sf_-040c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.013,
+      "engine_version": null,
+      "deck": "ramp_sf_-040c_1800mv.cir",
+      "deck_sha256": "02fd3824de3e1bb24a383befd70bdb40465fb28c6f6e57eb4cd55f2745d8668e",
+      "stdout": "ramp_sf_-040c_1800mv/stdout.bin",
+      "stderr": "ramp_sf_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_-040c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.219,
+      "engine_version": "47",
+      "deck": "sf_-040c_1980mv.cir",
+      "deck_sha256": "ef32493e9a8f9577dec917bb074a60764a6bb6ca01040731facae6a4a997ccd8",
+      "stdout": "sf_-040c_1980mv/stdout.bin",
+      "stderr": "sf_-040c_1980mv/stderr.bin",
+      "outputs": [
+        "out/sf_-040c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.016,
+      "engine_version": null,
+      "deck": "ramp_sf_-040c_1980mv.cir",
+      "deck_sha256": "06ae6ad69d4ed363593072d11d1e8b0963debda07c2e5fe26de4ab506e4b22bc",
+      "stdout": "ramp_sf_-040c_1980mv/stdout.bin",
+      "stderr": "ramp_sf_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_027c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.747,
+      "engine_version": "47",
+      "deck": "sf_027c_1620mv.cir",
+      "deck_sha256": "242f3d1c6923703e75910c09ebe34f3e6eb78f6511fa11f58bd5a6594c7e8155",
+      "stdout": "sf_027c_1620mv/stdout.bin",
+      "stderr": "sf_027c_1620mv/stderr.bin",
+      "outputs": [
+        "out/sf_027c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_027c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.021,
+      "engine_version": null,
+      "deck": "ramp_sf_027c_1620mv.cir",
+      "deck_sha256": "5d4caf0f514f516cf7998f5be3d83995d6a3e04a7a4e5de6a6837815701cb031",
+      "stdout": "ramp_sf_027c_1620mv/stdout.bin",
+      "stderr": "ramp_sf_027c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_027c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.063,
+      "engine_version": "47",
+      "deck": "sf_027c_1800mv.cir",
+      "deck_sha256": "e998788de5a80047c0189dfb782e8275d9efff4f3ef599502188aaf59096201a",
+      "stdout": "sf_027c_1800mv/stdout.bin",
+      "stderr": "sf_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/sf_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.02,
+      "engine_version": null,
+      "deck": "ramp_sf_027c_1800mv.cir",
+      "deck_sha256": "13c1a05635d452478cf14294e108a43ec5f304f11cbb676efcde0c698ae5f028",
+      "stdout": "ramp_sf_027c_1800mv/stdout.bin",
+      "stderr": "ramp_sf_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_027c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.949,
+      "engine_version": "47",
+      "deck": "sf_027c_1980mv.cir",
+      "deck_sha256": "6c2f3613a6eecdaabf77d6117bdb0896b27e587745db0746d6e8c26de087c45d",
+      "stdout": "sf_027c_1980mv/stdout.bin",
+      "stderr": "sf_027c_1980mv/stderr.bin",
+      "outputs": [
+        "out/sf_027c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_027c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.011,
+      "engine_version": null,
+      "deck": "ramp_sf_027c_1980mv.cir",
+      "deck_sha256": "758e620077434044b7a9e82fd390b4d4e0b4e45d86008c781b3d152958cc3082",
+      "stdout": "ramp_sf_027c_1980mv/stdout.bin",
+      "stderr": "ramp_sf_027c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_027c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.659,
+      "engine_version": "47",
+      "deck": "sf_125c_1620mv.cir",
+      "deck_sha256": "36261a4aecf084bbd46cdbe9822f80b82824be19562fca8051836fb5bf748a22",
+      "stdout": "sf_125c_1620mv/stdout.bin",
+      "stderr": "sf_125c_1620mv/stderr.bin",
+      "outputs": [
+        "out/sf_125c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_125c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.018,
+      "engine_version": null,
+      "deck": "ramp_sf_125c_1620mv.cir",
+      "deck_sha256": "196b646797682896a2bde1c331f773dd2a5acc9be9c1e89b07f9249bee3d1b97",
+      "stdout": "ramp_sf_125c_1620mv/stdout.bin",
+      "stderr": "ramp_sf_125c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_125c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.442,
+      "engine_version": "47",
+      "deck": "sf_125c_1800mv.cir",
+      "deck_sha256": "a3f5aefa90a652da6304127afad3a535e651a507acc747325f293c2693916854",
+      "stdout": "sf_125c_1800mv/stdout.bin",
+      "stderr": "sf_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/sf_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_125c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_sf_125c_1800mv.cir",
+      "deck_sha256": "cdaddb5f7a82e55353eada769ba16f5e1722d3a0677412bea3a698a2211f5f67",
+      "stdout": "ramp_sf_125c_1800mv/stdout.bin",
+      "stderr": "ramp_sf_125c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_125c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "sf_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 14.218,
+      "engine_version": "47",
+      "deck": "sf_125c_1980mv.cir",
+      "deck_sha256": "e884ccce958954023ca514bca2758de4bf71cfcd7373b62fe8c52802d2b32012",
+      "stdout": "sf_125c_1980mv/stdout.bin",
+      "stderr": "sf_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/sf_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/sf_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_sf_125c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.014,
+      "engine_version": null,
+      "deck": "ramp_sf_125c_1980mv.cir",
+      "deck_sha256": "4d4bda1754e154d7c424da0ef1a3096e3dc0be07ed829f3d620b6808156fbae1",
+      "stdout": "ramp_sf_125c_1980mv/stdout.bin",
+      "stderr": "ramp_sf_125c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_sf_125c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_sf_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.235,
+      "engine_version": "47",
+      "deck": "fs_-040c_1620mv.cir",
+      "deck_sha256": "d93c6e47564e74bc1df736bd0efaad37920c5b5059d66a31887be44d1ff95518",
+      "stdout": "fs_-040c_1620mv/stdout.bin",
+      "stderr": "fs_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/fs_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_-040c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.019,
+      "engine_version": null,
+      "deck": "ramp_fs_-040c_1620mv.cir",
+      "deck_sha256": "73ac76bd9d074561fc95400d3134672423120ee66b5ff0c7eacb9be351747567",
+      "stdout": "ramp_fs_-040c_1620mv/stdout.bin",
+      "stderr": "ramp_fs_-040c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_-040c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_-040c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.114,
+      "engine_version": null,
+      "deck": "fs_-040c_1800mv.cir",
+      "deck_sha256": "f54a2d4281bb7347171d64c9c8019bee69327a34761a06333070c50d0aae5468",
+      "stdout": "fs_-040c_1800mv/stdout.bin",
+      "stderr": "fs_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/fs_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/fs_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_-040c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.017,
+      "engine_version": null,
+      "deck": "ramp_fs_-040c_1800mv.cir",
+      "deck_sha256": "137cf656560bb70e6139ca9778178e5ec156134cef0147d187c4abfa43e38520",
+      "stdout": "ramp_fs_-040c_1800mv/stdout.bin",
+      "stderr": "ramp_fs_-040c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_-040c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_-040c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_-040c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.161,
+      "engine_version": "47",
+      "deck": "fs_-040c_1980mv.cir",
+      "deck_sha256": "aac2b58b8ab87dce81ea2775523ff710dc455f939674bf5a0afc8d0bcc944449",
+      "stdout": "fs_-040c_1980mv/stdout.bin",
+      "stderr": "fs_-040c_1980mv/stderr.bin",
+      "outputs": [
+        "out/fs_-040c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_-040c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.021,
+      "engine_version": null,
+      "deck": "ramp_fs_-040c_1980mv.cir",
+      "deck_sha256": "86e6aaa67aa56044cd0f040592a1b749382d9de269d002b34c79924122c77e30",
+      "stdout": "ramp_fs_-040c_1980mv/stdout.bin",
+      "stderr": "ramp_fs_-040c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_-040c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_-040c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_027c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.864,
+      "engine_version": "47",
+      "deck": "fs_027c_1620mv.cir",
+      "deck_sha256": "04e9db8d7af3f0ea801853953a69739dc8034c26f53ceeeff508f556effb42c6",
+      "stdout": "fs_027c_1620mv/stdout.bin",
+      "stderr": "fs_027c_1620mv/stderr.bin",
+      "outputs": [
+        "out/fs_027c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_027c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.023,
+      "engine_version": null,
+      "deck": "ramp_fs_027c_1620mv.cir",
+      "deck_sha256": "4d9bc6c63db528d0876ef4a8de3499d3a3ed9bf7cf2b7a5012f1d7193a266190",
+      "stdout": "ramp_fs_027c_1620mv/stdout.bin",
+      "stderr": "ramp_fs_027c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_027c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_027c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.808,
+      "engine_version": "47",
+      "deck": "fs_027c_1800mv.cir",
+      "deck_sha256": "78e4a433e40ce7c837849f5a1d734563b25cce26cc9709bb31c1c04db9cb2236",
+      "stdout": "fs_027c_1800mv/stdout.bin",
+      "stderr": "fs_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/fs_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_027c_1800mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.013,
+      "engine_version": null,
+      "deck": "ramp_fs_027c_1800mv.cir",
+      "deck_sha256": "54032b5d8f7b2c0330bbc015decb156e233128b960a33e717e1d4676c8de890f",
+      "stdout": "ramp_fs_027c_1800mv/stdout.bin",
+      "stderr": "ramp_fs_027c_1800mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_027c_1800mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_027c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.887,
+      "engine_version": "47",
+      "deck": "fs_027c_1980mv.cir",
+      "deck_sha256": "0c46fe230a684ac8609a2b2b1e2b8f5de102e14b72381f4d4d50756d4caa3bef",
+      "stdout": "fs_027c_1980mv/stdout.bin",
+      "stderr": "fs_027c_1980mv/stderr.bin",
+      "outputs": [
+        "out/fs_027c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_027c_1980mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.014,
+      "engine_version": null,
+      "deck": "ramp_fs_027c_1980mv.cir",
+      "deck_sha256": "45d3204882102a9216961987dca9e0fb40364c33f308ba15e4be3533e9312889",
+      "stdout": "ramp_fs_027c_1980mv/stdout.bin",
+      "stderr": "ramp_fs_027c_1980mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_027c_1980mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_027c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 31.834,
+      "engine_version": "47",
+      "deck": "fs_125c_1620mv.cir",
+      "deck_sha256": "da10a6d0daf0cbafd2d8354bb28323c14cbe3bf187e1c88c10f1f9e0f7896933",
+      "stdout": "fs_125c_1620mv/stdout.bin",
+      "stderr": "fs_125c_1620mv/stderr.bin",
+      "outputs": [
+        "out/fs_125c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_125c_1620mv",
+      "status": "timeout",
+      "exit_code": null,
+      "timed_out": true,
+      "duration_s": 120.01,
+      "engine_version": null,
+      "deck": "ramp_fs_125c_1620mv.cir",
+      "deck_sha256": "91afd55b7528b80221be46e1a86e904bfa2d82c12a1cf706c6900c970d215f63",
+      "stdout": "ramp_fs_125c_1620mv/stdout.bin",
+      "stderr": "ramp_fs_125c_1620mv/stderr.bin",
+      "outputs": [],
+      "missing_outputs": [
+        "out/ramp_fs_125c_1620mv.dat"
+      ],
+      "host_resolved": [],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "timeout",
+          "message": "ngspice did not complete within 120s, killed -- partial streams preserved"
+        }
+      ],
+      "output_sha256": {
+        "out/ramp_fs_125c_1620mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 18.416,
+      "engine_version": "47",
+      "deck": "fs_125c_1800mv.cir",
+      "deck_sha256": "dd1735b324157d9dcd2fca81406481c1ced2993810441e07399802ff65b8ac50",
+      "stdout": "fs_125c_1800mv/stdout.bin",
+      "stderr": "fs_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/fs_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_125c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 101.531,
+      "engine_version": "47",
+      "deck": "ramp_fs_125c_1800mv.cir",
+      "deck_sha256": "51d38c0fce2786b6c3d738334e2f4c2ecaf5b4e826c198a719b2b5ea6b350958",
+      "stdout": "ramp_fs_125c_1800mv/stdout.bin",
+      "stderr": "ramp_fs_125c_1800mv/stderr.bin",
+      "outputs": [
+        "out/ramp_fs_125c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ramp_fs_125c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "fs_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 14.959,
+      "engine_version": "47",
+      "deck": "fs_125c_1980mv.cir",
+      "deck_sha256": "6f7e98645275d4db74443677b60e467f9ac7e2dc34207917422dbaa54e376e1b",
+      "stdout": "fs_125c_1980mv/stdout.bin",
+      "stderr": "fs_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/fs_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/fs_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ramp_fs_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 74.71,
+      "engine_version": "47",
+      "deck": "ramp_fs_125c_1980mv.cir",
+      "deck_sha256": "724b5ada6d4b5c011016734e95c0d42ceb8eb11d2030b189b24edd6510e6a18c",
+      "stdout": "ramp_fs_125c_1980mv/stdout.bin",
+      "stderr": "ramp_fs_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ramp_fs_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/ramp_fs_125c_1980mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "off_tt_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.276,
+      "engine_version": "47",
+      "deck": "off_tt_027c_1800mv.cir",
+      "deck_sha256": "2c5aafcdfd2a861038999439b210e2a95e59247d1912e74097985e19e6fc6cd4",
+      "stdout": "off_tt_027c_1800mv/stdout.bin",
+      "stderr": "off_tt_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/off_tt_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": [],
+      "output_sha256": {
+        "out/off_tt_027c_1800mv.dat": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.0",
+    "max_workers": 8,
+    "engine_host": "worker",
+    "remote": {
+      "provider": "aws-batch-fleet",
+      "job_id": "klt-sim-63bdc353b03a",
+      "capacity": "spot",
+      "image_profile": "sim",
+      "region": "us-east-1",
+      "instance_type": "m6i.4xlarge",
+      "lifecycle": "spot",
+      "spot": true,
+      "state": "failed",
+      "exit_code": "4",
+      "concurrency": "1",
+      "physical_cores": "8",
+      "elapsed_seconds": 794,
+      "runner_klt_version": "0.10.0",
+      "client_klt_version": "0.10.15.dev36+gd15afcccff04",
+      "runner_compatibility": "match",
+      "runner_request_features": {
+        "required": [
+          "decks"
+        ],
+        "missing": [],
+        "status": "supported"
+      },
+      "worker_environment": {
+        "capture": "ok",
+        "simulator": {
+          "requested_binary": "ngspice",
+          "binary_source": "PATH",
+          "selected_path": "/usr/local/bin/ngspice",
+          "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+          "version_probe": "ok"
+        },
+        "pdk": {
+          "variant": "ihp-sg13g2",
+          "root": "/opt/pdk",
+          "stamp_scheme": "store-version-sha256",
+          "stamp_sha256": "550613537fc488f3b372af74a4001879f012c8465b816f1b85c6d3446b2cfb49",
+          "stamp_text": "store:0.3.0",
+          "models_staged": false,
+          "stamp_scope": "executed",
+          "install": {
+            "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+            "version": "0.3.0",
+            "via": null,
+            "synced": null
+          },
+          "store_layout": "flat"
+        },
+        "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+        "omp_num_threads": null,
+        "image_manifest": null,
+        "model_inputs": null,
+        "model_inputs_closure": null,
+        "diagnostics": [
+          "pdk stamp unreadable: FileNotFoundError"
+        ],
+        "pdk_stamp_comparison": {
+          "status": "match"
+        },
+        "ngspice_init": null,
+        "threads_per_worker": null
+      },
+      "runner_model_inputs": null,
+      "capacity_wait": {
+        "requested_s": 600.0,
+        "source": "flag",
+        "waited_s": 312.702,
+        "attempts": 5
+      },
+      "client_submitted_at": "2026-12-28T03:37:51.181210Z",
+      "client_launched_at": "2026-12-28T03:49:24.746552Z",
+      "client_status_terminal_at": "2026-12-28T04:02:59.109683Z",
+      "client_collected_at": "2026-12-28T04:03:07.785484Z",
+      "job_ceiling": {
+        "basis": "conservative_serial_bound",
+        "unit_count": 91,
+        "job_unit_count": 91,
+        "per_unit_timeout_s": 120.0,
+        "overhead_s": 120.0,
+        "job_bound_s": 11040.0,
+        "max_job_seconds": 3600.0,
+        "max_job_seconds_source": "fleet_config",
+        "exceeds_ceiling": true,
+        "check": "warn",
+        "max_units_per_job": 29,
+        "recommended_hosts": null,
+        "warning": "batch job bound 11040s (serial upper bound: sum of decks[].timeout_s 10920s + 120s startup) exceeds the fleet's whole-job ceiling of 3600s (max_job_seconds from fleet_config). A job still running at the ceiling is killed and reported batch_job_timeout. lower the sum of decks[].timeout_s to at most 3480s",
+        "image_profile": "sim"
+      },
+      "models_lib_comparison": {
+        "status": "not_comparable",
+        "reason": "runner_hash_unavailable"
+      }
+    }
+  }
+}

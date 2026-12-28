@@ -1,0 +1,853 @@
+#!/usr/bin/env python3
+"""DC operating point of the mixer core over the PVT corner box: 45 points.
+
+Issue #273, scope items 1 and 3. One ``op`` per point of
+``spec/target-spec.md`` "PVT corner box": the five LV MOS sections
+(``mos_tt``, ``mos_ss``, ``mos_ff``, and the two skew corners ``mos_sf`` and
+``mos_fs`` with the other models typical), three temperatures and three
+supplies. For the mixer core the block reads, per point, the tail current,
+both bleed currents and the smallest MOS saturation margin (``Vds - Vdss``,
+device named), flags every HBT outside the npn13G2 model window or above
+the 1.6 V ``Vce`` limit, and gives the supply current and power. The LO
+common mode is ``VDD - 0.06 V`` at every supply (1.56, 1.74, 1.92 V): the
+nominal-supply value of record 0006, carried by the headroom argument of
+record 0007, and the same rule for both circuits.
+
+Two circuits are swept. ``fixed`` is the netlist of record 0007 at
+``f39998a`` (``fixed-vbias-0v63.spice``) driven by the external 0.63 V on
+``VBIAS_EN``; ``bias`` is ``design/mixer.spice`` with its on-chip bias and a
+logic enable. ``bias`` adds one disabled point (enable 0 V, typical corner)
+and the start-up decks: enable stepping 0 V -> VDD at the cold, slow point
+at every supply, with the start-up path and with a copy without it.
+
+The grid is a ``klt sim`` deck-list request (``decks[]``): every deck is
+rendered here and run verbatim by ``ngspice -b`` on the batch fleet, with the
+pinned model libraries and the pinned OSDI binaries shipped beside the decks.
+A multi-point grid goes to the fleet, never to a local loop
+(``KLT_SIM_BACKEND=batch``; ``--wait-for-capacity 600``). ``render`` writes
+the stage; ``klt sim <stage>/request.json -o <stage>/out`` runs it; ``parse``
+reads the report and its collected outputs into an append-only record.
+The decks, the request and the report are evidence and are kept.
+
+Usage: bench.py render --dut {fixed,bias} --stage DIR
+       bench.py parse --dut {fixed,bias} --stage DIR --report PATH [--record PATH]
+       bench.py --dump-deck --dut {fixed,bias} POINT
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import namedtuple
+import datetime
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from sim.bench import runner  # noqa: E402
+from sim.tools.verify_pdk import sha256  # noqa: E402
+
+BENCH = "dc-pvt"
+FIXED_NETLIST = os.path.join(HERE, "fixed-vbias-0v63.spice")
+DESIGN_NETLIST = os.path.join(ROOT, "design/mixer.spice")
+TOOLCHAIN = runner.TOOLCHAIN_MANIFEST
+PDK_ARTIFACT = os.path.join(ROOT, "sim/pdk-artifact.json")
+PDK_VARIANT = "ihp-sg13g2"
+MODEL_FILES = ("cornerHBT.lib", "cornerMOSlv.lib", "cornerRES.lib", "cornerCAP.lib")
+OSDI_FILES = ("psp103.osdi", "r3_cmc.osdi")
+WAIT_FOR_CAPACITY_S = 600
+# Per-unit timeouts; their sum over a stage stays under the fleet's whole-job ceiling.
+OP_TIMEOUT_S = 120
+STARTUP_TIMEOUT_S = 300
+RAMP_TIMEOUT_S = 120
+# The fleet's sg13g2 image publishes ngspice 47; sim/toolchain.json pins 46. A request
+# pinned to 46 is refused before launch (engine_version_unmet, 2026-12-28). The grid
+# therefore runs on the fleet's engine with the pinned model libraries and OSDI binaries
+# shipped beside the decks, states the engine it ran on, and ``crosscheck`` re-runs
+# three points on the pinned ngspice locally and records the difference.
+
+MOS_SECTIONS = {"tt": "mos_tt", "ss": "mos_ss", "ff": "mos_ff", "sf": "mos_sf", "fs": "mos_fs"}
+HBT_SECTIONS = {"tt": "hbt_typ", "ss": "hbt_wcs", "ff": "hbt_bcs", "sf": "hbt_typ", "fs": "hbt_typ"}
+RES_SECTIONS = {"tt": "res_typ", "ss": "res_wcs", "ff": "res_bcs", "sf": "res_typ", "fs": "res_typ"}
+CAP_SECTIONS = {"tt": "cap_typ", "ss": "cap_wcs", "ff": "cap_bcs", "sf": "cap_typ", "fs": "cap_typ"}
+TEMPERATURES_C = (-40, 27, 125)
+SUPPLIES_V = (1.62, 1.80, 1.98)
+LO_CM_BELOW_VDD_V = 0.06
+LO_CM_RULE = "LO common mode = VDD - 0.06 V (1.56, 1.74, 1.92 V): record 0006's 1.74 V at nominal supply"
+MODEL_WINDOW = {"vce_v": (0.4, 2.0), "vbe_v": (0.65, 0.96), "ic_nx_max_a": 0.003, "nx": (1, 10)}
+VCE_RELIABILITY_V = 1.6
+STARTUP_TEMP_C = -40
+STARTUP_SET = "ss"                      # cold and slow: all sections slow
+STARTUP_EN_STEP_S = 2.0e-6                 # the disabled state settles from the uic state inside this
+STARTUP_TSTEP_S = 5.0e-9
+STARTUP_TSTOP_S = 12.0e-6
+STARTUP_TOLERANCE = 0.05                # started: final supply current within 5 % of the op point
+STARTUP_VOLTAGE_TOLERANCE_V = 0.010     # ... and both gate nodes within 10 mV of it
+RAMP_S = 10.0e-6
+RAMP_TSTEP_S = 5.0e-9
+RAMP_TSTOP_S = 40.0e-6
+
+Point = namedtuple("Point", "mos temp_c vdd_v")
+Dut = namedtuple("Dut", "name netlist_path enable_port enable_v hbts moss startup extra")
+Hbt = namedtuple("Hbt", "name collector base emitter nx")
+Mos = namedtuple("Mos", "name instance model head foot")
+
+# Record 0007's core: the devices of the fixed netlist (design/generate.py at f39998a).
+FIXED_HBTS = (
+    Hbt("gm_p", "left", "bp", "tail", 8), Hbt("gm_n", "right", "bn", "tail", 8),
+    Hbt("sw_lp", "IF_P", "LO_P", "left", 1), Hbt("sw_ln", "IF_N", "LO_N", "left", 1),
+    Hbt("sw_rp", "IF_N", "LO_P", "right", 1), Hbt("sw_rn", "IF_P", "LO_N", "right", 1),
+)
+FIXED_MOSS = (
+    Mos("tail", "xtail", "sg13_lv_nmos", "tail", "VSS"),
+    Mos("bleed_p", "xbl_p", "sg13_lv_pmos", "VDD", "left"),
+    Mos("bleed_n", "xbl_n", "sg13_lv_pmos", "VDD", "right"),
+)
+FIXED_VBIAS_EN_V = 0.63
+ENABLE_ON_V = 1.80                      # logic high at the nominal supply
+NOMINAL = Point("tt", 27, 1.80)
+CROSSCHECK_POINTS = (NOMINAL, Point("ss", -40, 1.62), Point("ff", 125, 1.98))
+
+
+def lo_common_mode_v(vdd_v):
+    return vdd_v - LO_CM_BELOW_VDD_V
+
+
+def points():
+    return [Point(mos, temp, vdd) for mos in MOS_SECTIONS for temp in TEMPERATURES_C for vdd in SUPPLIES_V]
+
+
+def point_id(point):
+    """``mos_ss`` at -40 C and 1.62 V reads ``ss_-040c_1620mv``: one path segment, sortable per axis."""
+    return f"{point.mos}_{point.temp_c:+04d}c_{point.vdd_v * 1000:.0f}mv".replace("+", "")
+
+
+def startup_points():
+    return [Point(STARTUP_SET, STARTUP_TEMP_C, vdd) for vdd in SUPPLIES_V]
+
+
+def startup_id(point, with_startup):
+    return f"su{'_' if with_startup else 'none_'}{point_id(point)}"
+
+
+def dut(name):
+    """The ``fixed`` control or the ``bias`` design, with its device tables."""
+    if name == "fixed":
+        return Dut("fixed", FIXED_NETLIST, "VBIAS_EN", FIXED_VBIAS_EN_V, FIXED_HBTS, FIXED_MOSS, False, ("pg",))
+    from design import generate
+    generate.check_netlist()
+    hbts = [Hbt(*hbt) for hbt in generate.HBTS]
+    moss = [Mos(*mos) for mos in generate.MOSS]
+    return Dut("bias", DESIGN_NETLIST, generate.ENABLE_PORT, ENABLE_ON_V, hbts, moss, True,
+               ("ng_tail", "pg", "enb", "su"))
+
+
+def ports(design):
+    """The subcircuit's port names, in order; the last is VSS, which the fixture ties to node 0."""
+    with open(design.netlist_path, encoding="ascii") as fh:
+        first = next(line for line in fh if line.startswith(".subckt"))
+    names_ = first.split()[2:]
+    if names_[-1] != "VSS":
+        raise SystemExit(f"{design.netlist_path}: the last port must be VSS")
+    return names_
+
+
+def dut_card(design):
+    return f"Xdut {' '.join(ports(design)[:-1])} 0 sg13g2_mixer\n"
+
+
+def voltage(node, port_names):
+    if node == "VSS":
+        return "0"
+    prefix = "" if node in port_names else "xdut."
+    return f"v({prefix}{node})"
+
+
+def mos_probe(mos, param):
+    return f"@n.xdut.{mos.instance}.n{mos.model}[{param}]"
+
+
+def op_probes(design):
+    """wrdata columns after the scale: five per HBT, the IF pins, three per MOS, tail node, two currents."""
+    names_ = ports(design)
+    probes, labels = [], []
+    for hbt in design.hbts:
+        probes.extend([f"({voltage(hbt.collector, names_)}-{voltage(hbt.emitter, names_)})",
+                       f"({voltage(hbt.base, names_)}-{voltage(hbt.emitter, names_)})",
+                       f"(@q.xdut.x{hbt.name}.qnpn13g2[ic]/{hbt.nx})",
+                       f"(@q.xdut.x{hbt.name}.qnpn13g2[gm])",
+                       f"(@q.xdut.x{hbt.name}.qnpn13g2[gmu])"])
+        labels.extend([f"vce_{hbt.name}", f"vbe_{hbt.name}", f"icnx_{hbt.name}", f"gm_{hbt.name}", f"gmu_{hbt.name}"])
+    probes.extend(["v(IF_P)", "v(IF_N)"])
+    labels.extend(["IF_P", "IF_N"])
+    for mos in design.moss:
+        probes.extend([f"({voltage(mos.head, names_)}-{voltage(mos.foot, names_)})",
+                       f"({mos_probe(mos, 'vdss')})", f"({mos_probe(mos, 'ide')})"])
+        labels.extend([f"vds_{mos.name}", f"vdss_{mos.name}", f"id_{mos.name}"])
+    probes.append(voltage("tail", names_))
+    labels.append("tail")
+    for node in design.extra:
+        probes.append(voltage(node, names_))
+        labels.append(node)
+    # Supply and enable currents are ``let`` first: wrdata mis-parses a leading minus in ngspice 46.
+    probes.extend(["isupply", "ienable", f"v({design.enable_port})"])
+    labels.extend(["isupply", "ienable", "enable"])
+    return probes, labels
+
+
+def corner_libs(point):
+    return (f".lib models/cornerHBT.lib {HBT_SECTIONS[point.mos]}\n"
+            f".lib models/cornerMOSlv.lib {MOS_SECTIONS[point.mos]}\n"
+            f".lib models/cornerRES.lib {RES_SECTIONS[point.mos]}\n"
+            f".lib models/cornerCAP.lib {CAP_SECTIONS[point.mos]}\n")
+
+
+def fixture(point, design, enable_card):
+    lo_cm = lo_common_mode_v(point.vdd_v)
+    return (f".temp {point.temp_c}\n"
+            f"Vsupply VDD 0 {point.vdd_v:.2f}\n"
+            f"{enable_card}\n"
+            f"Rsource RF 0 50\n"
+            f"Vlo locm 0 {lo_cm:.2f}\n"
+            f"Rlo_p locm LO_P 50\n"
+            f"Rlo_n locm LO_N 50\n"
+            f"Rload IF_P IF_N 1k\n"
+            f"Cload IF_P IF_N 2p\n"
+            f"{dut_card(design)}")
+
+
+PRELUDE = "pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\n"
+WRDATA = "set wr_singlescale\nset numdgt=12\n"
+CURRENT_LETS = "let isupply = -i(vsupply)\nlet ienable = -i(venable)\n"
+
+
+def op_deck(point, design, *, enabled=True, title=None):
+    probes, _ = op_probes(design)
+    enable_v = design.enable_v if enabled else 0.0
+    unit = point_id(point) if enabled else f"off_{point_id(point)}"
+    return (f"* SG13G2 mixer DC operating point: {title or unit} (simulated; {design.name} circuit)\n"
+            f"* {MOS_SECTIONS[point.mos]} / {HBT_SECTIONS[point.mos]} / {RES_SECTIONS[point.mos]} / "
+            f"{CAP_SECTIONS[point.mos]}, {point.temp_c} C, VDD {point.vdd_v:.2f} V, "
+            f"{design.enable_port} {enable_v:g} V, LO common mode {lo_common_mode_v(point.vdd_v):.2f} V undriven\n"
+            f"{corner_libs(point)}"
+            f".include mixer.spice\n"
+            f"{fixture(point, design, f'Venable {design.enable_port} 0 {enable_v:g}')}"
+            f".control\n{PRELUDE}op\n{CURRENT_LETS}{WRDATA}wrdata out/{unit}.dat {' '.join(probes)}\nquit\n.endc\n.end\n"), unit
+
+
+def ramp_deck(point, design):
+    """The fallback of one operating point whose Newton ``op`` does not converge: a supply ramp.
+
+    Every source ramps from zero to its value over ``RAMP_S``; the operating point is the
+    state at ``RAMP_TSTOP_S``, read from the last row with the same columns as the ``op``.
+    The deck runs no ``op``: with every source at zero the ``uic`` state is the circuit's,
+    and a Newton ``op`` that does not converge is what this deck replaces.
+    """
+    text, unit = op_deck(point, design)
+    probes, _ = op_probes(design)
+    ramp = f"PWL(0 0 {RAMP_S:g} {{v}})"
+    text = (text.replace(f"Vsupply VDD 0 {point.vdd_v:.2f}", f"Vsupply VDD 0 {ramp.format(v=f'{point.vdd_v:.2f}')}")
+                .replace(f"Vlo locm 0 {lo_common_mode_v(point.vdd_v):.2f}",
+                         f"Vlo locm 0 {ramp.format(v=f'{lo_common_mode_v(point.vdd_v):.2f}')}")
+                .replace(f"Venable {design.enable_port} 0 {design.enable_v:g}",
+                         f"Venable {design.enable_port} 0 {ramp.format(v=f'{design.enable_v:g}')}")
+                .replace(f"op\n{CURRENT_LETS}{WRDATA}wrdata out/{unit}.dat",
+                         f"{WRDATA}tran {RAMP_TSTEP_S:g} {RAMP_TSTOP_S:g} uic\n{CURRENT_LETS}wrdata out/{unit}.dat")
+                .replace(f"* SG13G2 mixer DC operating point: {unit}",
+                         f"* SG13G2 mixer DC operating point by supply ramp (op did not converge): {unit}"))
+    fallback_id = ramp_id(unit)
+    text = text.replace(f"out/{unit}.dat", f"out/{fallback_id}.dat")
+    return text, fallback_id
+
+
+def ramp_id(unit):
+    return f"ramp_{unit}"
+
+
+def startup_deck(point, design, *, with_startup):
+    """Enable stepping 0 V -> VDD at ``STARTUP_EN_STEP_S`` from the disabled (zero-current) state.
+
+    No ``op`` is run: with ``uic`` every node starts at zero and the circuit settles into its
+    disabled state (enable 0 V) before the step; the ``before_step`` reading is the sample at
+    the step time. The Newton ``op`` of the disabled state does not converge on every engine.
+    """
+    unit = startup_id(point, with_startup)
+    netlist = "mixer.spice" if with_startup else "mixer-nostartup.spice"
+    names_ = ports(design)
+    # PSP's ``ide`` is not a live transient vector: the trace carries the bias's own outputs
+    # (both gate nodes), the tail node, the IF pins and the supply current.
+    probes = [voltage("ng_tail", names_), voltage("pg", names_), voltage("tail", names_),
+              "v(IF_P)", "v(IF_N)", "isupply"]
+    labels = ["ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]
+    step = f"PWL(0 0 {STARTUP_EN_STEP_S:g} 0 {STARTUP_EN_STEP_S * 1.001:g} {point.vdd_v:.2f})"
+    deck = (f"* SG13G2 mixer start-up: {unit} (simulated; {design.name} circuit{' without' if not with_startup else ' with'} its start-up path)\n"
+            f"* {MOS_SECTIONS[point.mos]} / {HBT_SECTIONS[point.mos]} / {RES_SECTIONS[point.mos]} / "
+            f"{CAP_SECTIONS[point.mos]}, {point.temp_c} C, VDD {point.vdd_v:.2f} V; {design.enable_port} steps 0 V -> VDD at "
+            f"{STARTUP_EN_STEP_S * 1e6:g} us from the disabled state (uic: every node at zero, the sources at their value)\n"
+            f"{corner_libs(point)}"
+            f".include {netlist}\n"
+            f"{fixture(point, design, f'Venable {design.enable_port} 0 {step}')}"
+            f".control\n{PRELUDE}{WRDATA}tran {STARTUP_TSTEP_S:g} {STARTUP_TSTOP_S:g} uic\n{CURRENT_LETS}"
+            f"wrdata out/{unit}.dat {' '.join(probes)}\nquit\n.endc\n.end\n")
+    return deck, unit, labels
+
+
+def without_startup(netlist_text):
+    """The netlist minus every start-up instance (``Xsu_*``) and its comment, for the no-start-up control."""
+    lines = netlist_text.splitlines()
+    kept = [line for line in lines if not line.startswith("Xsu_")
+            and not (line.startswith("*") and ("Xsu_" in line or "tart-up path" in line))]
+    removed = len(lines) - len(kept) - sum(1 for line in lines if line.startswith("*") and ("Xsu_" in line or "tart-up path" in line))
+    if removed == 0:
+        raise SystemExit("design/mixer.spice names no start-up instance (Xsu_*): cannot build the control")
+    return "\n".join(kept) + "\n", removed
+
+
+def pinned_major():
+    with open(TOOLCHAIN, encoding="utf-8") as fh:
+        return str(json.load(fh)["ngspice"]["major"])
+
+
+def pinned_inputs(stage):
+    """The pinned model libraries and OSDI binaries beside the decks, after checking both pins."""
+    with open(PDK_ARTIFACT, encoding="utf-8") as fh:
+        artifact = json.load(fh)
+    with open(TOOLCHAIN, encoding="utf-8") as fh:
+        tool = json.load(fh)
+    pdk_root = os.environ.get("PDK_ROOT")
+    if not pdk_root:
+        raise SystemExit("set PDK_ROOT to the directory containing ihp-sg13g2/")
+    models = os.path.join(pdk_root, artifact["install_subtree"], "libs.tech/ngspice/models")
+    hashes = {**artifact["files"], **artifact["profiles"]["mixer"]["files"]}
+    os.makedirs(os.path.join(stage, "models"), exist_ok=True)
+    staged = []
+    for rel, digest in hashes.items():
+        src = os.path.join(pdk_root, artifact["install_subtree"], rel)
+        if not os.path.isfile(src) or sha256(src) != digest:
+            raise SystemExit(f"missing or mismatched PDK model file: {src}")
+        dst = os.path.join(stage, "models", os.path.basename(rel))
+        shutil.copyfile(src, dst)
+        staged.append({"name": f"models/{os.path.basename(rel)}", "kind": "library", "sha256": digest})
+    os.makedirs(os.path.join(stage, "osdi"), exist_ok=True)
+    for name, digest in tool["mixer_osdi"]["files"].items():
+        src = os.path.join(ROOT, ".tools/mixer-osdi", name)
+        if not os.path.isfile(src) or sha256(src) != digest:
+            raise SystemExit(f"missing or mismatched OSDI artifact: {src}")
+        shutil.copyfile(src, os.path.join(stage, "osdi", name))
+        staged.append({"name": f"osdi/{name}", "kind": "osdi", "sha256": digest})
+    return {"pdk": artifact["upstream"], "ngspice_major": tool["ngspice"]["major"], "files": staged}
+
+
+def render(args):
+    design = dut(args.dut)
+    stage = args.stage
+    if os.path.exists(stage):
+        raise SystemExit(f"{stage} exists: a stage is rendered once (give a new directory)")
+    os.makedirs(stage)
+    pins = pinned_inputs(stage)
+    with open(design.netlist_path, encoding="ascii") as fh:
+        netlist_text = fh.read()
+    shutil.copyfile(design.netlist_path, os.path.join(stage, "mixer.spice"))
+    decks = []
+    for point in points():
+        text, unit = op_deck(point, design)
+        decks.append((unit, text, OP_TIMEOUT_S))
+        # The fallback of the same point, run in the same job: its supply-ramp deck.
+        text, fid = ramp_deck(point, design)
+        decks.append((fid, text, RAMP_TIMEOUT_S))
+    nominal = NOMINAL
+    text, unit = op_deck(nominal, design, enabled=False, title="disabled, typical corner")
+    decks.append((unit, text, OP_TIMEOUT_S))
+    startup = []
+    if design.startup:
+        control, removed = without_startup(netlist_text)
+        with open(os.path.join(stage, "mixer-nostartup.spice"), "w", encoding="ascii") as fh:
+            fh.write(control)
+        for point in startup_points():
+            for with_startup in (True, False):
+                text, unit, labels = startup_deck(point, design, with_startup=with_startup)
+                decks.append((unit, text, STARTUP_TIMEOUT_S))
+                startup.append({"id": unit, "point": point_id(point), "with_startup": with_startup,
+                                "temp_c": point.temp_c, "vdd_v": point.vdd_v, "columns": ["scale"] + labels})
+        startup_control = {"removed_instances": removed,
+                           "sha256": "sha256:" + hashlib.sha256(control.encode("ascii")).hexdigest()}
+    else:
+        startup_control = None
+    request = {
+        "_comment": f"sg13g2-mixer {BENCH}: DC operating points of the {design.name} circuit over the PVT corner box "
+                    "(issue #273). Pre-composed decks; the pinned model libraries and OSDI binaries are shipped beside them.",
+        "backend": "batch",
+        "engine": "ngspice",
+        "engine_version": args.engine_version,
+        "models": {"pdk": PDK_VARIANT},
+        "decks": [{"id": unit, "deck": f"{unit}.cir", "outputs": [f"out/{unit}.dat"], "timeout_s": timeout}
+                  for unit, _, timeout in decks],
+        "options": {"max_workers": 8, "timeout_s": OP_TIMEOUT_S},
+    }
+    for unit, text, _ in decks:
+        with open(os.path.join(stage, f"{unit}.cir"), "w", encoding="ascii") as fh:
+            fh.write(text)
+    with open(os.path.join(stage, "request.json"), "w", encoding="utf-8") as fh:
+        json.dump(request, fh, indent=1)
+        fh.write("\n")
+    probes, labels = op_probes(design)
+    manifest = {
+        "schema": 1, "bench": BENCH, "kind": "simulated", "dut": design.name,
+        "netlist": {"path": os.path.relpath(design.netlist_path, ROOT).replace(os.sep, "/"),
+                    "sha256": "sha256:" + hashlib.sha256(netlist_text.encode("ascii")).hexdigest()},
+        "enable": {"port": design.enable_port, "on_v": design.enable_v},
+        "op_columns": ["scale"] + labels, "op_points": [point_id(p) for p in points()] + [f"off_{point_id(nominal)}"],
+        "fallback": "a supply-ramp deck per point (ramp_<id>), read only where the Newton op is non-finite or times out",
+        "startup": startup, "startup_control": startup_control, "pins": pins,
+        "engine_version": args.engine_version, "pinned_ngspice_major": pinned_major(),
+        "crosscheck_points": [point_id(p) for p in CROSSCHECK_POINTS],
+        "corner_box": {"mos": MOS_SECTIONS, "hbt": HBT_SECTIONS, "res": RES_SECTIONS, "cap": CAP_SECTIONS,
+                       "temperatures_c": list(TEMPERATURES_C), "supplies_v": list(SUPPLIES_V)},
+        "lo_common_mode_rule": LO_CM_RULE,
+        "command": f"klt sim <stage>/request.json -o <stage>/out --wait-for-capacity {WAIT_FOR_CAPACITY_S} --format json > <stage>/report.json",
+        "date": runner.record_date(),
+    }
+    with open(os.path.join(stage, "manifest.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=1)
+        fh.write("\n")
+    print(f"rendered {len(decks)} decks into {stage}")
+    return 0
+
+
+def read_dat(path):
+    with open(path, encoding="utf-8") as fh:
+        return [[float(token) for token in line.split()] for line in fh if line.strip() and not line.startswith("n")]
+
+
+def hbt_report(design, values):
+    hbts, flags = {}, []
+    for hbt in design.hbts:
+        vce, vbe, density = values[f"vce_{hbt.name}"], values[f"vbe_{hbt.name}"], values[f"icnx_{hbt.name}"]
+        gm, gmu = values[f"gm_{hbt.name}"], values[f"gmu_{hbt.name}"]
+        entry = {"nx": hbt.nx, "vce_v": vce, "vbe_v": vbe, "ic_nx_a": density}
+        faults = []
+        if not (MODEL_WINDOW["vce_v"][0] <= vce <= MODEL_WINDOW["vce_v"][1]
+                and MODEL_WINDOW["vbe_v"][0] <= vbe <= MODEL_WINDOW["vbe_v"][1]
+                and density < MODEL_WINDOW["ic_nx_max_a"] and MODEL_WINDOW["nx"][0] <= hbt.nx <= MODEL_WINDOW["nx"][1]):
+            faults.append("outside model validity")
+        if vce > VCE_RELIABILITY_V:
+            faults.append(f"above Vce reliability limit ({vce:.3f} V > 1.6 V)")
+        entry["faults"] = faults
+        entry["gbc_over_gm"] = gmu / gm if gm > 0 else None
+        hbts[hbt.name] = entry
+        flags.extend(f"{hbt.name}: {fault}" for fault in faults)
+    return hbts, flags
+
+
+def mos_report(design, values):
+    mos = {}
+    for device in design.moss:
+        vds, vdss, current = values[f"vds_{device.name}"], values[f"vdss_{device.name}"], values[f"id_{device.name}"]
+        mos[device.name] = {"instance": device.instance, "model": device.model,
+                            "vds_v": vds, "vdss_v": vdss, "id_a": current, "margin_v": vds - vdss,
+                            "saturated": vds > vdss}
+    return mos
+
+
+def op_record(unit, point, design, values, *, enabled=True):
+    mos = mos_report(design, values)
+    hbts, hbt_flags = hbt_report(design, values)
+    smallest = min(mos.items(), key=lambda item: item[1]["margin_v"])
+    failures = []
+    if enabled:
+        for name in ("tail", "bleed_p", "bleed_n"):
+            if not mos[name]["saturated"] or abs(mos[name]["id_a"]) <= 0:
+                failures.append(f"{name} lacks saturation headroom or drain current")
+        gm_currents = [hbts[name]["ic_nx_a"] * hbts[name]["nx"] for name in ("gm_p", "gm_n")]
+        if max(gm_currents) - min(gm_currents) > 0.01 * max(gm_currents):
+            failures.append("RF leg currents differ by more than 1%")
+        if abs(values["IF_P"] - values["IF_N"]) > 0.001:
+            failures.append("differential IF offset exceeds 1 mV")
+    return {
+        "id": unit, "mos": point.mos, "sections": {"hbt": HBT_SECTIONS[point.mos], "mos": MOS_SECTIONS[point.mos],
+                                                    "res": RES_SECTIONS[point.mos], "cap": CAP_SECTIONS[point.mos]},
+        "temp_c": point.temp_c, "vdd_v": point.vdd_v, "lo_common_mode_v": lo_common_mode_v(point.vdd_v),
+        "enable_v": values["enable"], "enabled": enabled,
+        "tail": {"id_a": mos["tail"]["id_a"], "vds_v": mos["tail"]["vds_v"], "vdss_v": mos["tail"]["vdss_v"],
+                 "margin_v": mos["tail"]["margin_v"]},
+        "bleed_p": {"id_a": mos["bleed_p"]["id_a"], "vsd_v": mos["bleed_p"]["vds_v"], "vdss_v": mos["bleed_p"]["vdss_v"],
+                    "margin_v": mos["bleed_p"]["margin_v"]},
+        "bleed_n": {"id_a": mos["bleed_n"]["id_a"], "vsd_v": mos["bleed_n"]["vds_v"], "vdss_v": mos["bleed_n"]["vdss_v"],
+                    "margin_v": mos["bleed_n"]["margin_v"]},
+        "smallest_mos_margin": {"device": smallest[0], "instance": smallest[1]["instance"],
+                                "margin_v": smallest[1]["margin_v"]},
+        "devices": mos, "hbt": hbts, "hbt_flags": hbt_flags,
+        "if_p_v": values["IF_P"], "if_n_v": values["IF_N"], "tail_node_v": values["tail"],
+        "bias_nodes": {node: values[node] for node in design.extra},
+        "supply_current_a": values["isupply"], "enable_current_a": values["ienable"],
+        "power_w": point.vdd_v * values["isupply"],
+        "model_window": {key: list(value) if isinstance(value, tuple) else value for key, value in MODEL_WINDOW.items()},
+        "vce_reliability_limit_v": VCE_RELIABILITY_V, "failures": failures,
+    }
+
+
+def startup_record(entry, design, rows, op_rows):
+    """Whether the enable step brought the core to its operating point; the whole trace is summarised."""
+    cols = entry["columns"]
+    wanted = {name: index for index, name in enumerate(cols)}
+    point = next(p for p in points() if point_id(p) == entry["point"])
+    op = op_rows.get(entry["point"])
+    final = rows[-1] if rows else None
+    out = {"id": entry["id"], "point": entry["point"], "with_startup": entry["with_startup"],
+           "temp_c": entry["temp_c"], "vdd_v": entry["vdd_v"], "enable_step_s": STARTUP_EN_STEP_S,
+           "tstop_s": rows[-1][0] if rows else None, "samples": len(rows), "tolerance": STARTUP_TOLERANCE}
+    if final is None or op is None:
+        out.update({"started": False, "reason": "no trace" if final is None else "no operating point at this corner"})
+        return out
+    def read(row, key):
+        return row[wanted[key]]
+    out["final"] = {"ng_tail_v": read(final, "ng_tail"), "pg_v": read(final, "pg"), "tail_node_v": read(final, "tail"),
+                    "if_p_v": read(final, "IF_P"), "if_n_v": read(final, "IF_N"), "supply_current_a": read(final, "isupply")}
+    out["op_point"] = {"ng_tail_v": op["bias_nodes"].get("ng_tail"), "pg_v": op["bias_nodes"].get("pg"),
+                       "tail_id_a": op["tail"]["id_a"], "bleed_p_id_a": op["bleed_p"]["id_a"],
+                       "bleed_n_id_a": op["bleed_n"]["id_a"], "supply_current_a": op["supply_current_a"]}
+    errors = {name: abs(read(final, name) - out["op_point"][f"{name}_v"]) for name in ("ng_tail", "pg")
+              if out["op_point"][f"{name}_v"] is not None}
+    current_error = abs(read(final, "isupply") - op["supply_current_a"]) / abs(op["supply_current_a"])
+    out["gate_voltage_error_v"] = errors
+    out["supply_current_relative_error"] = current_error
+    out["tolerances"] = {"gate_voltage_v": STARTUP_VOLTAGE_TOLERANCE_V, "supply_current": STARTUP_TOLERANCE}
+    out["started"] = (max(errors.values(), default=0.0) <= STARTUP_VOLTAGE_TOLERANCE_V
+                      and current_error <= STARTUP_TOLERANCE)
+    before = [row for row in rows if row[0] <= STARTUP_EN_STEP_S]
+    out["before_step"] = {"ng_tail_v": read(before[-1], "ng_tail"), "pg_v": read(before[-1], "pg"),
+                          "supply_current_a": read(before[-1], "isupply")} if before else None
+    out["trace"] = [{"t_s": row[0], **{name: row[wanted[name]] for name in ("ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply")}}
+                    for row in rows[::max(1, len(rows) // 200)] + [rows[-1]]]
+    return out
+
+
+def parse_point_id(point_id_):
+    mos, temp, millivolt = point_id_.split("_")
+    return Point(mos, int(temp.rstrip("c")), int(millivolt.rstrip("mv")) / 1000.0)
+
+
+def fallback(args):
+    """Render the supply-ramp decks of the listed points into the rendered stage, as ``request-fallback.json``."""
+    stage = args.stage
+    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
+        request = json.load(fh)
+    design = dut(manifest["dut"])
+    decks = []
+    for pid in args.points.split(","):
+        text, fid = ramp_deck(parse_point_id(pid), design)
+        with open(os.path.join(stage, f"{fid}.cir"), "w", encoding="ascii") as fh:
+            fh.write(text)
+        decks.append({"id": fid, "deck": f"{fid}.cir", "outputs": [f"out/{fid}.dat"], "timeout_s": RAMP_TIMEOUT_S})
+    request["decks"] = decks
+    with open(os.path.join(stage, "request-fallback.json"), "w", encoding="utf-8") as fh:
+        json.dump(request, fh, indent=1)
+        fh.write("\n")
+    print(f"rendered {len(decks)} supply-ramp decks into {stage}; run: klt sim {stage}/request-fallback.json "
+          f"-o {stage}/out-fallback --wait-for-capacity {WAIT_FOR_CAPACITY_S} --format json > {stage}/report-fallback.json")
+    return 0
+
+
+def followup(args):
+    """A second request from a rendered stage: the named decks again (``request-<tag>.json``).
+
+    Used when a first job lost decks to a timeout on the fleet's engine: the op decks of the
+    lost points at a longer timeout, their supply-ramp fallbacks, and the start-up decks.
+    """
+    stage, tag = args.stage, args.tag
+    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
+        request = json.load(fh)
+    design = dut(manifest["dut"])
+    by_id = {d["id"]: d for d in request["decks"]}
+    decks = []
+    for did in args.decks.split(","):
+        if did not in by_id:
+            raise SystemExit(f"{did} is not a deck of {stage}")
+        decks.append(dict(by_id[did]))
+        if did.startswith(("ramp_", "su")):
+            text = (ramp_deck(parse_point_id(did[5:]), design)[0] if did.startswith("ramp_")
+                    else startup_deck(parse_point_id(did.split("_", 1)[1]), design,
+                                      with_startup=not did.startswith("sunone_"))[0])
+            with open(os.path.join(stage, f"{did}.cir"), "w", encoding="ascii") as fh:
+                fh.write(text)
+    if args.timeout_s:
+        for deck in decks:
+            deck["timeout_s"] = args.timeout_s
+    request["decks"] = decks
+    path = os.path.join(stage, f"request-{tag}.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(request, fh, indent=1)
+        fh.write("\n")
+    print(f"rendered {len(decks)} decks into {stage}/{os.path.basename(path)}; run: klt sim {path} "
+          f"-o {stage}/out-{tag} --wait-for-capacity {WAIT_FOR_CAPACITY_S} --format json > {stage}/report-{tag}.json")
+    return 0
+
+
+def ramp_result(stage, fid, design, point, labels):
+    """The settled operating point of one supply-ramp deck: the last row, when the trace has settled."""
+    path = unit_file(stage, fid, f"{fid}.dat")
+    if path is None:
+        return None
+    rows = [row for row in read_dat(path) if len(row) == len(labels) + 1]
+    if len(rows) < 2:
+        return None
+    last, before = rows[-1], rows[-2]
+    settled = all(abs(a - b) <= 1e-3 * max(abs(b), 1e-12) or abs(a - b) < 1e-9 for a, b in zip(before[1:], last[1:]))
+    if not all(_finite(v) for v in last):
+        return {"id": fid, "settled": False, "reason": "non-finite state"}
+    values = dict(zip(labels, last[1:]))
+    record = op_record(point_id(point), point, design, values)
+    record.update({"method": "supply-ramp transient (Newton op did not converge)", "deck": fid, "settled": settled,
+                   "ramp_s": RAMP_S, "tstop_s": last[0], "samples": len(rows)})
+    return record
+
+
+def unit_file(stage, unit_id, name):
+    """``<stage>/<out-dir>/<unit>/out/<name>``: the latest follow-up's output directory wins, then the first run's."""
+    for out in sorted((d for d in os.listdir(stage) if d == "out" or d.startswith("out-")), reverse=True):
+        path = os.path.join(stage, out, unit_id, "out", name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _finite(value):
+    return value == value and abs(value) != float("inf")
+
+
+def crosscheck(args):
+    """Re-run three points of the fleet grid on the pinned ngspice, locally, and record the difference."""
+    stage = args.stage
+    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
+        request = json.load(fh)
+    ids = manifest["crosscheck_points"]
+    request.update({"backend": "local", "engine_version": pinned_major(),
+                    "decks": [d for d in request["decks"] if d["id"] in ids],
+                    "options": {"ngspice_binary": os.path.abspath(os.environ.get("NGSPICE", "ngspice"))}})
+    path = os.path.join(stage, "request-crosscheck.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(request, fh, indent=1)
+        fh.write("\n")
+    report = os.path.join(stage, "report-crosscheck.json")
+    with open(report, "w", encoding="utf-8") as out:
+        proc = subprocess.run(["klt", "sim", path, "-o", os.path.join(stage, "out-crosscheck"), "--backend", "local",
+                               "--format", "json"], stdout=out, stderr=subprocess.PIPE, text=True)
+    if proc.returncode:
+        raise SystemExit(proc.stderr.strip() or f"klt sim crosscheck exited {proc.returncode}")
+    args.report, args.record = report, os.path.join(stage, "crosscheck.json")
+    args.tag = "crosscheck"
+    parse(args, quiet=True)
+    return 0
+
+
+def parse(args, quiet=False):
+    stage = args.stage
+    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    reports = []
+    for path in args.report.split(","):
+        with open(path, encoding="utf-8") as fh:
+            reports.append(json.load(fh))
+    report = reports[-1]
+    design = dut(manifest["dut"])
+    labels = manifest["op_columns"][1:]            # the first wrdata column is the scale
+    by_point = {point_id(p): p for p in points()}
+    units = {}
+    for part in reports:                            # a later report (a follow-up request) overrides a unit
+        units.update({unit["id"]: unit for unit in part.get("units", [])})
+    outdir = os.path.join(stage, "out")
+    rows, missing = {}, []
+    for unit_id in manifest["op_points"]:
+        point = by_point.get(unit_id[4:] if unit_id.startswith("off_") else unit_id, NOMINAL)
+        unit = units.get(unit_id)
+        dat = unit_file(stage, unit_id, f"{unit_id}.dat")
+        data = read_dat(dat) if unit is not None and unit.get("status") == "pass" and dat else []
+        if len(data) != 1 or len(data[0]) != len(labels) + 1 or not all(map(_finite, data[0])):
+            # No Newton operating point: a supply-ramp deck of the same point, if one was run.
+            fid = ramp_id(unit_id)
+            ramped = ramp_result(stage, fid, design, point, labels) if not unit_id.startswith("off_") else None
+            if ramped is not None:
+                rows[unit_id] = ramped
+                continue
+            missing.append({"id": unit_id, "status": unit.get("status") if unit else "not in report",
+                            "diagnostics": unit.get("diagnostics") if unit else None,
+                            "note": "no Newton operating point and no settled supply-ramp fallback"})
+            continue
+        values = dict(zip(labels, data[0][1:]))
+        enabled = not unit_id.startswith("off_")
+        rows[unit_id] = op_record(unit_id, point, design, values, enabled=enabled)
+    enabled_rows = [rows[p] for p in manifest["op_points"] if p in rows and rows[p]["enabled"]]
+    startup = []
+    for entry in manifest["startup"]:
+        dat = unit_file(stage, entry["id"], f"{entry['id']}.dat")
+        op_rows = {point_id(p): rows[point_id(p)] for p in points() if point_id(p) in rows}
+        trace = read_dat(dat) if dat else []
+        if trace and len(trace[0]) != len(entry["columns"]):
+            trace = []
+        item = startup_record(entry, design, trace, op_rows)
+        unit = units.get(entry["id"], {})
+        item["unit_status"] = unit.get("status")
+        startup.append(item)
+    environment = report.get("environment", {})
+    fleet = []
+    for part, path in zip(reports, args.report.split(",")):
+        fleet.append({"report": os.path.basename(path.strip()),
+                      "job_id": (part.get("environment", {}).get("remote") or {}).get("job_id"),
+                      "status": part.get("status"), "units": part.get("unit_count")})
+    record = {
+        "schema": 1, "bench": BENCH, "kind": "simulated", "issue": 273,
+        "check": f"DC operating points of the {design.name} circuit over the PVT corner box (45 points)",
+        "row_claim": "none: DC readings over the corner box; no row is claimed met",
+        "dut": design.name, "netlist": manifest["netlist"], "enable": manifest["enable"],
+        "corner_box": manifest["corner_box"], "lo_common_mode_rule": manifest["lo_common_mode_rule"],
+        "model_window": {key: list(value) if isinstance(value, tuple) else value for key, value in MODEL_WINDOW.items()},
+        "pins": manifest["pins"],
+        "environment": {"engine": environment.get("engine"), "engine_version": environment.get("engine_version"),
+                        "klt_version": environment.get("klt_version"), "max_workers": environment.get("max_workers"),
+                        "remote": environment.get("remote"), "fleet_jobs": fleet},
+        "points": [rows[p] for p in manifest["op_points"] if p in rows and rows[p]["enabled"]],
+        "disabled": rows.get(f"off_{point_id(NOMINAL)}"),
+        "startup": startup, "startup_control": manifest["startup_control"],
+        "engine_note": (f"the grid ran on ngspice {environment.get('engine_version')} (the fleet's image); "
+                        f"sim/toolchain.json pins {manifest['pinned_ngspice_major']}, which the fleet does not publish. "
+                        "The pinned model libraries and OSDI binaries were shipped beside the decks."),
+        "crosscheck": crosscheck_block(stage, rows, design),
+        "missing_points": missing,
+        "klt_report_status": report.get("status"), "klt_report_error": report.get("error"),
+        "command": manifest["command"], "date": runner.record_date(),
+    }
+    path = args.record or os.path.join(HERE, "records", f"{datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H%M%S%fZ')}-{BENCH}-{design.name}.json")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(record, fh, indent=1)
+        fh.write("\n")
+    if not quiet:
+        print(summary(record))
+        print(f"record: {path}")
+    return 0 if not missing else 1
+
+
+def crosscheck_block(stage, rows, design):
+    """Fleet vs pinned-engine readings at the three crosscheck points, when the local rerun exists."""
+    path = os.path.join(stage, "crosscheck.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        local = json.load(fh)
+    out = {"local_engine_version": local["environment"]["engine_version"], "points": []}
+    for point in local["points"]:
+        fleet = rows.get(point["id"])
+        if fleet is None:
+            continue
+        entry = {"id": point["id"]}
+        for key in ("tail", "bleed_p", "bleed_n"):
+            a, b = fleet[key]["id_a"], point[key]["id_a"]
+            entry[key] = {"fleet_a": a, "pinned_a": b, "relative": (a - b) / b if b else None}
+        entry["smallest_margin_v"] = {"fleet": fleet["smallest_mos_margin"]["margin_v"],
+                                      "pinned": point["smallest_mos_margin"]["margin_v"]}
+        out["points"].append(entry)
+    out["max_relative_current_difference"] = max(
+        (abs(entry[key]["relative"] or 0) for entry in out["points"] for key in ("tail", "bleed_p", "bleed_n")),
+        default=None)
+    return out
+
+
+def summary(record):
+    pts = record["points"]
+    if not pts:
+        return "no operating point collected"
+    def rng(key, sub=None):
+        vals = [p[key][sub] if sub else p[key] for p in pts]
+        return f"{min(vals) * 1e3:.3f}-{max(vals) * 1e3:.3f} mA"
+    worst = min(pts, key=lambda p: p["smallest_mos_margin"]["margin_v"])
+    power = [p["power_w"] for p in pts]
+    nominal = next((p for p in pts if p["mos"] == "tt" and p["temp_c"] == 27 and p["vdd_v"] == 1.80), None)
+    line = (f"{BENCH} {record['dut']} (simulated, {len(pts)} points): tail {rng('tail', 'id_a')}, "
+            f"bleed_p {rng('bleed_p', 'id_a')}, bleed_n {rng('bleed_n', 'id_a')}; "
+            f"smallest MOS margin {worst['smallest_mos_margin']['margin_v'] * 1e3:.1f} mV at {worst['id']} "
+            f"({worst['smallest_mos_margin']['device']}); power {min(power) * 1e3:.3f}-{max(power) * 1e3:.3f} mW")
+    if nominal:
+        line += (f"; nominal tail {nominal['tail']['id_a'] * 1e3:.3f} mA, bleeds "
+                 f"{nominal['bleed_p']['id_a'] * 1e3:.3f}/{nominal['bleed_n']['id_a'] * 1e3:.3f} mA, "
+                 f"{nominal['power_w'] * 1e3:.3f} mW")
+    return line
+
+
+def table(record):
+    """The 45-point table of the issue's first acceptance criterion, as Markdown."""
+    lines = ["| MOS set | T (°C) | VDD (V) | I_tail (mA) | I_bleed,p (mA) | I_bleed,n (mA) | Smallest MOS margin (mV) | ISupply (mA) | P (mW) | HBT flags |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    for p in record["points"]:
+        flags = sorted({flag.split(": ", 1)[1].split(" (")[0] for flag in p["hbt_flags"]})
+        margin = p["smallest_mos_margin"]
+        lines.append(f"| {p['mos']} | {p['temp_c']} | {p['vdd_v']:.2f} | {p['tail']['id_a'] * 1e3:.3f} | "
+                     f"{p['bleed_p']['id_a'] * 1e3:.3f} | {p['bleed_n']['id_a'] * 1e3:.3f} | "
+                     f"{margin['margin_v'] * 1e3:.0f} ({margin['device']}) | {p['supply_current_a'] * 1e3:.3f} | "
+                     f"{p['power_w'] * 1e3:.2f} | {'; '.join(flags) or '—'} |")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--dut", choices=("fixed", "bias"), required=True)
+    d = sub.add_parser("dump-deck", parents=[common])
+    d.add_argument("point", help="a point id, e.g. ss_-040c_1620mv")
+    r = sub.add_parser("render", parents=[common])
+    r.add_argument("--stage", required=True)
+    r.add_argument("--engine-version", default=pinned_major(),
+                   help="the ngspice major the fleet must run (default: the pin; the fleet publishes 47)")
+    p = sub.add_parser("parse", parents=[common])
+    p.add_argument("--stage", required=True)
+    p.add_argument("--report", required=True)
+    p.add_argument("--record", help="output path (default: new UTC-stamped evidence record)")
+    u = sub.add_parser("followup", parents=[common])
+    u.add_argument("--stage", required=True)
+    u.add_argument("--decks", required=True, help="comma-separated deck ids to run again")
+    u.add_argument("--tag", required=True, help="names request-<tag>.json and the out-<tag> directory")
+    u.add_argument("--timeout-s", type=float, help="per-unit timeout for every deck of the follow-up")
+    f = sub.add_parser("fallback", parents=[common])
+    f.add_argument("--stage", required=True)
+    f.add_argument("--points", required=True, help="comma-separated point ids whose op did not converge")
+    c = sub.add_parser("crosscheck", parents=[common])
+    c.add_argument("--stage", required=True)
+    t = sub.add_parser("table")
+    t.add_argument("record", help="an evidence record")
+    args = ap.parse_args(argv)
+    if args.command == "table":
+        with open(args.record, encoding="utf-8") as fh:
+            sys.stdout.write(table(json.load(fh)) + "\n")
+        return 0
+    design = dut(args.dut)
+    if args.command == "dump-deck":
+        mos, temp, millivolt = args.point.split("_")
+        point = Point(mos, int(temp.rstrip("c")), int(millivolt.rstrip("mv")) / 1000.0)
+        sys.stdout.write(op_deck(point, design)[0])
+        return 0
+    args.dut = design.name
+    if args.command == "render":
+        return render(args)
+    if args.command == "crosscheck":
+        return crosscheck(args)
+    if args.command == "fallback":
+        return fallback(args)
+    if args.command == "followup":
+        return followup(args)
+    return parse(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
