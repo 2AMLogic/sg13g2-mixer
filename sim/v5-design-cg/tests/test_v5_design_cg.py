@@ -106,7 +106,7 @@ class DeckTests(unittest.TestCase):
         for line in ("Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer",
                      "Rload IF_P IF_N 1k", "Cload IF_P IF_N 2p", "rsrf srcrf RF 50",
                      "rlop lop LO_P 50", "rlon lon LO_N 50", "Vsupply VDD 0 1.8",
-                     "Venable EN 0 1.8", ".temp 27", ".include mixer.spice",
+                     "Venable EN VDD 0", ".temp 27", ".include mixer.spice",
                      ".lib models/cornerHBT.lib hbt_typ", ".lib models/cornerMOSlv.lib mos_tt",
                      ".lib models/cornerRES.lib res_typ", ".lib models/cornerCAP.lib cap_typ",
                      "vrf srcrf 0 SIN(0 6.32455532m 2.44140625g)",
@@ -140,7 +140,7 @@ class DeckTests(unittest.TestCase):
                     enabled = bench.compose_deck(dbm, dt, samples)
                     disabled = bench.compose_deck(dbm, dt, samples, enable_v=0)
                     self.assertIn("Venable EN 0 0\n", disabled)
-                    self.assertEqual(disabled, enabled.replace("Venable EN 0 1.8\n", "Venable EN 0 0\n"))
+                    self.assertEqual(disabled, enabled.replace("Venable EN VDD 0\n", "Venable EN 0 0\n"))
 
     def test_render_inputs_replace_their_own_cards_and_nothing_else(self):
         """``source_lines``, ``header`` and ``options`` land where V5 renders its own cards;
@@ -154,7 +154,7 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(rendered[at - 1:at + 2], [".include mixer.spice", ".options reltol=1e-4", ".temp 27"])
         at = rendered.index("vrf1 a b SIN(0 1 2g)")
         self.assertEqual(rendered[at - 1:at + 3],
-                         ["Venable EN 0 1.8", "vrf1 a b SIN(0 1 2g)", "vrf2 b 0 SIN(0 1 3g)", "rsrf srcrf RF 50"])
+                         ["Venable EN VDD 0", "vrf1 a b SIN(0 1 2g)", "vrf2 b 0 SIN(0 1 3g)", "rsrf srcrf RF 50"])
 
         def rest(lines):
             return [line for line in lines[lines.index(first_lib):] if not line.startswith(("vrf", ".options"))]
@@ -219,7 +219,7 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(record["dut"], "design/mixer.spice sg13g2_mixer: 2 x npn13G2 Nx=8 (RF pair), "
                         "4 x npn13G2 Nx=1 (switching quad), "
                         + ", ".join(f"{count} x {model} ({generate.ROLES[model]})"
-                                    for model, count in (("sg13_lv_nmos", 6), ("sg13_lv_pmos", 8)))
+                                    for model, count in (("sg13_lv_nmos", 5), ("sg13_lv_pmos", 5)))
                         + ", rppd, cap_cmim")
         self.assertEqual(record["protocol"]["ports"]["enable"],
                          "EN 1.8 V (logic level; the on-chip bias sets the gate voltages)")

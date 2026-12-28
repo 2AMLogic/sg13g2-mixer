@@ -32,7 +32,7 @@ named (every analog MOS device of the cell, the bias reference's included),
 every HBT's `Vce`, `Vbe`, `Ic/Nx` with the npn13G2 window flags (`Vce` outside
 0.4–2.0 V, `Vbe` outside 0.65–0.96 V, `Ic/Nx` at or above 3 mA) and the
 1.6 V `Vce` reliability limit, the supply current, the enable input current
-and the DC power. Failures are recorded, not raised: a point that loses
+and their combined DC power (`VDD × I_VDD + EN × I_EN`). Failures are recorded, not raised: a point that loses
 saturation margin or balance appears in the table with its failure.
 
 **Fallback.** A Newton `op` does not converge at every point (two on the fixed circuit:
@@ -55,13 +55,19 @@ readings are endpoint values whose settling was not tested. The transient
 ngspice 46, `mos_ss` 27 °C 1.80 V), so it is excluded from the settling test
 and a ramp row carries `gbc_over_gm: null`.
 
-`crosscheck`, `parse`, `fallback`, `followup` and `verify` (which `run.sh run`
-calls before submitting) refuse a stage whose circuit, models or OSDI binaries
-do not match the manifest's SHA-256, or whose decks include another circuit.
-Collection requires each unit's include digests (report row or `unit.json`) and
-holds them to the exact expected set; a unit without them is refused. It also
-holds the run's own copies, and each output to the digest in `unit.json` where
-the run has one.
+Render writes the SHA-256 of each operating-point, ramp and start-up deck
+under its point ID. Submission, follow-ups and collection check this mapping,
+the circuit and all pinned dependencies. Re-render a legacy stage to obtain
+the mapping. Follow-ups select the original, verified decks.
+
+Each successful unit needs a report-bound output digest and the exact included
+circuit, model and OSDI hashes. When KLT provides a completion file, its engine,
+deck, result and output digest must agree with the report and the collected
+bytes. Older local KLT versions put the digest only in `unit.json`. The local
+cross-check launches into a fresh output directory, preserves KLT's original
+stdout in `klt-crosscheck.json`, and records the completion digests beside the
+report rows before collection. A fleet row with a null output digest cannot
+supply new evidence.
 
 The first fleet jobs lost their ramp and start-up decks to the per-unit
 timeout — they began with an `op` of the all-zero or disabled state, which
@@ -74,15 +80,15 @@ supply, `EN` steps from 0 V to VDD at 2 µs and the trace runs to 12 µs. The
 deck runs no `op`: with `uic` every node starts at zero and the circuit
 settles into its disabled state — the reference's zero-current state — inside
 the first 2 µs, and the "before the step" reading is the sample at 2 µs. It
-is run on the netlist and on a copy without its start-up path (the three
-`Xsu_*` instances and their comment removed). The trace carries the bias's own outputs (both
+is run on the netlist and on a copy without its start-up path (the
+`Xsu_link` resistor removed). The trace carries the bias's own outputs (both
 gate nodes), the tail node, the IF pins and the supply current; PSP's `ide` is
 not a live transient quantity and is not read. The last sample at or before
 the enable edge must show the disabled gates, with `ng_tail` within 10 mV
 of ground and `pg` within 10 mV of VDD. The enabled reference at that
 corner must draw more than 1 µA in the tail and each bleed branch, with
 both gates driven away from their disabled rails. The nominal disabled
-readings are 40 nA in the tail and 0.11 nA in each bleed.
+readings are 49.1 nA in the tail and 0.134 nA in each bleed.
 
 With those preconditions, the circuit has started if each final gate
 voltage is within 10 mV of the reference and supply current is within 5%.
@@ -118,8 +124,7 @@ using only that report's output directory. The parser requires a `batch`
 report for the grid and a `local` report for the pinned-engine comparison,
 even when their engine versions match. For each reading it checks the
 staged deck and any collected deck copy against the report's `deck_sha256`.
-The record identifies the report and output by hash. The parser also verifies
-the output hash when the report supplies one. Each run needs
+The record identifies the report and output by hash. Collection requires a matching output hash from the selected report. Each run needs
 its own output directory and its own files. Byte-identical readings from
 independent runs are valid.
 
@@ -137,6 +142,17 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 `python3 -m unittest discover -s sim/dc-pvt/tests -v` (`render` needs `PDK_ROOT`).
 
 ## Recorded runs
+
+The revised circuit's pinned ngspice 46 cross-check reads 4.703 mA at
+the nominal point, 2.923 mA at slow/cold/1.62 V and 2.494 mA at
+fast/hot/1.98 V. Total DC power is 9.796, 5.697 and 6.762 mW respectively.
+The fast/hot bleed devices miss saturation by 507 mV. The paired archives
+contain the three rendered decks, raw KLT report, report with output hashes,
+completion metadata and output bytes. [Revised bias](records/2026-12-28T2054Z-crosscheck-bias.json) ·
+[Fixed control](records/2026-12-28T2054Z-crosscheck-fixed.json) ·
+[Disabled and cold-start checks](records/2026-12-28T2100Z-bias-enable.json)
+
+### Earlier bias circuit and fleet comparison
 
 The first grids ran as `klt sim` deck-list jobs on the fleet's ngspice 47
 with the pinned models and OSDI binaries. Each archive keeps the decks,

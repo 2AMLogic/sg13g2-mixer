@@ -149,7 +149,7 @@ def dut(name):
     hbts = [Hbt(*hbt) for hbt in generate.HBTS]
     moss = [Mos(*mos) for mos in generate.MOSS]
     return Dut("bias", DESIGN_NETLIST, generate.ENABLE_PORT, None, hbts, moss, True,
-               ("ng_tail", "pg", "enb", "su"))
+               ("ng_tail", "pg", "enb", "en_lo", "en_hi", "dn", "dp"))
 
 
 def ports(design):
@@ -416,7 +416,8 @@ def render(args):
         fh.write("\n")
     probes, labels = op_probes(design)
     manifest = {
-        "schema": 1, "bench": BENCH, "kind": "simulated", "dut": design.name,
+        "schema": 2, "bench": BENCH, "kind": "simulated", "dut": design.name,
+        "deck_sha256": {unit: hashlib.sha256(text.encode("ascii")).hexdigest() for unit, text, _ in decks},
         "netlist": {"path": os.path.relpath(design.netlist_path, ROOT).replace(os.sep, "/"),
                     "sha256": "sha256:" + hashlib.sha256(netlist_text.encode("ascii")).hexdigest()},
         "enable": {"port": design.enable_port, "on_v": design.fixed_enable_v,
@@ -500,7 +501,8 @@ def op_record(unit, point, design, values, *, enabled=True):
         "if_p_v": values["IF_P"], "if_n_v": values["IF_N"], "tail_node_v": values["tail"],
         "bias_nodes": {node: values[node] for node in design.extra},
         "supply_current_a": values["isupply"], "enable_current_a": values["ienable"],
-        "power_w": point.vdd_v * values["isupply"],
+        # The external logic driver also supplies the on-chip level dividers.
+        "power_w": point.vdd_v * values["isupply"] + values["enable"] * values["ienable"],
         "model_window": {key: list(value) if isinstance(value, tuple) else value for key, value in MODEL_WINDOW.items()},
         "vce_reliability_limit_v": VCE_RELIABILITY_V, "failures": failures,
     }
@@ -566,13 +568,13 @@ def fallback(args):
     with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
         request = json.load(fh)
     verify_stage(manifest, stage)
-    design = dut(manifest["dut"])
+    by_id = {d["id"]: d for d in request["decks"]}
     decks = []
     for pid in args.points.split(","):
-        text, fid = ramp_deck(parse_point_id(pid), design)
-        with open(os.path.join(stage, f"{fid}.cir"), "w", encoding="ascii") as fh:
-            fh.write(text)
-        decks.append({"id": fid, "deck": f"{fid}.cir", "outputs": [f"out/{fid}.dat"], "timeout_s": RAMP_TIMEOUT_S})
+        fid = ramp_id(pid)
+        if fid not in by_id:
+            raise SystemExit(f"{fid} is not a deck of {stage}")
+        decks.append(by_id[fid])
     request["decks"] = decks
     with open(os.path.join(stage, "request-fallback.json"), "w", encoding="utf-8") as fh:
         json.dump(request, fh, indent=1)
@@ -594,19 +596,12 @@ def followup(args):
     with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
         request = json.load(fh)
     verify_stage(manifest, stage)
-    design = dut(manifest["dut"])
     by_id = {d["id"]: d for d in request["decks"]}
     decks = []
     for did in args.decks.split(","):
         if did not in by_id:
             raise SystemExit(f"{did} is not a deck of {stage}")
         decks.append(dict(by_id[did]))
-        if did.startswith(("ramp_", "su")):
-            text = (ramp_deck(parse_point_id(did[5:]), design)[0] if did.startswith("ramp_")
-                    else startup_deck(parse_point_id(did.split("_", 1)[1]), design,
-                                      with_startup=not did.startswith("sunone_"))[0])
-            with open(os.path.join(stage, f"{did}.cir"), "w", encoding="ascii") as fh:
-                fh.write(text)
     if args.timeout_s:
         for deck in decks:
             deck["timeout_s"] = args.timeout_s
@@ -652,13 +647,23 @@ def verify_stage(manifest, stage):
         path = os.path.join(stage, name)
         if not os.path.isfile(path) or sha256(path) != digest:
             raise SystemExit(f"{stage}: staged {name} is missing or does not match the manifest sha256")
-    for deck in sorted(os.listdir(stage)):
-        if not deck.endswith(".cir"):
-            continue
-        with open(os.path.join(stage, deck), encoding="ascii") as fh:
-            included = [line.split()[1:] for line in fh if line.lower().startswith((".include", ".inc "))]
-        if any(names_ != [unit_netlist(deck[:-4])] for names_ in included):
-            raise SystemExit(f"{stage}: {deck} does not include {unit_netlist(deck[:-4])}")
+    decks = manifest.get("deck_sha256")
+    if not decks:
+        raise SystemExit(f"{stage}: no render-time deck hashes; render a fresh stage")
+    request = load_json(os.path.join(stage, "request.json"))["decks"]
+    if (len(request) != len(decks) or {row["id"] for row in request} != set(decks)
+            or any(row["deck"] != f"{row['id']}.cir" or row["outputs"] != [f"out/{row['id']}.dat"]
+                   for row in request)):
+        raise SystemExit(f"{stage}: request deck IDs, paths or outputs differ from the rendered stage")
+    for unit, digest in decks.items():
+        path = os.path.join(stage, f"{unit}.cir")
+        if not os.path.isfile(path) or sha256(path) != digest:
+            raise SystemExit(f"{stage}: {unit}.cir does not match its render-time deck_sha256")
+        with open(path, encoding="ascii") as fh:
+            includes = [fields[1:] for line in fh if (fields := line.split())
+                        and fields[0].lower() in (".inc", ".include")]
+        if includes != [[unit_netlist(unit)]]:
+            raise SystemExit(f"{stage}: {unit}.cir must include only {unit_netlist(unit)}")
     return expected
 
 
@@ -671,6 +676,7 @@ class RunCollection:
     def __init__(self, stage, manifest):
         self.stage = stage
         self.expected = verify_stage(manifest, stage)
+        self.decks = manifest["deck_sha256"]
         self.output_dirs = set()
         self.output_files = {}
 
@@ -717,15 +723,20 @@ class RunCollection:
             return [], None
         deck_name = f"{unit_id}.cir"
         deck_path = os.path.join(self.stage, deck_name)
-        if (unit.get("deck") != deck_name or not os.path.isfile(deck_path)
-                or unit.get("deck_sha256") != sha256(deck_path)):
+        if (unit.get("deck") != deck_name or unit_id not in self.decks
+                or unit.get("deck_sha256") != self.decks[unit_id] or not os.path.isfile(deck_path)
+                or sha256(deck_path) != self.decks[unit_id]):
             raise SystemExit(f"{run.name}: {unit_id} deck_sha256 does not match staged {deck_name}")
 
         unit_dir = os.path.join(run.outdir, unit_id)
         collected_deck = os.path.join(unit_dir, deck_name)
         if os.path.isfile(collected_deck) and sha256(collected_deck) != unit["deck_sha256"]:
             raise SystemExit(f"{run.name}: {unit_id} deck_sha256 does not match collected {deck_name}")
-        completion = self.check_run_inputs(unit, unit_id, unit_dir, f"{run.name}: {unit_id}")
+        label = f"{run.name}: {unit_id}"
+        version = str(run.report["environment"]["engine_version"])
+        if str(unit.get("engine_version")) != version:
+            raise SystemExit(f"{label} unit engine_version differs from report")
+        completion = self.check_run_inputs(unit, unit_id, unit_dir, label)
         path = os.path.join(unit_dir, output)
         try:
             with open(path, "rb") as fh:
@@ -737,7 +748,9 @@ class RunCollection:
                 payload = fh.read()
             digest = hashlib.sha256(payload).hexdigest()
             expected = (unit.get("output_sha256") or {}).get(output)
-            if expected and digest != expected:
+            if not expected:
+                raise SystemExit(f"{label} reports no output digest binding {output} to this run")
+            if digest != expected:
                 return [], None
             recorded = (completion.get("output_sha256") or {}).get(output)
             if recorded and digest != recorded:
@@ -761,10 +774,8 @@ class RunCollection:
         others = {"mixer.spice", "mixer-nostartup.spice"} - {netlist}
         wanted = {name: digest for name, digest in self.expected.items() if name not in others}
         record = os.path.join(unit_dir, "unit.json")
-        completion = load_json(record) if os.path.isfile(record) else {}
-        key = completion.get("key", {})
-        if key.get("deck_sha256") not in (None, unit["deck_sha256"]):
-            raise SystemExit(f"{label} unit.json records a different deck_sha256")
+        completion = load_json(record) if os.path.isfile(record) else None
+        key = completion.get("key", {}) if completion is not None else {}
         for name, digest in self.expected.items():
             copy = os.path.join(unit_dir, name)
             if os.path.isfile(copy) and sha256(copy) != digest:
@@ -780,7 +791,17 @@ class RunCollection:
             differing = sorted(name for name in {*found, *wanted} if found.get(name) != wanted.get(name))
             if differing:
                 raise SystemExit(f"{label} included files do not match the manifest: {', '.join(differing)}")
-        return completion
+        if completion is not None:
+            result = completion.get("result", {})
+            version = str(unit["engine_version"])
+            if (str(key.get("engine_version")) != version or key.get("engine") != "ngspice"
+                    or str(result.get("engine_version")) != version):
+                raise SystemExit(f"{label} unit.json engine differs from report")
+            fields = ("id", "deck", "deck_sha256", "status", "exit_code", "timed_out", "duration_s", "outputs")
+            if (key.get("deck_sha256") != unit["deck_sha256"]
+                    or any(field not in result or result[field] != unit.get(field) for field in fields)):
+                raise SystemExit(f"{label} unit.json result differs from the reported run")
+        return completion or {}
 
     def collect(self, manifest, runs, *, op_ids=None):
         """Assemble one grid, or just the requested independent cross-check points."""
@@ -862,11 +883,11 @@ def crosscheck(args):
     manifest = stage_manifest(args)
     request = load_json(os.path.join(stage, "request.json"))
     ids = manifest["crosscheck_points"]
+    verify_stage(manifest, stage)
     binary = shutil.which(os.environ.get("NGSPICE", "ngspice"))
     if binary is None:
         raise SystemExit("ngspice executable not found; set NGSPICE or put the pinned binary on PATH")
     runner.require_pinned_ngspice(binary, BENCH)
-    verify_stage(manifest, stage)
     request.update({"backend": "local", "engine_version": pinned_major(),
                     "decks": [d for d in request["decks"] if d["id"] in ids],
                     "options": {"ngspice_binary": os.path.abspath(binary)}})
@@ -874,11 +895,29 @@ def crosscheck(args):
     report_path = os.path.join(stage, "report-crosscheck.json")
     outdir = os.path.join(stage, "out-crosscheck")
     write_json(path, request)
-    with open(report_path, "x", encoding="utf-8") as out:
+    # Older local KLT emits output digests only in unit.json. Collect from a
+    # fresh directory of this invocation, before the report can be paired
+    # with separately supplied output. Preserve KLT's raw stdout alongside it.
+    os.mkdir(outdir)
+    raw_path = os.path.join(stage, "klt-crosscheck.json")
+    with open(raw_path, "x", encoding="utf-8") as out:
         proc = subprocess.run(["klt", "sim", path, "-o", outdir, "--backend", "local", "--format", "json"],
                               stdout=out, stderr=subprocess.PIPE, text=True)
     if proc.returncode:
-        raise SystemExit(proc.stderr.strip() or f"klt sim crosscheck exited {proc.returncode}: see {report_path}")
+        raise SystemExit(proc.stderr.strip() or f"klt sim crosscheck exited {proc.returncode}: see {raw_path}")
+    report = load_json(raw_path)
+    if report.get("backend") != "local":
+        raise SystemExit(f"{raw_path}: expected a local cross-check")
+    for unit in report["units"]:
+        if unit["id"] not in ids:
+            raise SystemExit(f"{raw_path}: unexpected unit {unit['id']}")
+        output = f"out/{unit['id']}.dat"
+        if output in unit.get("outputs", []) and not (unit.get("output_sha256") or {}).get(output):
+            unit_dir = os.path.join(outdir, unit["id"])
+            completion = load_json(os.path.join(unit_dir, "unit.json"))
+            unit["output_sha256"] = {output: completion["output_sha256"][output]}
+    report["local_collection"] = {"raw_report": os.path.basename(raw_path), "sha256": sha256(raw_path)}
+    write_json(report_path, report)
     collection = RunCollection(stage, manifest)  # again: the files must still match after the run
     runs = collection.load_runs(report_path, backend="local", version=manifest["pinned_ngspice_major"])
     rows, missing, _ = collection.collect(manifest, runs, op_ids=ids)

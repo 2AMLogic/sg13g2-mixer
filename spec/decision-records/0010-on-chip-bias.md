@@ -46,82 +46,73 @@ holds every point.
 
 ## Decision
 
-Replace both external biases with one on-chip reference and a logic enable:
+The tail and bleed gates share an on-chip beta-multiplier. The diode-connected
+`Xbn1` and `Xbp2` drive the tail and bleed mirrors. `Xbn2` is four times the
+width of `Xbn1` and its source resistor is 3.71 kΩ. The base networks retain
+the 2.28 kΩ / 4.96 kΩ divider from the first implementation.
 
-- **Reference: a constant-gm (beta-multiplier) loop.** `xbn1` is a scaled
-  finger of the tail sink (`w=1.355u l=0.5u`, 50 µA at `Vgs` 0.63 V) with its
-  gate and drain tied at `ng_tail`, the tail gate. `xbn2` is four times
-  `xbn1` and hangs from `pg` through `r_nr` (3.71 kΩ) to VSS, its gate at
-  `ng_tail`. `xbp2` is a scaled finger of a bleed source (`w=1.5u l=0.5u`)
-  with gate and drain tied at `pg`, the bleed gate; `xbp1` mirrors it into
-  `ng_tail`. The loop settles where `xbn1` and `xbn2` see the same gate
-  voltage apart from the drop `I·r_nr`, so `I = (Vgs1 − Vgs2)/r_nr` depends
-  on neither a supply nor a threshold voltage, and both gate voltages follow
-  that one current: `ng_tail = Vgs(xbn1 at I)` sets the tail current through
-  the same finger geometry, `pg = VDD − Vsg(xbp2 at I)` sets the bleed current
-  through the same finger geometry. Two branches of 49.8 µA each.
-- **Logic enable.** `EN` drives a CMOS inverter whose output `ENB` gates
-  `xne`, an NMOS pull-down on `ng_tail`; `EN` also gates `xpe`, a PMOS
-  pull-up on `pg`. `EN` at VDD releases both nodes to the reference; `EN`
-  at 0 V pulls the bleed gates to VDD and the tail gate to VSS, which also
-  stops the reference: with `pg` at VDD both PMOS of the mirror are off. The
-  enable input is an inverter gate (1.626 nA at the typical corner).
-- **Start-up path.** The reference has a stable zero-current state (it is
-  the disabled state). `xsu_p` (`w=0.5u l=20u`) charges `su` whenever `su`
-  is not sunk; `xsu_i`, a PMOS from `su` into `ng_tail` with its gate at
-  `ng_tail`, injects a few µA while `su` is high (the disabled cell draws
-  3.8 µA more than its two base dividers), which turns `xbn2` on and pulls
-  `pg` down until the mirror conducts; once `ng_tail` rises, `xsu_n`
-  discharges `su` and `xsu_i` is off with a negative `Vsg`, so the path
-  draws only `xsu_p`'s current, about 1.5 µA, once the cell runs.
-- **Base networks.** The bleed tap is gone: each base string is the
-  2.28 kΩ / 4.96 kΩ divider that record 0007's three-resistor string
-  reduced to once its tap carried no current (the same 0.25 mA and the same
-  1.56 kΩ Thevenin resistance; the `bn` string no longer repeats a tap).
+The mirror drains `dn` and `dp` now sit at the inner taps of a three-resistor
+string, `pg → dn → dp → ng_tail`. With EN low, the two outer resistors
+divide the supply swing with the middle resistor and protect the mirror
+drains. When EN rises, the middle resistor (`Xsu_link`) feeds the tail gate
+and starts the loop. At nominal bias its terminals settle to 0.7177 V and
+0.7168 V, so its DC loading is small. Its current away from nominal depends
+on supply, process and temperature.
 
-Nominal DC, `hbt_typ / mos_tt / res_typ / cap_typ`, 27 °C, 1.80 V
-([DC smoke](../../design/README.md#cold-start-and-nominal-dc-smoke)): tail
-4.707 mA at `ng_tail` 0.629 V, bleed 2.057 mA each at `pg` 0.805 V, IF pins
-1.602 V, tail margin 101 mV, bleed margin 399 mV; every device of the
-reference is saturated (margins 338, 442, 673 and 498 mV). Record 0007's
-point was 4.725 and 2.069 mA: −0.4 % and −0.6 %.
+EN drives two resistor dividers. `en_lo` drives a resistively loaded NMOS
+inverter. Its divided output `enb` drives the tail pull-down. `en_hi` drives
+the bleed pull-up. Dividing the logic levels bounds the gate and drain
+swings. The low EN driver sinks 44.01 µA at nominal supply. With EN high
+the driver sources 35.25 µA. This current counts toward whole-block power.
 
-## Device eligibility and model selection
+## Terminal voltage and geometry checks
 
-No new primitive: the bias uses `sg13_lv_nmos`, `sg13_lv_pmos` and `rppd`
-only, each with the vendor-cell LVS match [record 0007](0007-pmos-bleed-sizing.md#device-eligibility-and-model-selection)
-already names. All MOS devices use the quasi-static PSP103 model through
-`cornerMOSlv.lib` with the PDK default `rfmode=0`. The cell now holds
-6 `sg13_lv_nmos`, 8 `sg13_lv_pmos`, 6 `npn13G2`, `rppd` and `cap_cmim`; the
-four analog devices of the reference are in `MOSS` of `design/generate.py`,
-so the DC smoke and every bench report their saturation margin; the
-inverter, the enable switches and the start-up path are in `SWITCHES` and
-are counted in the `dut` text without a headroom reading.
+The pinned LV card specifies 1.6 V for all six terminal pairs. The four
+reference MOSFETs and three enable MOSFETs have lengths of 0.30–0.50 µm
+and per-finger widths of 1.355–5.42 µm, within the model's characterized
+ranges of 0.13–10 µm and 0.15–10 µm. The start-up link uses the existing
+`rppd` primitive. The vendor-cell LVS evidence for these primitives is in
+[record 0007](0007-pmos-bleed-sizing.md#device-eligibility-and-model-selection).
 
-## MOS voltage and geometry limits: not met
+The pinned ngspice 46 regression reads all terminal differences on the
+converged operating points and on every accepted sample of a 2 ns rise
+and fall, with a 0.5 ns maximum transient step. Results for the seven
+reference and enable devices are below. [Reproduce the checks](../../sim/dc-pvt/tests/test_bias_limits.py)
 
-Found in review of PR #277 (2026-12-28). The pinned `sg13g2_moslv_parm.lib`
-gives 1.6 V for every terminal pair (`VGS_MAX` to `VSB_MAX`) and a length
-range of 0.13–10 µm. The supply is 1.62–1.98 V. **This circuit does not meet
-those limits, and it must not be read as device-eligible.**
+| Fixture | Largest absolute terminal difference |
+|---|---:|
+| Typical, 27 °C, 1.80 V, EN high | 1.083 V, `Xbp1` drain to source |
+| Typical, 27 °C, 1.80 V, EN low | 1.150 V, `Xbp1` drain to source |
+| Slow, −40 °C, 1.98 V, enable and disable | 1.564 V, `Xbp1` drain to source |
+| Fast, 125 °C, 1.98 V, enable and disable | 1.589 V, `Xbp1` drain to source |
 
-Simulated, `op` of the `dc-pvt` nominal fixture (`mos_tt`, 27 °C, pinned
-ngspice 46), terminal pairs over 1.6 V at VDD 1.80 V (1.98 V reads the same
-set, at up to 1.98 V):
+## Measurements of the revised cell
 
-| State | Devices over 1.6 V |
-|---|---|
-| Enabled | `Xip`, `Xin`, `Xsu_p`, `Xsu_i` |
-| Disabled | `Xbn2`, `Xbp1`, `Xip`, `Xin`, `Xpe`, `Xne`, `Xsu_p`, `Xsu_i` |
+| ngspice 46 operating point | Tail (mA) | Each bleed (mA) | Total DC power (mW) |
+|---|---:|---:|---:|
+| Slow, −40 °C, 1.62 V | 2.923 | 1.273 | 5.697 |
+| Typical, 27 °C, 1.80 V | 4.703 | 2.062 | 9.796 |
+| Fast, 125 °C, 1.98 V | 2.494 | 1.246 | 6.762 |
 
-`Xsu_p` is also drawn 20 µm long. The start-up transient was not checked.
+The nominal cell adds 0.220 mA including its logic drive, or 0.395 mW,
+over record 0007. The fast/hot point has a −507 mV bleed saturation margin
+and all four switching HBTs leave their model window. The new levels and
+the resistive link change the corner behavior. The 45-point comparison is
+open in [#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281).
+[Bias spot checks](../../sim/dc-pvt/records/2026-12-28T2054Z-crosscheck-bias.json) ·
+[Fixed-bias comparison](../../sim/dc-pvt/records/2026-12-28T2054Z-crosscheck-fixed.json)
 
-The excess is not confined to the switches: in the disabled state the
-reference's own `Xbn2` and `Xbp1` hold the whole supply. Changing the
-switches alone would not close it. The remedy (thick-oxide HV MOS with its
-models pinned, or stacked LV devices) is a design change that is still open.
+At nominal supply the disabled tail reads 49.1 nA and each bleed reads
+0.134 nA. VDD supplies 0.957 mA (1.723 mW), including the protection
+string and enable dividers. In cold/slow start-up trials the reference
+reached its conducting operating point at 1.62, 1.80 and 1.98 V. Removing
+only `Xsu_link` left it disabled in all three trials.
+[Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-28T2100Z-bias-enable.json)
 
-## What the corner box reads with the bias
+## Historical corner box for the original bias circuit
+
+The following grid, disabled-state, start-up and gain readings belong to the
+first bias circuit, before the resistor string and divided logic levels.
 
 - **Tail current:** 3.335–7.132 mA over the 45 points (nominal 4.707 mA); lowest at `ss_-040c_1620mv`, highest at `ff_125c_1980mv`.
 - **Bleed currents:** 1.443–3.216 mA and 1.443–3.216 mA (nominal 2.057 mA each).
@@ -260,13 +251,12 @@ reference points held `EN` at 1.80 V even at off-nominal supplies.
 
 **With the start-up path the reference starts at all three supplies**: the gate nodes end within 0.0 mV and the supply current within 0.0 % of the op (tolerances 10 mV and 5 %). **Without it the copy does not start** at any of the three supplies: the enable release leaves `ng_tail` and `pg` where the disabled state held them, nothing pulls `pg` down, and the supply current stays at the base dividers' (0.413 mA at 1.62 V) for the whole 12 µs — the zero-current state is stable, so the start-up path is necessary, not decorative. The result is reported as it came out.
 
-## Conversion gain
+## Historical conversion gain of the original bias circuit
 
 The [passing V5 rerun](../../sim/v5-design-cg/records/2026-12-28T051406869291Z-v5.json)
 reads **+6.865 dB** at the typical corner, +0.061 dB against record 0007.
 With `reltol=1e-5 trtol=1`, the LO-feedthrough step-halving delta is
-**0.0184 dB** against the existing 0.1 dB limit. Both B-IP3 and B-P1
-resolve this passing, non-control reference for the on-chip-bias netlist.
+**0.0184 dB** against the existing 0.1 dB limit. This record remains bound to the original bias netlist.
 
 The first typical-corner V5 run used the default ngspice settings. Its record,
 [`2026-12-28T042714602774Z-v5.json`](../../sim/v5-design-cg/records/2026-12-28T042714602774Z-v5.json)
@@ -323,18 +313,9 @@ twelve-digit fleet/local agreement is unverified.
 
 ## Consequences
 
-- The tail and bleed currents no longer follow a test source or the supply;
-  what spread remains is the reference's own: the mobility term of the
-  beta-multiplier (its current is ∝ 1/µ, so it rises with temperature), the
-  resistor's corner and temperature coefficient, the narrow-width difference
-  between a scaled replica and a 5 µm or 21 µm finger, and the mirror's
-  channel-length modulation, which makes the bleed `Vsg` move slightly with
-  VDD. The spread is recorded above; none of it is a spec row.
-- The base strings stay VDD-referenced dividers, so the tail node voltage
-  `Vb − Vbe` still scales with VDD: at 1.62 V the tail sink loses saturation
-  margin at the cold point in both circuits. That is a property of the base
-  network, outside this record's scope (the tail and bleed gates); the DC
-  record states it per point.
+- The reference sets both gate voltages on chip. Its resistor link and
+  finite switch leakage affect the corner currents. The recorded hot/fast
+  bleed headroom miss belongs to the revised cell.
 - The cell's port list changes: `VBIAS_EN` is replaced by `EN`. The V5
   fixture and the benches built on it (B-S11, B-ISO, B-IP3, B-P1) drive the
   logic level; `--en` replaces `--vbias-en` and 0 V is the disabled

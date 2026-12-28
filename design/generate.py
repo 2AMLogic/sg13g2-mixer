@@ -35,25 +35,20 @@ MOSS = (
     ("bleed_p", "xbl_p", "sg13_lv_pmos", "VDD", "left"),
     ("bleed_n", "xbl_n", "sg13_lv_pmos", "VDD", "right"),
     ("bias_n1", "xbn1", "sg13_lv_nmos", "ng_tail", "VSS"),
-    ("bias_n2", "xbn2", "sg13_lv_nmos", "pg", "nr"),
-    ("bias_p1", "xbp1", "sg13_lv_pmos", "VDD", "ng_tail"),
+    ("bias_n2", "xbn2", "sg13_lv_nmos", "dn", "nr"),
+    ("bias_p1", "xbp1", "sg13_lv_pmos", "VDD", "dp"),
     ("bias_p2", "xbp2", "sg13_lv_pmos", "VDD", "pg"),
 )
 
-# Name, instance, model, drain, gate, source, bulk, dimensions: the enable
-# inverter and switches and the start-up path, MOS devices that switch rather
-# than set a current, so no saturation headroom is read on them.
+# Resistively level-shifted enable. Gate dividers keep both polarities of
+# switch within the LV terminal ratings even at the highest supply.
 SWITCHES = (
-    ("inv_p", "ip", "sg13_lv_pmos", "ENB", "EN", "VDD", "VDD", "w=1u l=0.5u"),
-    ("inv_n", "in", "sg13_lv_nmos", "ENB", "EN", "VSS", "VSS", "w=0.5u l=0.5u"),
-    ("enable_pullup", "pe", "sg13_lv_pmos", "pg", "EN", "VDD", "VDD", "w=2u l=0.5u"),
-    ("enable_pulldown", "ne", "sg13_lv_nmos", "ng_tail", "ENB", "VSS", "VSS", "w=2u l=0.5u"),
-    ("startup_pullup", "su_p", "sg13_lv_pmos", "su", "VSS", "VDD", "VDD", "w=0.5u l=20u"),
-    ("startup_injector", "su_i", "sg13_lv_pmos", "ng_tail", "ng_tail", "su", "VDD", "w=0.5u l=10u"),
-    ("startup_sink", "su_n", "sg13_lv_nmos", "su", "ng_tail", "VSS", "VSS", "w=2u l=1u"),
+    ("inv_n", "in", "sg13_lv_nmos", "enb", "en_lo", "VSS", "VSS", "w=2u l=0.5u"),
+    ("enable_pullup", "pe", "sg13_lv_pmos", "pg", "en_hi", "VDD", "VDD", "w=240u l=0.3u ng=48"),
+    ("enable_pulldown", "ne", "sg13_lv_nmos", "ng_tail", "enb", "VSS", "VSS", "w=60u l=0.3u ng=12"),
 )
-ROLES = {"sg13_lv_nmos": "tail sink, bias reference and enable/start-up switches",
-         "sg13_lv_pmos": "bleed sources, bias reference and enable/start-up switches"}
+ROLES = {"sg13_lv_nmos": "tail sink, bias reference and enable switches",
+         "sg13_lv_pmos": "bleed sources, bias reference and enable switches"}
 
 def mos_probe(name, param):
     """The ngspice operating-point reference of one MOS device's ``param``."""
@@ -105,28 +100,32 @@ def netlist():
         f"Xr_IF_N VDD IF_N VSS rppd {IF_PULLUP}",
         "* On-chip bias: a constant-gm reference. xbn1 is a scaled finger of the tail",
         "* sink, xbp2 one of a bleed source; the loop through R_nr sets both gate",
-        "* voltages from one current that depends on no supply or threshold voltage.",
+        "* voltages. The start-up link also loads the loop away from nominal.",
         f"Xbn1 ng_tail ng_tail VSS VSS sg13_lv_nmos {REF_N1}",
-        f"Xbn2 pg ng_tail nr VSS sg13_lv_nmos {REF_N2}",
+        f"Xbn2 dn ng_tail nr VSS sg13_lv_nmos {REF_N2}",
         f"Xr_nr nr VSS VSS rppd {REF_R}",
         f"Xbp2 pg pg VDD VDD sg13_lv_pmos {REF_P}",
-        f"Xbp1 ng_tail pg VDD VDD sg13_lv_pmos {REF_P}",
-        "* Logic enable: EN at VDD enables; EN at 0 V pulls the bleed gates to VDD and",
-        "* the tail gate to VSS, which also stops the reference. ENB inverts EN.",
-        *switch_cards("enable"),
-        "* Start-up path: Xsu_p charges su while the reference carries no current and",
-        "* Xsu_i injects into the tail gate node; once ng_tail rises, Xsu_n empties su.",
-        *switch_cards("startup"),
+        f"Xbp1 dp pg VDD VDD sg13_lv_pmos {REF_P}",
+        "* The two mirror drains are the inner taps of a three-resistor string.",
+        "* At shutdown the string divides the gate-to-gate swing across the taps.",
+        "Xr_dn pg dn VSS rppd w=1u l=6.5u",
+        "Xr_dp dp ng_tail VSS rppd w=1u l=6.5u",
+        "* Xsu_link feeds the low tail gate from pg to start the loop. At nominal",
+        "* bias the drops across the two outer resistors nearly balance the link.",
+        "Xsu_link dn dp VSS rppd w=1u l=5u",
+        "* EN drives only dividers. en_lo and en_hi stay within 5/8 of a supply",
+        "* of their switch sources. The divided inverter load bounds enb.",
+        "Xr_el1 EN en_lo VSS rppd w=0.5u l=50u",
+        "Xr_el2 en_lo VSS VSS rppd w=0.5u l=50u",
+        "Xr_eh1 EN en_hi VSS rppd w=0.5u l=30u",
+        "Xr_eh2 en_hi VDD VSS rppd w=0.5u l=50u",
+        "Xr_eb1 VDD enb VSS rppd w=0.5u l=30u",
+        "Xr_eb2 enb VSS VSS rppd w=0.5u l=50u",
+        *(f"X{instance} {d} {g} {s} {b} {model} {dims}"
+          for _, instance, model, d, g, s, b, dims in SWITCHES),
         ".ends sg13g2_mixer",
     ])
     return "\n".join(lines) + "\n"
-
-
-def switch_cards(group):
-    """The instance cards of the ``enable`` group (inverter and switches) or of the ``startup`` group."""
-    return [f"X{instance} {drain} {gate} {source} {bulk} {model} {dims}"
-            for name, instance, model, drain, gate, source, bulk, dims in SWITCHES
-            if (name.startswith("inv_") or name.startswith("enable_")) == (group == "enable")]
 
 
 def describe():

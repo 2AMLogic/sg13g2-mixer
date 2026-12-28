@@ -182,6 +182,9 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, enable_v=EN_V, *,
                   f"* {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.\n")
     if source_lines is None:
         source_lines = f"vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)"
+    # A high logic input shares the cell supply. Its divider current belongs
+    # to the whole-block power measured at Vsupply.
+    enable_source = "Venable EN VDD 0" if enable_v == VDD_V else f"Venable EN 0 {enable_v:g}"
     _OPTIONS = runner.options_card(options)
     return f"""{header}.lib models/cornerHBT.lib {CORNER['hbt']}
 .lib models/cornerMOSlv.lib {CORNER['mos']}
@@ -190,7 +193,7 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, enable_v=EN_V, *,
 .include mixer.spice
 {_OPTIONS}.temp {CORNER['temp_c']}
 Vsupply VDD 0 {VDD_V}
-Venable EN 0 {enable_v:g}
+{enable_source}
 {source_lines}
 rsrf srcrf RF {runner.RS_RF:g}
 {_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k

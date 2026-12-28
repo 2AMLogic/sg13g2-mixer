@@ -120,8 +120,8 @@ def report(values):
             print(f"FAIL: enabled {instance} lacks saturation headroom or drain current")
             failed = True
     isupply, ienable = values[-2:]
-    print(f"EN={EN_V:g} V: supply current {isupply * 1000:.5f} mA, DC power {isupply * 1.8 * 1000:.4f} mW "
-          f"at 1.80 V; enable input current {ienable * 1e12:.3f} pA")
+    print(f"EN={EN_V:g} V: VDD current {isupply * 1000:.5f} mA, total DC power "
+          f"{(1.8 * isupply + EN_V * ienable) * 1000:.4f} mW; enable input current {ienable * 1e6:.3f} uA")
     if abs(if_p - if_n) > 0.001:
         print("FAIL: nominal differential IF offset exceeds 1 mV")
         failed = True

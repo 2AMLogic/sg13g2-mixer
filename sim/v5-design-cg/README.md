@@ -54,7 +54,9 @@ The record saves both voltages for each comparison in `measured.tone_peak_v`
 and the worst deltas for each tone in `deltas.by_tone`.
 
 The M2 pre-flight checks tone placement. Both M4 limits also apply to
-block-supply DC power (R13 excludes base current supplied by the LO source).
+block-supply DC power. At nominal enable the fixture ties EN to VDD through
+a 0 V source, so the supply reading includes the logic divider current. R13
+excludes base current supplied by the LO source.
 B-CG requires |CG(−40) − CG(−46)| < 0.2 dB. A difference of 0.2 dB or
 more is reported as compression. A nominal-drive CG below `CG_FLOOR_DB`
 (−30 dB in `bench.py`) fails the bench as a collapsed cell instead of being
@@ -127,12 +129,14 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ### On-chip bias cell: record 0010
 
+#### Earlier bias implementation
+
 The [passing rerun](records/2026-12-28T051406869291Z-v5.json) used
 `reltol=1e-5 trtol=1` for all four legs. It reads **+6.865 dB** at −40 dBm
 (+6.875 dB at 6.25 ps), 0.061 dB above the record-0007 cell. The largest
 LO-feedthrough step-halving change is **0.0184 dB** against the 0.1 dB
 M4 limit. The 6 dB drive-step delta is 0.0236 dB and block power is
-9.550 mW. B-IP3 and B-P1 use this same-netlist design-cell reference.
+9.550 mW. This reference belongs to the earlier bias netlist.
 
 The four legs ran concurrently on pinned ngspice 46. A local ngspice
 startup file set `no_mem_check` on the measurement host, where the
@@ -168,7 +172,7 @@ margin 99.1 mV), so do both bleed sources
 `model_validity.bias_device_leaves_saturation`, empty). The switching quad
 leaves the window by construction, as before; no peak `vce` reaches 1.6 V.
 
-### Negative control: EN at 0 V
+#### Earlier bias implementation with EN at 0 V
 
 With the passing V5 solver settings (`reltol=1e-5 trtol=1`), the disabled
 cell reads **−100.627 dB** at −40 dBm and 0.9019 mW. The −30 dB gain

@@ -96,7 +96,7 @@ class DeckTests(unittest.TestCase):
         design = bench.dut("bias")
         probes, labels = bench.op_probes(design)
         self.assertEqual(labels[:5 * len(design.hbts):5], ["vce_" + h.name for h in design.hbts])
-        self.assertEqual(labels[-7:], ["ng_tail", "pg", "enb", "su", "isupply", "ienable", "enable"])
+        self.assertEqual(labels[-10:], ["ng_tail", "pg", "enb", "en_lo", "en_hi", "dn", "dp", "isupply", "ienable", "enable"])
         for mos in design.moss:
             for label in (f"vds_{mos.name}", f"vdss_{mos.name}", f"id_{mos.name}"):
                 self.assertIn(label, labels)
@@ -128,7 +128,7 @@ class DeckTests(unittest.TestCase):
         with open(design.netlist_path, encoding="ascii") as fh:
             netlist = fh.read()
         control, removed = bench.without_startup(netlist)
-        self.assertEqual(removed, 3)
+        self.assertEqual(removed, 1)
         self.assertNotIn("Xsu_", control)
         self.assertIn("Xbn1", control)
         for with_startup in (True, False):
@@ -161,13 +161,13 @@ class RecordTests(unittest.TestCase):
         return bench.op_record("x", bench.NOMINAL, design, values_for(design, **overrides))
 
     def test_a_clean_point_names_the_tail_as_the_smallest_margin_and_flags_nothing(self):
-        record = self.record()
+        record = self.record(ienable=35e-6)
         self.assertEqual(record["smallest_mos_margin"]["device"], "tail")
         self.assertEqual(record["hbt_flags"], [])
         self.assertEqual(record["failures"], [])
-        self.assertEqual(record["power_w"], 1.8 * 5.3e-3)
+        self.assertAlmostEqual(record["power_w"], 1.8 * (5.3e-3 + 35e-6))
         self.assertEqual(record["lo_common_mode_v"], 1.74)
-        self.assertEqual(set(record["bias_nodes"]), {"ng_tail", "pg", "enb", "su"})
+        self.assertEqual(set(record["bias_nodes"]), {"ng_tail", "pg", "enb", "en_lo", "en_hi", "dn", "dp"})
         self.assertEqual(record["mos"], "tt")
         self.assertEqual(set(record["devices"]), {mos.name for mos in bench.dut("bias").moss})
 
@@ -280,6 +280,14 @@ class CollectionTests(unittest.TestCase):
             "lo_common_mode_rule": bench.LO_CM_RULE, "pins": {}, "pinned_ngspice_major": "46",
             "crosscheck_points": [self.pid], "command": "fixture", "engine_version": "47",
         }
+        self.manifest["deck_sha256"] = {}
+        entries = []
+        for unit in (self.pid, self.ramp, self.startup_id):
+            path = self.stage / f"{unit}.cir"
+            path.write_text(f"* {unit}\n.include {bench.unit_netlist(unit)}\n.temp {self.point.temp_c}\n")
+            self.manifest["deck_sha256"][unit] = bench.sha256(path)
+            entries.append({"id": unit, "deck": path.name, "outputs": [f"out/{unit}.dat"]})
+        (self.stage / "request.json").write_text(json.dumps({"decks": entries}))
         (self.stage / "manifest.json").write_text(json.dumps(self.manifest))
         (self.stage / "mixer.spice").write_text("* dut\n")
 
@@ -294,16 +302,16 @@ class CollectionTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(" ".join(map(str, row)) for row in rows) + "\n")
         deck = self.stage / f"{unit}.cir"
-        deck.write_text(f"* {unit}\n")
         netlist = bench.unit_netlist(unit)
         return {"id": unit, "deck": deck.name, "deck_sha256": bench.sha256(deck), "status": status,
                 "include_sha256": {netlist: bench.sha256(self.stage / netlist)},
-                "outputs": [rel], "output_sha256": {rel: reported_hash}}
+                "exit_code": 0, "timed_out": False, "duration_s": 0.25,
+                "outputs": [rel], "output_sha256": {rel: reported_hash or bench.sha256(path)}}
 
     def report(self, tag, units, version="47", backend="batch"):
         path = self.stage / f"report{tag}.json"
         path.write_text(json.dumps({"backend": backend, "environment": {"engine": "ngspice", "engine_version": version},
-                                    "units": units}))
+                                    "units": [{"engine_version": version, **u} for u in units]}))
         return str(path)
 
     def collect(self, reports):
@@ -429,7 +437,7 @@ class CollectionTests(unittest.TestCase):
                     self.collect(self.report("", [{**unit, "include_sha256": includes}]))
         deck = self.stage / unit["deck"]
         deck.write_text(".include trial.spice\n")
-        with self.assertRaisesRegex(SystemExit, "does not include mixer.spice"):
+        with self.assertRaisesRegex(SystemExit, "render-time deck_sha256"):
             bench.main(["verify", "--stage", str(self.stage)])
 
     def test_the_no_start_control_must_have_run_the_stripped_circuit(self):
@@ -443,15 +451,60 @@ class CollectionTests(unittest.TestCase):
 
     def test_an_output_differing_from_its_completion_record_is_refused(self):
         unit = self.run_output("", self.pid, [self.data(1)])
-        unit["output_sha256"] = None
         rel = f"out/{self.pid}.dat"
         record = self.stage / "out" / self.pid / "unit.json"
-        record.write_text(json.dumps({"output_sha256": {rel: bench.sha256(self.stage / "out" / self.pid / rel)}}))
+        completion = {"key": {"engine": "ngspice", "engine_version": "47", "deck_sha256": unit["deck_sha256"]},
+                      "result": {**unit, "engine_version": "47"}, "output_sha256": dict(unit["output_sha256"])}
+        record.write_text(json.dumps(completion))
         rows, _, _ = self.collect(self.report("", [unit]))
         self.assertIn(self.pid, rows)
-        record.write_text(json.dumps({"output_sha256": {rel: "0" * 64}}))
+        completion["output_sha256"][rel] = "0" * 64
+        record.write_text(json.dumps(completion))
         with self.assertRaisesRegex(SystemExit, "unit.json"):
             self.collect(self.report("", [unit]))
+
+    def test_same_engine_requires_matching_run_metadata_and_a_report_output_digest(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        directory = self.stage / "out" / self.pid
+        completion = {"key": {"engine": "ngspice", "engine_version": "47", "deck_sha256": unit["deck_sha256"]},
+                      "result": {**unit, "engine_version": "47"}, "output_sha256": unit["output_sha256"]}
+        (directory / "unit.json").write_text(json.dumps(completion))
+        for duration, message in [(unit["duration_s"] + 1, "result differs"),
+                                  (unit["duration_s"], "no output digest")]:
+            report = self.report("", [{**unit, "duration_s": duration, "output_sha256": None}])
+            with self.subTest(duration=duration), self.assertRaisesRegex(SystemExit, message):
+                self.collect(report)
+
+    def test_changed_temperature_is_refused_before_submission_or_collection(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        path = self.stage / unit["deck"]
+        path.write_text(path.read_text().replace(".temp -40", ".temp 125"))
+        report = self.report("", [{**unit, "deck_sha256": bench.sha256(path)}])
+        record = self.stage / "record.json"
+        for args in [["verify", "--stage", str(self.stage)],
+                     ["crosscheck", "--dut", "bias", "--stage", str(self.stage)],
+                     ["parse", "--dut", "bias", "--stage", str(self.stage), "--report", report,
+                      "--record", str(record)]]:
+            with self.subTest(command=args[0]), self.assertRaisesRegex(SystemExit, "render-time deck_sha256"):
+                bench.main(args)
+        self.assertFalse(record.exists())
+
+    def test_retries_refuse_a_legacy_stage_and_do_not_overwrite_a_changed_ramp(self):
+        path = self.stage / "manifest.json"
+        old_manifest = dict(self.manifest)
+        del old_manifest["deck_sha256"]
+        path.write_text(json.dumps(old_manifest))
+        with self.assertRaisesRegex(SystemExit, "render a fresh stage"):
+            bench.main(["verify", "--stage", str(self.stage)])
+        path.write_text(json.dumps(self.manifest))
+        ramp = self.stage / f"{self.ramp}.cir"
+        old_ramp = "* archived ramp without saved device histories\n"
+        ramp.write_text(old_ramp)
+        for command, args in [("fallback", ["--points", self.pid]),
+                              ("followup", ["--decks", self.ramp, "--tag", "retry"])]:
+            with self.subTest(command=command), self.assertRaisesRegex(SystemExit, "render-time deck_sha256"):
+                bench.main([command, "--dut", "bias", "--stage", str(self.stage), *args])
+            self.assertEqual(ramp.read_text(), old_ramp)
 
     def test_the_ramp_deck_saves_every_device_parameter_it_reads(self):
         for dut in ("fixed", "bias"):
@@ -551,6 +604,41 @@ class CollectionTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("PDK_ROOT") and os.environ.get("NGSPICE"),
                      "needs the pinned PDK and ngspice (PDK_ROOT, NGSPICE)")
 class SimulatorRampTests(unittest.TestCase):
+    @unittest.skipUnless(bench.shutil.which("klt"), "needs KLT to replay the archived deck")
+    def test_local_ramp_completion_cannot_be_attributed_to_the_archived_fleet_job(self):
+        archive = SIM / "dc-pvt/records/2026-12-28T041700Z-dc-pvt-fixed"
+        uid = "ramp_ss_027c_1800mv"
+        report = archive / "report-f1.json"
+        unit = next(row for row in bench.load_json(report)["units"] if row["id"] == uid)
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp)
+            pins = bench.pinned_inputs(tmp)
+            circuit = stage / "mixer.spice"
+            bench.shutil.copyfile(bench.FIXED_NETLIST, circuit)
+            deck = stage / unit["deck"]
+            bench.shutil.copyfile(archive / "decks" / deck.name, deck)
+            # Reproduce the legacy deck bytes to isolate the completion check.
+            manifest = {"netlist": {"sha256": bench.sha256(circuit)}, "pins": pins,
+                        "startup_control": None, "deck_sha256": {uid: bench.sha256(deck)}}
+            binary = os.environ["NGSPICE"]
+            bench.runner.require_pinned_ngspice(binary, "archived ramp replay")
+            request = {"engine": "ngspice", "engine_version": "46", "backend": "local",
+                       "options": {"ngspice_binary": binary}, "decks": [{
+                           "id": uid, "deck": deck.name, "outputs": unit["outputs"], "timeout_s": 120}]}
+            path = stage / "request.json"
+            path.write_text(json.dumps(request))
+            out = stage / "out-local"
+            bench.subprocess.run(["klt", "sim", path, "-o", out, "--backend", "local", "--format", "json"],
+                                 check=True, capture_output=True, timeout=180,
+                                 env={**os.environ, "OMP_THREAD_LIMIT": "1"})
+            completion = bench.load_json(out / uid / "unit.json")
+            self.assertEqual(str(completion["key"]["engine_version"]), "46")
+            self.assertTrue((out / uid / unit["outputs"][0]).is_file())
+            collection = bench.RunCollection(tmp, manifest)
+            runs = collection.load_runs(str(report), backend="batch", version="47", output_dirs=str(out))
+            with self.assertRaisesRegex(SystemExit, "unit.json engine differs from report"):
+                collection.unit_rows({uid: (unit, runs[0])}, uid, len(bench.op_probes(bench.dut("fixed"))[1]) + 1)
+
     def test_saved_device_parameters_have_a_history_in_the_ramp_output(self):
         design = bench.dut("bias")
         deck, unit = bench.ramp_deck(bench.Point("ss", 27, 1.8), design)
