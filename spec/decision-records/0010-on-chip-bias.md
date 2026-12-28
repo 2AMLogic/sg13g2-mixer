@@ -20,6 +20,7 @@ collection. In that collection the bias DC decks drove `EN` at 1.80 V
 across the box, and the parser could read the local rerun in place of
 fleet output. The off-nominal DC and start-up comparisons remain
 provisional pending a corrected, report-bound fleet collection.
+That collection is tracked in [#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281).
 
 ## Problem, as measured
 

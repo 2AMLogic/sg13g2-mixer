@@ -785,8 +785,18 @@ class TestDeckFftWindow(unittest.TestCase):
                 with self.subTest(bench=name, args=args):
                     if name == "ka3-ideal-multiplier-noise" and not importlib.util.find_spec("numpy"):
                         self.skipTest("KA3 requires numpy")
+                    bench = load_bench(name)
+                    if name == "dc-pvt":
+                        # DC grid: no FFT and no --dump-deck. Scan all its deck kinds.
+                        design = bench.dut("bias")
+                        deck = "\n".join((
+                            bench.op_deck(bench.NOMINAL, design)[0],
+                            bench.ramp_deck(bench.NOMINAL, design)[0],
+                            bench.startup_deck(bench.NOMINAL, design, with_startup=True)[0]))
+                    else:
+                        deck = dump_deck(bench, *args)
                     rectangular = False
-                    for line in dump_deck(load_bench(name), *args).splitlines():
+                    for line in deck.splitlines():
                         words = line.lower().replace("=", " = ").split()
                         if words[:2] == ["set", "specwindow"]:
                             rectangular = words[2:] == ["=", "none"]

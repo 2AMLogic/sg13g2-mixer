@@ -130,9 +130,11 @@ not authenticate the collected output bytes.
 corner. The original parse could read output from another run, including
 the local cross-check. The tables below preserve the archived readings.
 Off-nominal bias readings and the claimed fleet/local agreement require a
-new fleet collection with the corrected decks and parser. The corrected
-batch submission stopped before upload because the host lacked the
-`batch-runner-submit` AWS profile.
+new fleet collection with the corrected decks and parser, tracked in
+[#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281). The first
+corrected submissions stopped before upload for lack of the
+`batch-runner-submit` AWS profile. A later attempt had the profile, but
+supply-ramp decks were killed at 120 s; no record was taken from it.
 
 **Independent pinned-engine reruns.** The
 [fixed rerun](records/2026-12-28T045904Z-dc-pvt-crosscheck-fixed.json) and
