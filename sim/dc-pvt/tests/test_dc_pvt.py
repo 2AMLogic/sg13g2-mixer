@@ -295,7 +295,9 @@ class CollectionTests(unittest.TestCase):
         path.write_text("\n".join(" ".join(map(str, row)) for row in rows) + "\n")
         deck = self.stage / f"{unit}.cir"
         deck.write_text(f"* {unit}\n")
+        netlist = bench.unit_netlist(unit)
         return {"id": unit, "deck": deck.name, "deck_sha256": bench.sha256(deck), "status": status,
+                "include_sha256": {netlist: bench.sha256(self.stage / netlist)},
                 "outputs": [rel], "output_sha256": {rel: reported_hash}}
 
     def report(self, tag, units, version="47", backend="batch"):
@@ -407,13 +409,49 @@ class CollectionTests(unittest.TestCase):
             bench.main(args)
         (unit_dir / "mixer.spice").unlink()
         self.report("", [{**unit, "include_sha256": {"mixer.spice": other}}])
-        with self.assertRaisesRegex(SystemExit, "reported digest of mixer.spice"):
+        with self.assertRaisesRegex(SystemExit, "do not match the manifest: mixer.spice"):
             bench.main(args)
         self.report("", [{**unit, "include_sha256": None}])
         (unit_dir / "unit.json").write_text(json.dumps({"key": {"includes": {"mixer.spice": other}}}))
-        with self.assertRaisesRegex(SystemExit, "reported digest of mixer.spice"):
+        with self.assertRaisesRegex(SystemExit, "do not match the manifest: mixer.spice"):
             bench.main(args)
         self.assertFalse(output.exists())
+
+    def test_a_unit_that_included_another_file_or_reports_none_is_refused(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        good = unit["include_sha256"]["mixer.spice"]
+        # A trial copy under another name, beside or instead of the circuit; then no digests at all.
+        for includes, message in [({"trial.spice": "0" * 64}, "mixer.spice, trial.spice"),
+                                  ({"mixer.spice": good, "trial.spice": "0" * 64}, "trial.spice"),
+                                  (None, "unverified")]:
+            with self.subTest(includes=includes):
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.collect(self.report("", [{**unit, "include_sha256": includes}]))
+        deck = self.stage / unit["deck"]
+        deck.write_text(".include trial.spice\n")
+        with self.assertRaisesRegex(SystemExit, "does not include mixer.spice"):
+            bench.main(["verify", "--stage", str(self.stage)])
+
+    def test_the_no_start_control_must_have_run_the_stripped_circuit(self):
+        (self.stage / "mixer-nostartup.spice").write_text("* control\n")
+        self.manifest["startup_control"] = {"sha256": bench.sha256(self.stage / "mixer-nostartup.spice")}
+        unit = self.run_output("", self.startup_id, [self.data(1)])
+        unit["include_sha256"] = {"mixer.spice": bench.sha256(self.stage / "mixer.spice")}
+        collection = bench.RunCollection(self.stage, self.manifest)
+        with self.assertRaisesRegex(SystemExit, "mixer-nostartup.spice, mixer.spice"):
+            collection.check_run_inputs(unit, self.startup_id, self.stage / "out" / self.startup_id, "run")
+
+    def test_an_output_differing_from_its_completion_record_is_refused(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        unit["output_sha256"] = None
+        rel = f"out/{self.pid}.dat"
+        record = self.stage / "out" / self.pid / "unit.json"
+        record.write_text(json.dumps({"output_sha256": {rel: bench.sha256(self.stage / "out" / self.pid / rel)}}))
+        rows, _, _ = self.collect(self.report("", [unit]))
+        self.assertIn(self.pid, rows)
+        record.write_text(json.dumps({"output_sha256": {rel: "0" * 64}}))
+        with self.assertRaisesRegex(SystemExit, "unit.json"):
+            self.collect(self.report("", [unit]))
 
     def test_the_ramp_deck_saves_every_device_parameter_it_reads(self):
         for dut in ("fixed", "bias"):
@@ -488,7 +526,10 @@ class CollectionTests(unittest.TestCase):
     def test_incomplete_startup_is_distinct_from_a_completed_no_start_control(self):
         startup = {"id": self.startup_id, "point": self.pid, "with_startup": False, "temp_c": -40,
                    "vdd_v": 1.62, "columns": ["scale", "ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]}
-        (self.stage / "manifest.json").write_text(json.dumps({**self.manifest, "startup": [startup]}))
+        (self.stage / "mixer-nostartup.spice").write_text("* control\n")
+        control = {"sha256": "sha256:" + bench.sha256(self.stage / "mixer-nostartup.spice")}
+        (self.stage / "manifest.json").write_text(json.dumps(
+            {**self.manifest, "startup": [startup], "startup_control": control}))
         op = self.run_output("", self.pid, [self.data(1)])
         off = [0.001, 1.62, 0.6, 1.62, 1.62, 0.0004]
         for i, (status, time, started) in enumerate([

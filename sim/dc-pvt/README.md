@@ -57,8 +57,11 @@ and a ramp row carries `gbc_over_gm: null`.
 
 `crosscheck`, `parse`, `fallback`, `followup` and `verify` (which `run.sh run`
 calls before submitting) refuse a stage whose circuit, models or OSDI binaries
-do not match the manifest's SHA-256. Collection holds each run's own copies and
-reported include digests to the same hashes where the run has them.
+do not match the manifest's SHA-256, or whose decks include another circuit.
+Collection requires each unit's include digests (report row or `unit.json`) and
+holds them to the exact expected set; a unit without them is refused. It also
+holds the run's own copies, and each output to the digest in `unit.json` where
+the run has one.
 
 The first fleet jobs lost their ramp and start-up decks to the per-unit
 timeout — they began with an `op` of the all-zero or disabled state, which

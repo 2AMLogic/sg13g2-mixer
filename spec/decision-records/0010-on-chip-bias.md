@@ -98,6 +98,29 @@ so the DC smoke and every bench report their saturation margin; the
 inverter, the enable switches and the start-up path are in `SWITCHES` and
 are counted in the `dut` text without a headroom reading.
 
+## MOS voltage and geometry limits: not met
+
+Found in review of PR #277 (2026-12-28). The pinned `sg13g2_moslv_parm.lib`
+gives 1.6 V for every terminal pair (`VGS_MAX` to `VSB_MAX`) and a length
+range of 0.13–10 µm. The supply is 1.62–1.98 V. **This circuit does not meet
+those limits, and it must not be read as device-eligible.**
+
+Simulated, `op` of the `dc-pvt` nominal fixture (`mos_tt`, 27 °C, pinned
+ngspice 46), terminal pairs over 1.6 V at VDD 1.80 V (1.98 V reads the same
+set, at up to 1.98 V):
+
+| State | Devices over 1.6 V |
+|---|---|
+| Enabled | `Xip`, `Xin`, `Xsu_p`, `Xsu_i` |
+| Disabled | `Xbn2`, `Xbp1`, `Xip`, `Xin`, `Xpe`, `Xne`, `Xsu_p`, `Xsu_i` |
+
+`Xsu_p` is also drawn 20 µm long. The start-up transient was not checked.
+
+The excess is not confined to the switches: in the disabled state the
+reference's own `Xbn2` and `Xbp1` hold the whole supply. Changing the
+switches alone would not close it. The remedy (thick-oxide HV MOS with its
+models pinned, or stacked LV devices) is a design change that is still open.
+
 ## What the corner box reads with the bias
 
 - **Tail current:** 3.335–7.132 mA over the 45 points (nominal 4.707 mA); lowest at `ss_-040c_1620mv`, highest at `ff_125c_1980mv`.

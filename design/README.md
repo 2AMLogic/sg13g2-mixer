@@ -25,7 +25,7 @@ python3 -I design/generate.py --check
 | RF | Single-ended 50 Ω source referred to VSS. The on-chip termination precedes the MIM coupling capacitor. |
 | LO_P, LO_N | DC-coupled differential sine source, 50 Ω per leg, low-side LO, 0 dBm total available at nominal R3 drive. Set the source common mode to 1.74 V at nominal supply. |
 | IF_P, IF_N | Differential collector outputs with internal pull-ups. Connect the external R9 load of 1 kΩ in parallel with 2 pF directly across the pins. |
-| EN | Logic enable. Drive it with VDD (1.80 V at nominal supply) for the enabled operating point: the on-chip bias sets the tail gate (0.63 V, 4.71 mA) and the bleed gates (0.80 V) itself. Drive it with 0 V to disable: the bleed gates go to VDD, the tail gate to VSS and the reference stops; the two base dividers keep drawing 0.50 mA. The input is a CMOS inverter's gate: 1.626 nA when enabled at the nominal point (simulated, `design/dc_smoke.py`). |
+| EN | Logic enable. Drive it with VDD (1.80 V at nominal supply) for the enabled operating point: the on-chip bias sets the tail gate (0.63 V, 4.71 mA) and the bleed gates (0.80 V) itself. Drive it with 0 V to disable: the bleed gates go to VDD, the tail gate to VSS and the reference stops; the two base dividers keep drawing 0.50 mA. The input is a CMOS inverter's gate: 1.626 nA when enabled at the nominal point (simulated, `design/dc_smoke.py`). Several LV MOS devices of the bias exceed the model's 1.6 V terminal limit in both states (record 0010, "MOS voltage and geometry limits: not met"). |
 | VDD, VSS | Nominal 1.80 V supply and substrate/ground reference. |
 
 ### Cold start and nominal DC smoke

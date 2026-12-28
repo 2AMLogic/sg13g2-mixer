@@ -640,6 +640,11 @@ def staged_digests(manifest):
     return {name: digest.removeprefix("sha256:") for name, digest in expected.items()}
 
 
+def unit_netlist(unit_id):
+    """The one circuit file a deck may include: only the no-start-up control reads the stripped copy."""
+    return "mixer-nostartup.spice" if unit_id.startswith("sunone_") else "mixer.spice"
+
+
 def verify_stage(manifest, stage):
     """Refuse a stage whose files are not the ones a record would name by the manifest's hashes."""
     expected = staged_digests(manifest)
@@ -647,6 +652,13 @@ def verify_stage(manifest, stage):
         path = os.path.join(stage, name)
         if not os.path.isfile(path) or sha256(path) != digest:
             raise SystemExit(f"{stage}: staged {name} is missing or does not match the manifest sha256")
+    for deck in sorted(os.listdir(stage)):
+        if not deck.endswith(".cir"):
+            continue
+        with open(os.path.join(stage, deck), encoding="ascii") as fh:
+            included = [line.split()[1:] for line in fh if line.lower().startswith((".include", ".inc "))]
+        if any(names_ != [unit_netlist(deck[:-4])] for names_ in included):
+            raise SystemExit(f"{stage}: {deck} does not include {unit_netlist(deck[:-4])}")
     return expected
 
 
@@ -713,7 +725,7 @@ class RunCollection:
         collected_deck = os.path.join(unit_dir, deck_name)
         if os.path.isfile(collected_deck) and sha256(collected_deck) != unit["deck_sha256"]:
             raise SystemExit(f"{run.name}: {unit_id} deck_sha256 does not match collected {deck_name}")
-        self.check_run_inputs(unit, unit_dir, f"{run.name}: {unit_id}")
+        completion = self.check_run_inputs(unit, unit_id, unit_dir, f"{run.name}: {unit_id}")
         path = os.path.join(unit_dir, output)
         try:
             with open(path, "rb") as fh:
@@ -727,6 +739,9 @@ class RunCollection:
             expected = (unit.get("output_sha256") or {}).get(output)
             if expected and digest != expected:
                 return [], None
+            recorded = (completion.get("output_sha256") or {}).get(output)
+            if recorded and digest != recorded:
+                raise SystemExit(f"{run.name}: {unit_id} {output} does not match the digest in its unit.json")
             rows = [[float(token) for token in line.split()] for line in payload.splitlines() if line.strip()]
         except (OSError, ValueError):
             return [], None
@@ -735,23 +750,37 @@ class RunCollection:
         return rows, {"report": run.name, "report_sha256": run.report_sha256, "unit": unit_id,
                       "deck_sha256": unit["deck_sha256"], "output_sha256": digest}
 
-    def check_run_inputs(self, unit, unit_dir, label):
-        """Hold the run's own copies and reported include digests, where present, to the manifest.
+    def check_run_inputs(self, unit, unit_id, unit_dir, label):
+        """Require proof of which files the unit's deck included; return its ``unit.json`` (or ``{}``).
 
-        A batch report row may carry ``include_sha256: null``; the digests are then in the
-        collected ``unit.json`` under ``key.includes``.
+        The report row's ``include_sha256`` and ``unit.json``'s ``key.includes`` are each
+        held to the exact set: the unit's circuit, the models and OSDI, by name and digest.
+        A batch row may carry ``include_sha256: null``, but a unit with neither is refused.
         """
-        reported = [unit.get("include_sha256"), unit.get("input_sha256")]
+        netlist = unit_netlist(unit_id)
+        others = {"mixer.spice", "mixer-nostartup.spice"} - {netlist}
+        wanted = {name: digest for name, digest in self.expected.items() if name not in others}
         record = os.path.join(unit_dir, "unit.json")
-        if os.path.isfile(record):
-            key = load_json(record).get("key", {})
-            reported += [key.get("includes"), key.get("inputs")]
+        completion = load_json(record) if os.path.isfile(record) else {}
+        key = completion.get("key", {})
+        if key.get("deck_sha256") not in (None, unit["deck_sha256"]):
+            raise SystemExit(f"{label} unit.json records a different deck_sha256")
         for name, digest in self.expected.items():
             copy = os.path.join(unit_dir, name)
             if os.path.isfile(copy) and sha256(copy) != digest:
                 raise SystemExit(f"{label} collected {name} does not match the manifest sha256")
-            if any(digests and digests.get(name) not in (None, digest) for digests in reported):
-                raise SystemExit(f"{label} reported digest of {name} does not match the manifest sha256")
+        for reported in (unit.get("input_sha256"), key.get("inputs")):
+            for name, digest in (reported or {}).items():
+                if self.expected.get(name, digest) != digest:
+                    raise SystemExit(f"{label} reported digest of {name} does not match the manifest sha256")
+        includes = [found for found in (unit.get("include_sha256"), key.get("includes")) if found]
+        if not includes:
+            raise SystemExit(f"{label} reports no include digests: the circuit it ran is unverified")
+        for found in includes:
+            differing = sorted(name for name in {*found, *wanted} if found.get(name) != wanted.get(name))
+            if differing:
+                raise SystemExit(f"{label} included files do not match the manifest: {', '.join(differing)}")
+        return completion
 
     def collect(self, manifest, runs, *, op_ids=None):
         """Assemble one grid, or just the requested independent cross-check points."""
