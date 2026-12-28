@@ -117,7 +117,14 @@ validated bias configuration.
 The [short gain probe](../../sim/v5-design-cg/records/2026-12-28T2109Z-bias-gain-probe.json)
 for this netlist measured +6.919 dB enabled and −98.663 dB disabled at
 −40 dBm in the first 409.6 ns window. A second window measured +6.919 dB
-and −98.669 dB. The full V5 gain reference and disabled control remain open.
+and −98.669 dB.
+
+The full four-leg EN=0 control measured **−98.669 dB** and 1.847 mW. Its only
+failure was the −30 dB gain floor. The enabled run reached its 1,200 s per-leg
+cap on `m40-s1`, `m40-s2`, `m46-s1`, `m46-s2`. The bench omitted conversion
+gain from the stopped record. B-IP3 and B-P1 still require a passing V5
+reference for this netlist.
+[EN=0 control](../../sim/v5-design-cg/records/2026-12-28T222732040030Z-v5-negative-control-en-0v.json) · [Enabled run](../../sim/v5-design-cg/records/2026-12-28T223035346558Z-v5.json)
 
 ## Historical corner box for the original bias circuit
 

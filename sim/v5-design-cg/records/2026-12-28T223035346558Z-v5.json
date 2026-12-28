@@ -1,0 +1,77 @@
+{
+  "bench": "v5-design-cg",
+  "cell_elapsed_s": 1200.127981904894,
+  "command": "sim/v5-design-cg/run.sh",
+  "concurrent_legs": 4,
+  "corner": {
+    "cap": "cap_typ",
+    "hbt": "hbt_typ",
+    "mos": "mos_tt",
+    "res": "res_typ",
+    "temp_c": 27,
+    "vdd_v": 1.8
+  },
+  "date": "2026-12-28",
+  "failures": [
+    "m40-s1: 1200 s wall-clock cap reached without a converged leg"
+  ],
+  "kind": "simulated",
+  "pass": false,
+  "protocol": {
+    "legs": {
+      "s1": "12.5 ps",
+      "s2": "6.25 ps"
+    },
+    "settle_discard_s": 3.2768e-06,
+    "step_halved_s": 6.25e-12,
+    "step_s": 1.25e-11,
+    "window_points": 524288,
+    "window_s": 6.5536e-06,
+    "windows": {
+      "w1": "analysis",
+      "w2": "following"
+    }
+  },
+  "row_claim": "none",
+  "schema": 1,
+  "status": "stopped",
+  "stopped": {
+    "cap_s_per_leg": 1200.0,
+    "capped_legs": [
+      "m40-s1",
+      "m40-s2",
+      "m46-s1",
+      "m46-s2"
+    ],
+    "cg_reported": false,
+    "detail": "m40-s1: 1200 s wall-clock cap reached without a converged leg",
+    "leg": "m40-s1",
+    "note": "no partial number is reported as CG (validation plan, V5 stop condition)",
+    "reason": "wall-clock cap exceeded without a converged leg"
+  },
+  "toolchain": {
+    "design": {
+      "generate.py": "sha256:b59be6b5801c02af86a2852da3ecfb9cdf2376416f12ebdc0733cacf53e1c2ce",
+      "mixer.spice": "sha256:c694dd12df8b0843241ed7bb610bb6c67b9e91f34a0734bc4a674f56859562bc"
+    },
+    "mixer_osdi": {
+      "psp103.osdi": "sha256:8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317",
+      "r3_cmc.osdi": "sha256:746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+    },
+    "ngspice": "** ngspice-46 : Circuit level simulation program",
+    "pdk": {
+      "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e",
+      "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+      "tag": "v0.3.0"
+    },
+    "python": "3.12.3"
+  },
+  "validation_step": "V5",
+  "wall_clock_s": {
+    "ngspice_m40-s1": 1200.0903299227357,
+    "ngspice_m40-s2": 1200.118612036109,
+    "ngspice_m46-s1": 1200.1044457438402,
+    "ngspice_m46-s2": 1200.1105882748961,
+    "post_processing": 0.006511616054922342
+  }
+}
