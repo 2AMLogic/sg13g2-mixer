@@ -33,6 +33,9 @@ Compression is judged against a small-signal gain from outside the drive set
 every level.
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
+       bench.py [--options NAME=VALUE[,NAME=VALUE]]
+                                    (solver settings of every deck in place of
+                                    SOLVER_OPTIONS; the command records them)
        bench.py [--refine 1]      (halve both steps when the halved-step gate fails)
        bench.py --probe DBM [DBM ...]     (12.5 ps legs, printout only)
        bench.py --solver-sweep SETTING [SETTING ...]
@@ -40,9 +43,9 @@ Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
                                     solver setting; deltas recorded, no IIP3)
        bench.py --dump-deck [--pin-dbm DBM]
 
-Solver settings: every deck a reading runs (``SOLVER_OPTIONS``) carries one
-``.options`` card, the KA4 known answer included, and the bench refuses a
-reading unless KA4 ran with it.
+Solver settings: every deck a reading runs (``SOLVER_OPTIONS``, or the
+``--options`` given) carries one ``.options`` card, the KA4 known answer
+included, and the bench refuses a reading unless KA4 ran with it.
 """
 
 from __future__ import annotations
@@ -397,8 +400,12 @@ def tolerances():
             "per_point_spread_db": k.MAX_POINT_SPREAD_DB, "compression_db": 1.0}
 
 
-def base_record(cap_s, levels, toolchain, known_answer, reference, steps):
+def base_record(cap_s, levels, toolchain, known_answer, reference, steps, options=None):
+    options = SOLVER_OPTIONS if options is None else options
     refine = round(math.log2(runner.DT_S / steps["s1"]))
+    # A setting other than the bench's is spelled out, so the command reproduces
+    # the record from any later default.
+    override = "" if options == SOLVER_OPTIONS else "".join(f" --options {name}={value}" for name, value in options.items())
     return {
         "schema": 1,
         "bench": BENCH,
@@ -411,22 +418,22 @@ def base_record(cap_s, levels, toolchain, known_answer, reference, steps):
         "netlist": toolchain.get("design"),
         "known_answer": known_answer,
         "small_signal_reference": reference,
-        "protocol": protocol_block(cap_s, levels, steps),
+        "protocol": protocol_block(cap_s, levels, steps, options),
         "tolerances": tolerances(),
         "wall_clock_cap_s_per_leg": cap_s,
-        "command": "sim/ip3-design/run.sh" + (f" --refine {refine}" if refine else ""),
+        "command": "sim/ip3-design/run.sh" + override + (f" --refine {refine}" if refine else ""),
         "date": runner.record_date(),
     }
 
 
-def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
+def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps, options=None):
     design = v5()
     levels, deltas, gate_failures = read_levels(legs)
     iip3, fits, failures = assess(levels, reference["cg_db"], gate_failures)
     extrema = {tag: {grid: design.device_report(leg["prints"], grid) for grid in design.GRIDS}
                for tag, leg in legs.items()}
     validity = design.model_validity(extrema)
-    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps, options)
     if not validity["inside"]:
         record["row_claim"] = "none: the cell is outside model validity, so this reading claims no row"
     record.update({
@@ -451,8 +458,8 @@ def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
     return record
 
 
-def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, steps, levels):
-    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps)
+def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference, steps, levels, options=None):
+    record = base_record(cap_s, levels, toolchain, known_answer, reference, steps, options)
     record.update({
         "status": "stopped",
         "iip3": {"status": "stopped", "reason": str(exc)},
@@ -500,11 +507,11 @@ def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
                  "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
 
 
-def probe(ngspice, work, cap_s, pins, reference):
+def probe(ngspice, work, cap_s, pins, reference, options=None):
     """12.5 ps legs only, for choosing drive levels. Writes no record."""
     k = ka4()
     for pin in pins:
-        _, leg = run_leg(ngspice, work, cap_s, pin, "s1", runner.DT_S)
+        _, leg = run_leg(ngspice, work, cap_s, pin, "s1", runner.DT_S, options)
         tones = runner.tone_readings({"s1": leg}, k.BINS)["s1"]
         point = path_points({pin: {"s1": tones}}, "s1", "w1", "python_dft_v")[0]
         print(f"probe {pin:g} dBm: " + ", ".join(f"{n} {point[f'p_{n}_dbm']:.3f}" for n in k.REPORT_TONES)
@@ -689,19 +696,31 @@ def main(argv=None):
                          "NAME=VALUE[,NAME=VALUE]); records their step-halving deltas and no IIP3")
     ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0],
                     help="--dump-deck only, and the drive level of --solver-sweep (default: %(default)s)")
+    ap.add_argument("--options", metavar="NAME=VALUE[,NAME=VALUE]",
+                    help="solver settings of every deck a reading or a probe runs, in place of the bench's "
+                         "SOLVER_OPTIONS; the KA4 known answer runs with them too, and the record's command "
+                         "spells them out")
     args = ap.parse_args(argv)
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
     settings = None
     if args.solver_sweep and args.probe:
         ap.error("--solver-sweep and --probe are separate diagnostics; give one of them")
+    if args.solver_sweep and args.options:
+        ap.error("--solver-sweep names a setting per token; no --options with it")
     if args.solver_sweep:
         try:
             settings = sweep_settings(args.solver_sweep)
         except ValueError as exc:
             ap.error(str(exc))
+    options = SOLVER_OPTIONS
+    if args.options:
+        try:
+            options = runner.parse_options([args.options])
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.dump_deck:
-        sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt"))
+        sys.stdout.write(compose_deck(args.pin_dbm, leg_steps(args.refine)["s1"], "samples-s1.txt", options))
         return 0
 
     version = runner.require_pinned_ngspice(args.ngspice, "B-IP3")
@@ -709,7 +728,7 @@ def main(argv=None):
         return 1
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
-    known_answer = run_ka4(args.ngspice, work)          # refuses before any PDK leg
+    known_answer = run_ka4(args.ngspice, work, options)    # refuses before any PDK leg
     design_preflight(work)                              # netlist, PDK closure and OSDI hashes
     toolchain = v5().pins(version)
     cap_s = args.cap_minutes * 60.0
@@ -720,23 +739,23 @@ def main(argv=None):
     reference = small_signal_reference(toolchain["design"]["mixer.spice"])
     if args.probe:
         try:
-            probe(args.ngspice, work, cap_s, args.probe, reference)
+            probe(args.ngspice, work, cap_s, args.probe, reference, options)
         except runner.CapExceeded as exc:
             print(f"STOPPED: {exc}")
             return EXIT_STOPPED
         return 0
 
-    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, {setting_label(SOLVER_OPTIONS)}, "
+    print(f"B-IP3: wall-clock cap {cap_s:g} s per ngspice leg, {setting_label(options)}, "
           f"{len(PIN_SWEEP_DBM) * len(steps)} legs ({', '.join(f'{dt * 1e12:g} ps' for dt in steps.values())}); "
           f"scratch {work}", flush=True)
     context = {"cap_s": cap_s, "toolchain": toolchain, "known_answer": known_answer, "reference": reference,
-               "steps": steps}
+               "steps": steps, "options": options}
     legs = {}
     t0 = time.monotonic()
     try:
         for pin in PIN_SWEEP_DBM:
             for leg, dt in steps.items():
-                tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt)
+                tag, data = run_leg(args.ngspice, work, cap_s, pin, leg, dt, options)
                 legs[tag] = data
     except runner.CapExceeded as exc:
         record = stopped_record(exc, {tag: leg["wall_s"] for tag, leg in legs.items()},

@@ -154,6 +154,14 @@ class SolverSweepTests(unittest.TestCase):
             bench.main(["--solver-sweep", "default", "--probe", "-44"])
         self.assertEqual(stop.exception.code, 2)
 
+    def test_options_is_refused_with_a_sweep_and_when_malformed(self):
+        for argv in (["--solver-sweep", "default", "--options", "reltol=1e-5"],
+                     ["--options", "reltol"], ["--options", "reltol=1e-5,reltol=1e-4"],
+                     ["--options", "reltol=1e-5 method=gear"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"), self.assertRaises(SystemExit) as stop:
+                bench.main(argv)
+            self.assertEqual(stop.exception.code, 2)
+
     def test_step_deltas_are_signed_per_tone_window_and_method(self):
         moved = levels()
         for window in bench.WINDOWS:
@@ -244,10 +252,10 @@ class SolverSweepTests(unittest.TestCase):
 
 
 class RecordTests(unittest.TestCase):
-    def record(self, **kwargs):
+    def record(self, options=None, **kwargs):
         legs = {f"m{abs(pin):g}-{leg}": synthetic_leg(pin, leg, **kwargs) for pin in PINS for leg in ("s1", "s2")}
         with mock.patch.object(runner, "BIN_LO", SMALL_LO):
-            return bench.make_record(legs, **CONTEXT)
+            return bench.make_record(legs, **CONTEXT, options=options)
 
     def test_record_carries_the_reading_netlist_and_validity(self):
         record = self.record()
@@ -287,6 +295,26 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((record["status"], record["iip3"]["status"]), ("stopped", "stopped"))
         self.assertNotIn("fits", record)
         self.assertEqual(intercept_keys(record["iip3"]), [])
+
+    def test_options_override_is_stated_and_spelled_out_in_the_command(self):
+        """A reading run under ``--options`` states it where the bench's setting
+        is stated, and its command reproduces it from any later default."""
+        default = self.record()
+        self.assertEqual((default["command"], default["protocol"]["solver_options"]),
+                         ("sim/ip3-design/run.sh", bench.SOLVER_OPTIONS))
+        self.assertEqual(self.record(options=bench.SOLVER_OPTIONS)["command"], "sim/ip3-design/run.sh")
+        for options, command in (({"reltol": "1e-5"}, "sim/ip3-design/run.sh --options reltol=1e-5"),
+                                 ({"reltol": "1e-4", "method": "gear"},
+                                  "sim/ip3-design/run.sh --options reltol=1e-4 --options method=gear")):
+            with self.subTest(options=options):
+                record = self.record(options=options)
+                self.assertTrue(record["pass"], record["failures"])
+                self.assertEqual(record["protocol"]["solver_options"], options)
+                self.assertEqual(record["command"], command)
+        stopped = bench.stopped_record(runner.CapExceeded("m44-s1", 1200.0, 1200.5), {}, levels=PINS,
+                                       **{**CONTEXT, "steps": bench.leg_steps(1)}, options={"reltol": "1e-5"})
+        self.assertEqual(stopped["command"], "sim/ip3-design/run.sh --options reltol=1e-5 --refine 1")
+        self.assertEqual(stopped["protocol"]["solver_options"], {"reltol": "1e-5"})
 
 
 class PreconditionTests(unittest.TestCase):
@@ -335,6 +363,14 @@ class PreconditionTests(unittest.TestCase):
         body = bench.ka4().deck_body(-30.0, options={"reltol": "1e-4"})
         self.assertIn("\n.options reltol=1e-4\nvrf1 srcrf", body)
         self.assertNotIn(".options", bench.ka4().deck_body(-30.0))
+
+    def test_dump_deck_carries_the_options_given(self):
+        for extra, card in (([], ".options reltol=1e-4"), (["--options", "reltol=1e-5,method=gear"],
+                                                          ".options reltol=1e-5 method=gear")):
+            with self.subTest(extra=extra), contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(bench.main(["--dump-deck", "--pin-dbm", "-44", *extra]), 0)
+            self.assertEqual([line for line in printed.getvalue().split("\n") if line.startswith(".options")],
+                             [card])
 
     def test_deck_counts_the_simulators_own_time_points(self):
         deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")

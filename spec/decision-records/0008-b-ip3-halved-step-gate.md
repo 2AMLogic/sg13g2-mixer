@@ -3,6 +3,9 @@
 - Status: proposed
 - Date: 2026-12-25
 - Issue: [#253](https://github.com/2AMLogic/sg13g2-mixer/issues/253)
+- Decision 3's reading at `reltol` 1e-5 is made by
+  [record 0009](0009-b-ip3-reltol-1e-5-reading.md): it fails the gate at
+  −48 and −44 dBm, and the bench keeps 1e-4 as this record leaves it.
 - Changes no protocol number. The 12.5 ps step and its 6.25 ps halving,
   the windows, the 0.1 dB M4 bounds and the drive levels of
   [`sim/ip3-design/README.md`](../../sim/ip3-design/README.md) stand as they
