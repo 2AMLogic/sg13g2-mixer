@@ -145,6 +145,14 @@ class ResampleTests(unittest.TestCase):
         for i in range(1, 39):
             self.assertAlmostEqual(samples[i], cut_values[i + 1], delta=1e-9)
 
+    def test_multiple_targets_in_one_cut_stencil_share_the_node_products(self):
+        times = [0.0] + [i - 0.25 for i in range(1, resample.STENCIL)]
+        with mock.patch.object(resample, "_node_products", wraps=resample._node_products) as products:
+            samples = resample.resample(times, [x * x for x in times], 0.5, 1.0, len(times) - 1)
+        products.assert_called_once_with(times, 0)
+        for i, value in enumerate(samples):
+            self.assertAlmostEqual(value, (i + 0.5) ** 2)
+
     def test_chained_slides_stay_on_the_direct_products(self):
         times = [T0 + i * DT * (1 + 0.01 * math.sin(i)) for i in range(80)]
         products = resample._node_products(times, 0)
@@ -190,7 +198,7 @@ class DeckTests(unittest.TestCase):
 
     def test_raw_deck_runs_the_transient_and_writes_the_raw_points(self):
         deck, n_window = runner.render_raw_deck("body", "if", DT, "raw-s1.bin")
-        self.assertEqual(deck, "body\n.control\ntran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11\n"
+        self.assertEqual(deck, "body\n.control\nset specwindow=none\ntran 1.25e-11 1.6384e-05 3.2768e-06 1.25e-11\n"
                                "set filetype=binary\nwrite raw-s1.bin v(if)\nset filetype=ascii\n.endc\n.end\n")
         self.assertEqual(n_window, runner.N_WINDOW)
         self.assertNotIn("linearize", deck)

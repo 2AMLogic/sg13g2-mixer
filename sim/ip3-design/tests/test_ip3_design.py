@@ -336,8 +336,8 @@ class PreconditionTests(unittest.TestCase):
 
     def test_deck_counts_the_simulators_own_time_points(self):
         deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
-        self.assertRegex(deck, r"write samples-raw\.bin v\(ifd\)\nset filetype=ascii\n"
-                               r"setplot tran1\nlet a_raw_points = length\(time\)\nprint a_raw_points\n")
+        self.assertIn("set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\n"
+                      "print a_raw_points\n.endc", deck)
 
     def test_leg_resamples_the_raw_record_and_reads_it_in_a_second_pass(self):
         """``run_leg`` is the sampling path KA4 runs (issue #274): the circuit

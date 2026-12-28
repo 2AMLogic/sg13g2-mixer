@@ -141,12 +141,13 @@ def compose_deck(pin_dbm, dt_s, samples, options=None):
     record = runner.raw_record_block(dt_s, f"v({design.IF_SENSE})", f"{stem}-raw.bin")[0]
     # The simulator's own time points in the transient plot: how far its
     # truncation-error control cut the step below the tran line's maximum.
-    count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
+    # Print the integer exactly, including records longer than 10 million points.
+    count = "set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
     return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
-            f"{design.prelude()}{record}{count}{post}.endc\n.end\n")
+            f"{design.prelude()}{record}{post}{count}.endc\n.end\n")
 
 
 # --- known answer and small-signal reference -----------------------------------
@@ -467,8 +468,7 @@ def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
     """One design leg: the capped transient, then the resampled record and its deck FFT."""
     options = SOLVER_OPTIONS if options is None else options
     tag = f"m{abs(pin):g}-{leg}"
-    samples = f"samples-{tag}.txt"
-    deck = compose_deck(pin, dt, samples, options)
+    deck = compose_deck(pin, dt, f"samples-{tag}.txt", options)
     print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, {setting_label(options)}, "
           f"cap {cap_s:g} s)", flush=True)
     log, wall = runner.run_capped(ngspice, deck, work, tag, cap_s)

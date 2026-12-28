@@ -776,6 +776,26 @@ class TestToolchainPinGate(unittest.TestCase):
                 self.assertIn("wrdata", out.getvalue())
 
 
+class TestDeckFftWindow(unittest.TestCase):
+    def test_rectangular_window_is_selected_before_each_fft(self):
+        variants = {**CAPPED_DECKS, "p1db-design": ((), ("--design",))}
+        for path in sorted(SIM.glob("*/bench.py")):
+            name = path.parent.name
+            for args in variants.get(name, ((),)):
+                with self.subTest(bench=name, args=args):
+                    if name == "ka3-ideal-multiplier-noise" and not importlib.util.find_spec("numpy"):
+                        self.skipTest("KA3 requires numpy")
+                    rectangular = False
+                    for line in dump_deck(load_bench(name), *args).splitlines():
+                        words = line.lower().replace("=", " = ").split()
+                        if words[:2] == ["set", "specwindow"]:
+                            rectangular = words[2:] == ["=", "none"]
+                        elif words[:2] == ["unset", "specwindow"]:
+                            rectangular = False
+                        elif words[:1] == ["fft"]:
+                            self.assertTrue(rectangular, f"rectangular window required before {line}")
+
+
 class TestDeckPorts(unittest.TestCase):
     """The source and load elements of each deck are the shared runner
     constants, read when the bench module is loaded (issue #122)."""

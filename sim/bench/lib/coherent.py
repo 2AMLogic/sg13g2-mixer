@@ -83,6 +83,7 @@ grid) and ``{wrdata}`` one ``wrdata <file> v(<node>)`` line per vector.
 """
 
 RAW_RECIPE = """\
+set specwindow=none
 tran {tstep} {tstop} {tstart} {tstep}
 set filetype=binary
 write {raw} {vectors}

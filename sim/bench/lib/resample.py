@@ -173,7 +173,7 @@ def resample(raw_time, raw_value, t0, dt, n):
             bar = None
         else:
             cached_u = None
-            if bar is None or not bar_s < s <= bar_s + _SLIDE_MAX or slides > _SLIDE_LIMIT:
+            if bar is None or not bar_s <= s <= bar_s + _SLIDE_MAX or slides > _SLIDE_LIMIT:
                 bar = _node_products(raw_time, s)
                 bar_s = s
                 slides = 0
