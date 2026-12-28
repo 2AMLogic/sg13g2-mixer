@@ -15,7 +15,7 @@ curl -fL --retry 3 -o "$archive" "$URL"
 printf '%s  %s\n' "$SHA" "$archive" | sha256sum -c
 tar -xzf "$archive" -C .tools/src
 (cd ".tools/src/ngspice-$VERSION" &&
-  ./configure --prefix="$PWD/../../ngspice-$VERSION" --with-x=no --with-ngshared=no >/dev/null &&
+  ./configure --prefix="$PWD/../../ngspice-$VERSION" --with-x=no --with-ngshared=no --with-readline=no >/dev/null &&
   make -j"$(nproc)" >/dev/null && make install >/dev/null)
 
 export NGSPICE="$PWD/.tools/ngspice-$VERSION/bin/ngspice"
