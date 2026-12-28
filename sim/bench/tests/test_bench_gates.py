@@ -1057,6 +1057,127 @@ class TestTwoStepRun(unittest.TestCase):
                 self.assertEqual(runs[tag]["samples"], [0.0, 1.0, 2.0, 3.0])
 
 
+class TestLaunchPolicies(unittest.TestCase):
+    """``run_ngspice`` and ``run_capped`` are one launch under two subprocess
+    policies (issue #275): the same deck and log names, command, exit
+    handling and diagnostic scan, so a correction to log acceptance reaches
+    the known-answer legs and the design legs together. Only the one-thread
+    environment override, the timeout and its ``CapExceeded`` translation
+    are the capped entry's own."""
+
+    DECK = "* a stand-in deck\n.end\n"
+    DIAGNOSTICS = ("Error: unknown subcircuit", "couldn't find vcc", "the run failed")
+    # Banner, note, warning and print lines of an ngspice log that carry a
+    # diagnostic substring without being one, plus bytes that are not UTF-8.
+    BENIGN = (b"******\n** ngspice-46 : Circuit level simulation program\n",
+              b"* Warning: Error: in a warning is not one\n",
+              b"Note: couldn't find a note is still a note\n",
+              b"FFT: failed bins are skipped\n",
+              b"a_w1_if = 1.500000e+00\n",
+              b"\xff\xfe invalid utf-8 is replaced\n")
+
+    def launch(self, capped, workdir, *, log=b"* log\n", returncode=0, stderr="", clock=(100.0, 100.5)):
+        """One leg through either entry point against a recorded stand-in: (outcome, call).
+
+        The stand-in leaves ``log`` (``None``: nothing) at the log path it
+        is given and exits with ``returncode``/``stderr``. ``outcome`` is
+        ``("returned", value)`` or ``("raised", exception)``; ``call`` is
+        the ``(argv, kwargs)`` ``subprocess.run`` was invoked with.
+        """
+        calls = []
+
+        def standin(cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            if log is not None:
+                Path(cmd[3]).write_bytes(log)
+            return subprocess.CompletedProcess(cmd, returncode, stdout="", stderr=stderr)
+
+        entry = (lambda: runner.run_capped("ngspice", self.DECK, workdir, "leg", 60.0)) if capped \
+            else (lambda: runner.run_ngspice("ngspice", self.DECK, workdir, "leg"))
+        with mock.patch.object(subprocess, "run", side_effect=standin), \
+                mock.patch.object(runner.time, "monotonic", side_effect=clock):
+            try:
+                outcome = ("returned", entry())
+            except (RuntimeError, FileNotFoundError) as exc:
+                outcome = ("raised", exc)
+        [(cmd, kwargs)] = calls
+        return outcome, (cmd, kwargs)
+
+    def both(self, workdir, **scenario):
+        """The same leg through both entry points, uncapped then capped."""
+        return self.launch(False, workdir, **scenario), self.launch(True, workdir, **scenario)
+
+    @staticmethod
+    def same(outcome):
+        """What both entry points must agree on: the value, or the type and message."""
+        kind, value = outcome
+        return outcome if kind == "returned" else (kind, type(value), str(value))
+
+    def test_one_command_deck_and_log_under_two_subprocess_policies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (plain, plain_call), (capped, capped_call) = self.both(tmp)
+            deck = Path(tmp, "deck-leg.cir").read_text(encoding="utf-8")
+        log = os.path.join(tmp, "run-leg.log")
+        self.assertEqual((plain, deck), (("returned", ("* log\n", 0.5)), self.DECK))
+        self.assertEqual(self.same(capped), self.same(plain))
+        for cmd, kwargs in (plain_call, capped_call):
+            self.assertEqual(cmd, ["ngspice", "-b", "-o", log, os.path.join(tmp, "deck-leg.cir")])
+            self.assertEqual((kwargs["capture_output"], kwargs["text"], kwargs["cwd"]), (True, True, tmp))
+        # Uncapped: the environment is inherited and there is no timeout.
+        self.assertEqual(set(plain_call[1]), {"capture_output", "text", "cwd"})
+        # Capped: only the one-thread override and the cap are added.
+        self.assertEqual(set(capped_call[1]), {"capture_output", "text", "cwd", "env", "timeout"})
+        self.assertEqual((capped_call[1]["env"], capped_call[1]["timeout"]),
+                         ({**os.environ, "OMP_THREAD_LIMIT": "1"}, 60.0))
+
+    def test_a_log_without_a_real_diagnostic_is_returned_by_both(self):
+        log = b"".join(self.BENIGN)
+        with tempfile.TemporaryDirectory() as tmp:
+            both = self.both(tmp, log=log)
+        self.assertEqual(self.same(both[0][0]), ("returned", (log.decode("utf-8", "replace"), 0.5)))
+        self.assertEqual(self.same(both[1][0]), self.same(both[0][0]))
+
+    def test_each_real_diagnostic_is_rejected_by_both(self):
+        for diagnostic in self.DIAGNOSTICS:
+            with self.subTest(diagnostic=diagnostic), tempfile.TemporaryDirectory() as tmp:
+                log = os.path.join(tmp, "run-leg.log")
+                both = self.both(tmp, log=f"* deck\n{diagnostic}\n".encode())
+                for outcome, _ in both:
+                    self.assertEqual(self.same(outcome),
+                                     ("raised", RuntimeError, f"ngspice reported an error (leg); see {log}"))
+
+    def test_a_nonzero_exit_is_reported_by_both_with_the_stderr_tail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            both = self.both(tmp, returncode=3, stderr="x" * 2500 + "boom")
+        for outcome, _ in both:
+            self.assertEqual(self.same(outcome),
+                             ("raised", RuntimeError, f"ngspice exited 3 (leg): {'x' * 1996}boom"))
+
+    def test_a_missing_log_is_the_same_error_from_both(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            both = self.both(tmp, log=None)
+        self.assertEqual(self.same(both[0][0]), ("raised", FileNotFoundError,
+                                                  f"[Errno 2] No such file or directory: '{tmp}/run-leg.log'"))
+        self.assertEqual(self.same(both[1][0]), self.same(both[0][0]))
+
+    def test_only_the_capped_launch_times_out_and_names_the_leg(self):
+        expired = subprocess.TimeoutExpired(["ngspice"], 60.0)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(subprocess, "run", side_effect=expired), \
+                mock.patch.object(runner.time, "monotonic", side_effect=[100.0, 161.5, 200.0, 200.5]):
+            with self.assertRaises(runner.CapExceeded) as caught:
+                runner.run_capped("ngspice", self.DECK, tmp, "leg", 60.0)
+            # An uncapped leg has no cap to exceed: nothing is translated.
+            with self.assertRaises(subprocess.TimeoutExpired) as untranslated:
+                runner.run_ngspice("ngspice", self.DECK, tmp, "leg")
+        self.assertIs(untranslated.exception, expired)
+        self.assertEqual(str(caught.exception),
+                         "leg: 60 s wall-clock cap reached without a converged leg")
+        self.assertEqual((caught.exception.tag, caught.exception.wall_s, caught.exception.completed_wall_s),
+                         ("leg", 61.5, {}))
+        self.assertIs(caught.exception.__cause__, expired)
+
+
 class TestEvidence(unittest.TestCase):
     def test_reject_nonfinite_simulator_data(self):
         with tempfile.TemporaryDirectory() as tmp:
