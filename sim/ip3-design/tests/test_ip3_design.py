@@ -130,8 +130,8 @@ def synthetic_leg(pin, leg, **kwargs):
             prints[f"a_{window}_{name}"] = coherent.dft_amplitude(samples, index)
         prints[f"a_{window}_lo"] = coherent.dft_amplitude(lo, SMALL_LO)
     return {"pin_dbm": pin, "leg": leg, "dt_s": runner.leg_steps()[leg], "n_window": N, "wall_s": 1.0,
-            "prints": prints, "samples": samples * 2, "lo_samples": lo * 2, "raw_time_points": float(2 * N),
-            "deck_sha256": "sha256:0"}
+            "fft_wall_s": 0.5, "prints": prints, "samples": samples * 2, "lo_samples": lo * 2,
+            "raw_time_points": 2 * N, "deck_sha256": "sha256:0"}
 
 
 CONTEXT = {"cap_s": 1200.0, "toolchain": {"design": {"mixer.spice": "sha256:0"}},
@@ -255,7 +255,10 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record["iip3"]["status"], "ok")
         self.assertAlmostEqual(record["iip3"]["iip3_dbm"], -12.0, places=5)
         self.assertEqual(record["netlist"], {"mixer.spice": "sha256:0"})
-        self.assertEqual(record["raw_time_points"], {tag: float(2 * N) for tag in record["deck_sha256"]})
+        self.assertEqual(record["raw_time_points"], {tag: 2 * N for tag in record["deck_sha256"]})
+        self.assertEqual(record["wall_clock_s"]["fft_m48-s1"], 0.5)
+        self.assertEqual(record["wall_clock_s"]["ngspice_m48-s1"], 1.0)
+        self.assertIn("resample.py", record["protocol"]["sampling"])
         self.assertEqual(record["protocol"]["solver_options"], bench.SOLVER_OPTIONS)
         self.assertEqual(record["protocol"]["pin_sweep_dbm_per_tone"], list(PINS))
         self.assertEqual(len(record["hbt_extrema"]), 6)
@@ -293,9 +296,16 @@ class PreconditionTests(unittest.TestCase):
         self.assertEqual([s[:3] for s in sources], [["vrf1", "srcrf", "srcmid"], ["vrf2", "srcmid", "0"]])
         for source, index in zip(sources, (16000, 16050)):
             self.assertAlmostEqual(float(source[-1].rstrip(")g")) * 1e9, index * runner.BIN_HZ, places=3)
-        for index in (14, 64, 114, 164, 39, 139):
-            self.assertIn(f"= am[{index}]", deck)
         self.assertIn("Xdut RF LO_P LO_N", deck)
+        # The IF record is the simulator's own points, written raw; its bins
+        # are read from the resampled record by the circuit-less pass below.
+        self.assertIn("tran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\nset filetype=binary\n"
+                      "write samples-m44-s1-raw.bin v(ifd)\nset filetype=ascii\n", deck)
+        self.assertNotIn("wrdata samples-m44-s1.txt", deck)
+        # The margin moves where the saved points start, not V5's LO record.
+        self.assertIn("setplot tran1\nlet lin-tstart = 3.2768e-06\n", deck)
+        for index in (14, 64, 114, 164, 39, 139):
+            self.assertNotIn(f"= am[{index}]", deck)
 
     def test_deck_carries_the_bench_solver_options_before_temp(self):
         def cards(deck):
@@ -317,6 +327,10 @@ class PreconditionTests(unittest.TestCase):
         # The setting is this bench's alone: the V5 fixture it is built from still has no card.
         self.assertEqual(cards(bench.v5().compose_deck(-40.0, runner.DT_S, "samples.txt")), [])
 
+    def test_known_answer_sources_hash_the_resampling_module(self):
+        self.assertIn("sim/bench/lib/resample.py", bench.KA4_SOURCES)
+        self.assertTrue(all(os.path.isfile(SIM.parent / name) for name in bench.KA4_SOURCES))
+
     def test_known_answer_deck_carries_the_options_it_is_given(self):
         body = bench.ka4().deck_body(-30.0, options={"reltol": "1e-4"})
         self.assertIn("\n.options reltol=1e-4\nvrf1 srcrf", body)
@@ -324,8 +338,62 @@ class PreconditionTests(unittest.TestCase):
 
     def test_deck_counts_the_simulators_own_time_points(self):
         deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
-        self.assertIn("setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\nsetplot $uniform",
-                      deck)
+        self.assertIn("set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\n"
+                      "print a_raw_points\n.endc", deck)
+
+    def test_leg_resamples_the_raw_record_and_reads_it_in_a_second_pass(self):
+        """``run_leg`` is the sampling path KA4 runs (issue #274): the circuit
+        deck's raw record goes through ``runner.resample_file`` and its bins
+        come from ``runner.fft_pass``, the circuit-less deck half of M1."""
+        deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
+        self.assertIn("set filetype=binary\nwrite samples-raw.bin v(ifd)", deck)
+        with tempfile.TemporaryDirectory() as work:
+            log = "a_raw_points = 4.898000e+03\n"
+            with (mock.patch.object(bench.runner, "run_capped", return_value=(log, 2.0)) as capped,
+                  mock.patch.object(bench.runner, "parse_samples", return_value=[0.0] * 2 * N),
+                  mock.patch.object(bench.runner, "resample_file", return_value=([0.0], [0.1], 4898)) as resampled,
+                  mock.patch.object(bench.runner, "fft_pass", return_value=({"a_w1_if": 0.1}, 0.5)) as fft,
+                  contextlib.redirect_stdout(io.StringIO())):
+                tag, leg = bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
+        self.assertEqual(tag, "m44-s1")
+        self.assertEqual(resampled.call_args.args[0], os.path.join(work, "samples-m44-s1-raw.bin"))
+        self.assertEqual(resampled.call_args.args[1], runner.DT_S)
+        self.assertEqual(fft.call_args.args[1:9],
+                         (work, "m44-s1", runner.DT_S, [0.0], [0.1], KA4.BINS, bench.v5().IF_SENSE, "B-IP3"))
+        self.assertEqual((capped.call_count, resampled.call_count, fft.call_count), (1, 1, 1))
+        self.assertEqual((leg["samples"], leg["raw_time_points"]), ([0.1], 4898))
+        self.assertEqual((leg["wall_s"], leg["fft_wall_s"]), (2.0, 0.5))
+        self.assertEqual(leg["prints"]["a_w1_if"], 0.1)
+        self.assertEqual(leg["prints"]["a_raw_points"], 4898.0)
+
+    def test_the_fft_pass_runs_on_what_is_left_of_the_legs_cap(self):
+        """A delayed second pass stops the leg as a delayed transient does."""
+        def capped(ngspice, deck_text, workdir, tag, cap_s):
+            if tag.endswith("-fft"):
+                raise runner.CapExceeded(tag, cap_s, cap_s + 0.5)
+            return "a_raw_points = 4.898e+03\n", 700.0
+
+        for label, side_effect, budgets, wall in (
+                ("delayed FFT", capped, [1200.0, 500.0], 1200.5),
+                ("nothing left", lambda *args: ("a_raw_points = 4.898e+03\n", 1200.0), [1200.0], 1200.0)):
+            with (self.subTest(label), tempfile.TemporaryDirectory() as work,
+                  mock.patch.object(bench.runner, "run_capped", side_effect=side_effect) as simulator,
+                  mock.patch.object(bench.runner, "parse_samples", return_value=[0.0] * 2 * N),
+                  mock.patch.object(bench.runner, "resample_file",
+                                    return_value=([0.0] * 2 * N, [0.1] * 2 * N, 4898)),
+                  mock.patch.object(bench.runner, "step_plan", return_value=(2 * N, N, 0.0, 1.0)),
+                  contextlib.redirect_stdout(io.StringIO())):
+                with self.assertRaises(runner.CapExceeded) as stop:
+                    bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
+                self.assertEqual((stop.exception.tag, stop.exception.wall_s), ("m44-s1", wall))
+                self.assertEqual([call.args[4] for call in simulator.call_args_list], budgets)
+
+    def test_leg_refuses_a_raw_record_that_disagrees_with_the_deck_count(self):
+        with tempfile.TemporaryDirectory() as work:
+            with (mock.patch.object(bench.runner, "run_capped", return_value=("a_raw_points = 4e+03\n", 2.0)),
+                  mock.patch.object(bench.runner, "resample_file", return_value=([0.0], [0.1], 4898)),
+                  contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError)):
+                bench.run_leg("ngspice", work, 1200.0, -44.0, "s1", runner.DT_S)
 
     def test_failed_known_answer_refuses(self):
         with self.assertRaises(SystemExit):

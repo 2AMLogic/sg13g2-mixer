@@ -48,6 +48,18 @@ Deck half
     :func:`two_window_fft` is the protocol's schedule on top of it: every
     record is read twice, the analysis window and the following window,
     and only it pairs a window's label with the index it starts at.
+
+The resampled record (issue #274)
+    ``linearize`` joins the simulator's own, adaptively spaced points with
+    straight lines, which moves a weak IM3 tone by tenths of a dB
+    (``sim/bench/lib/resample.py``). The benches that read IM3 (KA4 and
+    B-IP3) therefore run :data:`DECK_RECIPE` in two simulators' passes:
+    :data:`RAW_RECIPE` writes the simulator's own points in binary, the
+    runner resamples them onto the same uniform grid, and
+    :func:`resampled_fft_deck` is a circuit-less second ``ngspice -b`` that
+    loads each window of the resampled record and runs ``fft`` on it as it
+    lies. The two halves of M1 read the same samples either way; only where
+    the uniform samples come from has moved.
 """
 
 from __future__ import annotations
@@ -68,6 +80,21 @@ set uniform = $curplot
 
 ``{vectors}`` names the saved node voltages (``v(x)``, or several on one
 grid) and ``{wrdata}`` one ``wrdata <file> v(<node>)`` line per vector.
+"""
+
+RAW_RECIPE = """\
+set specwindow=none
+tran {tstep} {tstop} {tstart} {tstep}
+set filetype=binary
+write {raw} {vectors}
+set filetype=ascii
+"""
+"""The resampled path's first pass: the transient, then the simulator's own
+points of ``{vectors}`` in ``{raw}`` (binary raw: full double precision).
+
+The grid is the same as :data:`DECK_RECIPE`'s; nothing is linearised here.
+``resample.resample`` puts the record on that grid and
+:func:`resampled_fft_deck` reads it.
 """
 
 
@@ -112,6 +139,32 @@ def two_window_fft(n_window, reads, phase=False):
     reads = tuple(reads)
     return "".join(window_fft(node, bins, n_window, window, index * n_window, phase=phase)
                    for index, window in enumerate(WINDOWS) for node, bins in reads)
+
+
+def resampled_fft_deck(records, reads, title):
+    """The circuit-less second pass of the resampled path: the deck half of M1.
+
+    ``records`` names, per window of :data:`WINDOWS`, a file
+    ``resample.write_raw`` wrote with that window's samples. Each is
+    ``load``ed and ``fft``ed as it lies, with the ``specwindow=none`` and
+    ``a_<window>_<name>`` labels :func:`window_fft` prints; nothing is
+    linearised again, so the deck reads exactly the samples the Python
+    half does (re-linearising even a uniform record moves it by the 4.9
+    GHz products' slope times the time round-off, 1e-14 V: all an empty
+    bin reads). ngspice's batch mode exits 1 when no analysis ran, so the
+    deck states the clean status itself.
+    """
+    lines = [f"* {title}: the deck half of M1 on the resampled record; no circuit.",
+             ".control", "set specwindow=none"]
+    for window in WINDOWS:
+        lines.extend(("set filetype=binary", f"load {records[window]}", "set filetype=ascii",
+                      "set uniform = $curplot"))
+        for node, bins in reads:
+            lines.extend((f"fft v({node})", f"let am = mag(v({node}))"))
+            for name, index in bins.items():
+                lines.extend((f"let a_{window}_{name} = am[{index}]", f"print a_{window}_{name}"))
+    lines.extend(("set sim_status = 0", ".endc", ".end"))
+    return "\n".join(lines) + "\n"
 
 
 def dft_phasor(samples, bin_index):

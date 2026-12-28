@@ -12,6 +12,12 @@ two series tones, one ``ngspice -b`` per drive level and timestep, each under
 a wall-clock cap. The fit is the stamped M5 mechanic through its cross-check
 wrapper, with KA4's fit policy; there is no second fit here.
 
+The IF record of every leg is sampled the way KA4's is (issue #274,
+``sim/bench/lib/resample.py``): the circuit deck writes the simulator's own
+time points, the runner resamples them onto the protocol grid, and the deck
+half of M1 runs on the resampled record in a second, circuit-less simulator
+pass. B-IP3 has no closed form of its own; the path is checked on KA4.
+
 An IIP3 value is recorded only when every gate and every fit path passes.
 Otherwise the record's ``iip3.status`` says which of these happened:
 
@@ -79,7 +85,7 @@ DEFAULT_SETTING = "default"
 # Every source file the KA4 known answer runs through: hashed into the record.
 KA4_SOURCES = ("sim/ka4-polynomial-iip3/bench.py", "sim/bench/runner.py", "sim/bench/lib/coherent.py",
                "sim/bench/lib/coherence.py", "sim/bench/lib/convergence.py", "sim/bench/lib/iip3.py",
-               "sim/bench/lib/iip3_crosscheck.py")
+               "sim/bench/lib/iip3_crosscheck.py", "sim/bench/lib/resample.py")
 
 
 v5 = sibling.v5
@@ -124,20 +130,29 @@ def deck_body(pin_dbm, options=None):
 
 
 def compose_deck(pin_dbm, dt_s, samples, options=None):
-    """One leg: the two-tone fixture, the shared M1 record, V5's device and LO reads."""
-    design, k = v5(), ka4()
+    """One leg's circuit deck: the two-tone fixture, the raw IF record, V5's device and LO reads.
+
+    The IF record is the simulator's own points of ``IF_SENSE``
+    (``<samples>-raw.bin``); ``run_leg`` resamples it and reads its bins
+    with ``runner.fft_pass``. The LO read keeps V5's linearised record.
+    """
+    design = v5()
     stem = samples[:-4] if samples.endswith(".txt") else samples
-    control, n_window = runner.record_block(
-        dt_s, f"v({design.IF_SENSE})", f"wrdata {samples} v({design.IF_SENSE})")
+    record = runner.raw_record_block(dt_s, f"v({design.IF_SENSE})", f"{stem}-raw.bin")[0]
     # The simulator's own time points in the transient plot: how far its
     # truncation-error control cut the step below the tran line's maximum.
-    count = "setplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
-    reads = design.coherent.two_window_fft(n_window, ((design.IF_SENSE, k.BINS),))
+    # Print the integer exactly, including records longer than 10 million points.
+    count = "set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
+    # The raw record starts a margin before the grid, and ``linearize`` starts
+    # where the transient's saved points do: pin V5's record to the grid.
     post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
+    pin = f"setplot tran1\nlet lin-tstart = {runner.step_plan(dt_s)[2]}\n"
+    assert post.startswith("setplot tran1\n")
+    post = pin + post.removeprefix("setplot tran1\n")
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
     return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
-            f"{design.prelude()}{control}{count}{reads}{post}.endc\n.end\n")
+            f"{design.prelude()}{record}{post}{count}.endc\n.end\n")
 
 
 # --- known answer and small-signal reference -----------------------------------
@@ -350,6 +365,10 @@ def protocol_block(cap_s, levels, steps, options=None):
         "step_s": steps["s1"], "step_halved_s": steps["s2"],
         "window_points": runner.step_plan(steps["s1"])[1],
         "window": "rectangular (coherent tones)",
+        "sampling": ("the simulator's own IF time points (write, binary raw) resampled onto the protocol grid "
+                     "by ten-point Lagrange interpolation (sim/bench/lib/resample.py, issue #274), the path "
+                     "KA4 validates against its closed form; the deck FFT reads the resampled record in a "
+                     "second, circuit-less ngspice pass"),
         "fft_length_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in steps.items()},
         "ngspice_thread_limit": 1,
         # The .options card of every deck a reading ran, the KA4 deck included.
@@ -424,7 +443,8 @@ def make_record(legs, *, cap_s, toolchain, known_answer, reference, steps):
         "model_validity": validity,
         "pass": not failures,
         "failures": failures,
-        "wall_clock_s": {f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+        "wall_clock_s": {**{f"ngspice_{tag}": leg["wall_s"] for tag, leg in legs.items()},
+                         **{f"fft_{tag}": leg["fft_wall_s"] for tag, leg in legs.items()}},
         "raw_time_points": {tag: leg["raw_time_points"] for tag, leg in legs.items()},
         "deck_sha256": {tag: leg["deck_sha256"] for tag, leg in legs.items()},
     })
@@ -450,20 +470,33 @@ def stopped_record(exc, completed, *, cap_s, toolchain, known_answer, reference,
 
 
 def run_leg(ngspice, work, cap_s, pin, leg, dt, options=None):
+    """One design leg: the capped transient, then the resampled record and its deck FFT."""
     options = SOLVER_OPTIONS if options is None else options
     tag = f"m{abs(pin):g}-{leg}"
-    samples = f"samples-{tag}.txt"
-    deck = compose_deck(pin, dt, samples, options)
+    deck = compose_deck(pin, dt, f"samples-{tag}.txt", options)
     print(f"leg {tag}: launching ({dt * 1e12:g} ps, {pin:g} dBm per tone, {setting_label(options)}, "
           f"cap {cap_s:g} s)", flush=True)
     log, wall = runner.run_capped(ngspice, deck, work, tag, cap_s)
-    print(f"leg {tag}: ngspice done in {wall:.1f} s", flush=True)
+    print(f"leg {tag}: ngspice done in {wall:.1f} s; resampling the IF record", flush=True)
     stem = os.path.join(work, f"samples-{tag}")
+    grid, samples, points = runner.resample_file(stem + "-raw.bin", dt)
     prints = runner.parse_prints(log)
+    if prints["a_raw_points"] != points:
+        raise RuntimeError(f"leg {tag}: {points} raw points written, {prints['a_raw_points']} counted in the deck")
+    # The second pass is simulator time too: it gets what the transient left of the leg's cap.
+    remaining = cap_s - wall
+    if remaining <= 0:
+        raise runner.CapExceeded(tag, cap_s, wall)
+    try:
+        bins, fft_wall = runner.fft_pass(ngspice, work, tag, dt, grid, samples, ka4().BINS, v5().IF_SENSE,
+                                         "B-IP3", cap_s=remaining)
+    except runner.CapExceeded as exc:
+        raise runner.CapExceeded(tag, cap_s, wall + exc.wall_s) from exc
+    prints.update(bins)
     return tag, {"pin_dbm": pin, "leg": leg, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
-                 "prints": prints, "samples": runner.parse_samples(stem + ".txt"),
+                 "fft_wall_s": fft_wall, "prints": prints, "samples": samples,
                  "lo_samples": runner.parse_samples(stem + "-lo.txt"),
-                 "raw_time_points": prints["a_raw_points"],
+                 "raw_time_points": points,
                  "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
 
 

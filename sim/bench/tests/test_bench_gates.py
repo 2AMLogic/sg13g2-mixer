@@ -223,6 +223,28 @@ def m4_limits(record):
 
 
 class TestBenchGates(unittest.TestCase):
+    def test_signoff_inventory_lists_sim_sources_imported_at_startup(self):
+        root = SIM.parent
+        inventory = json.loads((root / "signoff/testbenches/inventory.json").read_text())
+        # A fresh interpreter per bench keeps other benches' imports out of its closure.
+        probe = """
+import runpy
+import sys
+from pathlib import Path
+runpy.run_path(sys.argv[1])
+for name, module in sys.modules.items():
+    if name.startswith("sim.") and getattr(module, "__file__", None):
+        print(Path(module.__file__).relative_to(Path.cwd()).as_posix())
+"""
+        for bench in inventory["testbenches"]:
+            with self.subTest(bench=bench["path"]):
+                manifest = json.loads((root / bench["path"]).read_text())
+                entry = manifest["entrypoint"]
+                result = subprocess.run([sys.executable, "-I", "-c", probe, entry], cwd=root,
+                                        text=True, capture_output=True, check=True)
+                missing = {entry, *result.stdout.splitlines()}.difference(bench["depends_on"])
+                self.assertFalse(missing, f"unattested bench dependencies: {sorted(missing)}")
+
     def run_bench(self, bench, tone_errors=None, deck_errors=None):
         status, record, _ = invoke_bench(
             bench, tone_errors=tone_errors, deck_errors=deck_errors
@@ -752,6 +774,26 @@ class TestToolchainPinGate(unittest.TestCase):
                     with contextlib.redirect_stdout(io.StringIO()) as out:
                         self.assertEqual(bench.main(["--dump-deck"]), 0)
                 self.assertIn("wrdata", out.getvalue())
+
+
+class TestDeckFftWindow(unittest.TestCase):
+    def test_rectangular_window_is_selected_before_each_fft(self):
+        variants = {**CAPPED_DECKS, "p1db-design": ((), ("--design",))}
+        for path in sorted(SIM.glob("*/bench.py")):
+            name = path.parent.name
+            for args in variants.get(name, ((),)):
+                with self.subTest(bench=name, args=args):
+                    if name == "ka3-ideal-multiplier-noise" and not importlib.util.find_spec("numpy"):
+                        self.skipTest("KA3 requires numpy")
+                    rectangular = False
+                    for line in dump_deck(load_bench(name), *args).splitlines():
+                        words = line.lower().replace("=", " = ").split()
+                        if words[:2] == ["set", "specwindow"]:
+                            rectangular = words[2:] == ["=", "none"]
+                        elif words[:2] == ["unset", "specwindow"]:
+                            rectangular = False
+                        elif words[:1] == ["fft"]:
+                            self.assertTrue(rectangular, f"rectangular window required before {line}")
 
 
 class TestDeckPorts(unittest.TestCase):

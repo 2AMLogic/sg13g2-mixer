@@ -101,6 +101,8 @@ def _synthetic_sweep_runs(ka4, bins, *, corrupt_side=None, missing_side=None,
                 "prints": prints,
                 "samples": samples,
                 "wall_s": 0.01,
+                "fft_wall_s": 0.001,
+                "raw_time_points": 2 * n + 1,
             }
         runs_by_pin[pin] = runs
     return runs_by_pin
@@ -228,7 +230,7 @@ class TestKa4Bench(unittest.TestCase):
         )
         pin_iter = iter(ka4.PIN_SWEEP_DBM)
 
-        def fake_two_step(ngspice, body, b, node, workdir):
+        def fake_two_step(ngspice, body, b, node, workdir, title):
             return runs_by_pin[next(pin_iter)]
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,7 +242,7 @@ class TestKa4Bench(unittest.TestCase):
             with (
                 mock.patch.object(ka4, "BINS", bins),
                 mock.patch.object(runner, "TOOLCHAIN_MANIFEST", manifest),
-                mock.patch.object(runner, "two_step_run", side_effect=fake_two_step) as batch,
+                mock.patch.object(runner, "two_step_resampled_run", side_effect=fake_two_step) as batch,
                 mock.patch.object(
                     runner, "ngspice_major",
                     return_value=(stub_major, f"ngspice-{stub_major} banner"),
@@ -297,11 +299,18 @@ class TestKa4Bench(unittest.TestCase):
             self.assertEqual(problems, [], f"incoherent at dt={dt}")
 
     def test_dump_deck_reads_all_four_spec_bins_and_ports(self):
+        """The dumped circuit deck writes the raw IF record (issue #274); the
+        four spec bins are read from it by the circuit-less FFT pass."""
         ka4 = self.ka4
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = ka4.main(["--dump-deck"])
         self.assertEqual(rc, 0)
         deck = out.getvalue()
+        self.assertIn("\ntran 1.25e-11 1.63842e-05 3.2766e-06 1.25e-11\nset filetype=binary\n"
+                      "write raw-s1.bin v(if)\n", deck)
+        self.assertNotIn("linearize", deck)
+        deck += runner.coherent.resampled_fft_deck(
+            {"w1": "record-s1-w1.bin", "w2": "record-s1-w2.bin"}, (("if", ka4.BINS),), "KA4")
         for window in ("w1", "w2"):
             reads = {t: int(i) for t, i in re.findall(rf"let a_{window}_(\w+) = am\[(\d+)\]", deck)}
             self.assertEqual(reads["im3l"], 14)
@@ -339,6 +348,17 @@ class TestKa4Bench(unittest.TestCase):
                 self.assertEqual(summary["sidebands"][side]["status"], "IIP3 unavailable")
                 self.assertEqual(summary["sidebands"][other]["status"], "ok")
                 self.assertTrue(any("IIP3 unavailable" in msg for msg in record["failures"]))
+
+    def test_zero_im3_on_the_nominal_case_still_writes_its_record(self):
+        status, record, _ = self._invoke(case="nominal", missing_side="zero_high", stdout=io.StringIO())
+        self.assertEqual(status, 1)
+        self.assertFalse(record["pass"])
+        self.assertTrue(any("im3h python_dft_v closed form: no delta" in f or
+                            "im3h deck_fft_v closed form: no delta" in f for f in record["failures"]))
+        deltas = [value for point in record["measured"]["sweep_points"].values() for leg in point["closed_form_delta_db"].values()
+                  for window in leg.values() for tone in window.values() for value in tone.values()]
+        self.assertIn(None, deltas)
+        self.assertTrue(any(value is not None for value in deltas))
 
     def test_missing_im3_reports_unavailable_and_fails(self):
         for mode in ("high", "zero_high", "both"):
