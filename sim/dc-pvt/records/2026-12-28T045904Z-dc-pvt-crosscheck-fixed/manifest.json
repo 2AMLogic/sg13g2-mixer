@@ -1,0 +1,275 @@
+{
+ "schema": 1,
+ "bench": "dc-pvt",
+ "kind": "simulated",
+ "dut": "fixed",
+ "netlist": {
+  "path": "sim/dc-pvt/fixed-vbias-0v63.spice",
+  "sha256": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
+ },
+ "enable": {
+  "port": "VBIAS_EN",
+  "on_v": 0.63,
+  "on_rule": "fixed voltage"
+ },
+ "op_columns": [
+  "scale",
+  "vce_gm_p",
+  "vbe_gm_p",
+  "icnx_gm_p",
+  "gm_gm_p",
+  "gmu_gm_p",
+  "vce_gm_n",
+  "vbe_gm_n",
+  "icnx_gm_n",
+  "gm_gm_n",
+  "gmu_gm_n",
+  "vce_sw_lp",
+  "vbe_sw_lp",
+  "icnx_sw_lp",
+  "gm_sw_lp",
+  "gmu_sw_lp",
+  "vce_sw_ln",
+  "vbe_sw_ln",
+  "icnx_sw_ln",
+  "gm_sw_ln",
+  "gmu_sw_ln",
+  "vce_sw_rp",
+  "vbe_sw_rp",
+  "icnx_sw_rp",
+  "gm_sw_rp",
+  "gmu_sw_rp",
+  "vce_sw_rn",
+  "vbe_sw_rn",
+  "icnx_sw_rn",
+  "gm_sw_rn",
+  "gmu_sw_rn",
+  "IF_P",
+  "IF_N",
+  "vds_tail",
+  "vdss_tail",
+  "id_tail",
+  "vds_bleed_p",
+  "vdss_bleed_p",
+  "id_bleed_p",
+  "vds_bleed_n",
+  "vdss_bleed_n",
+  "id_bleed_n",
+  "tail",
+  "pg",
+  "isupply",
+  "ienable",
+  "enable"
+ ],
+ "op_points": [
+  "tt_-040c_1620mv",
+  "tt_-040c_1800mv",
+  "tt_-040c_1980mv",
+  "tt_027c_1620mv",
+  "tt_027c_1800mv",
+  "tt_027c_1980mv",
+  "tt_125c_1620mv",
+  "tt_125c_1800mv",
+  "tt_125c_1980mv",
+  "ss_-040c_1620mv",
+  "ss_-040c_1800mv",
+  "ss_-040c_1980mv",
+  "ss_027c_1620mv",
+  "ss_027c_1800mv",
+  "ss_027c_1980mv",
+  "ss_125c_1620mv",
+  "ss_125c_1800mv",
+  "ss_125c_1980mv",
+  "ff_-040c_1620mv",
+  "ff_-040c_1800mv",
+  "ff_-040c_1980mv",
+  "ff_027c_1620mv",
+  "ff_027c_1800mv",
+  "ff_027c_1980mv",
+  "ff_125c_1620mv",
+  "ff_125c_1800mv",
+  "ff_125c_1980mv",
+  "sf_-040c_1620mv",
+  "sf_-040c_1800mv",
+  "sf_-040c_1980mv",
+  "sf_027c_1620mv",
+  "sf_027c_1800mv",
+  "sf_027c_1980mv",
+  "sf_125c_1620mv",
+  "sf_125c_1800mv",
+  "sf_125c_1980mv",
+  "fs_-040c_1620mv",
+  "fs_-040c_1800mv",
+  "fs_-040c_1980mv",
+  "fs_027c_1620mv",
+  "fs_027c_1800mv",
+  "fs_027c_1980mv",
+  "fs_125c_1620mv",
+  "fs_125c_1800mv",
+  "fs_125c_1980mv",
+  "off_tt_027c_1800mv"
+ ],
+ "fallback": "a supply-ramp deck per point (ramp_<id>), read only where the Newton op is non-finite or times out",
+ "startup": [],
+ "startup_control": null,
+ "pins": {
+  "pdk": {
+   "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+   "tag": "v0.3.0",
+   "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e"
+  },
+  "ngspice_major": 46,
+  "files": [
+   {
+    "name": "models/cornerHBT.lib",
+    "kind": "library",
+    "sha256": "bae3d705445de8d6b8de4aa798a0e3e5e7cab617d6495d9c56473bc5377de462"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod.lib",
+    "kind": "library",
+    "sha256": "ae9288f885dd30fab24b07ed1e7e02e69eac9154022a0a6da576985183b0bd79"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "1e493f25150b25b64985acd3f1e7ed2eb2e6ca4b712adf45b2de2ce2ba1a0eb2"
+   },
+   {
+    "name": "models/sg13g2_hbt_stat.lib",
+    "kind": "library",
+    "sha256": "80d1893eb06a3417d05400335d8e58c8309b9c80061ca96ceff8f8fd68c9a7db"
+   },
+   {
+    "name": "models/capacitors_mod.lib",
+    "kind": "library",
+    "sha256": "94b569e695fd8a223a5a49a5b5a6b0d8a62408820bf0c2ed9dbcb0a8ab7d957e"
+   },
+   {
+    "name": "models/capacitors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "8ebc8369966951cfec0e91d603685f1975fbf9ceff2eef493a25357ce9ae5492"
+   },
+   {
+    "name": "models/capacitors_stat.lib",
+    "kind": "library",
+    "sha256": "68d2ef41174bcfae5997b355c4fd3dbe4f2b8ec4be30ff79d474052b3be1715a"
+   },
+   {
+    "name": "models/cornerCAP.lib",
+    "kind": "library",
+    "sha256": "4fc4a0f17ca2aef66ca38c2d2e7cead3307b69508d304ed073129565ec1c3e56"
+   },
+   {
+    "name": "models/cornerMOSlv.lib",
+    "kind": "library",
+    "sha256": "03d505847c880d233b341be115a1e5460edf4d8e9b3e8a7df791a52fa4455d67"
+   },
+   {
+    "name": "models/cornerRES.lib",
+    "kind": "library",
+    "sha256": "2c18502104146804444a567abfe7d00520752bf75426809f9d79f40198fe9c1e"
+   },
+   {
+    "name": "models/resistors_mod.lib",
+    "kind": "library",
+    "sha256": "c2329110bcb66894936e942d4cb73fc5eb9188c5230e1bebf18f60d9b00c5c7f"
+   },
+   {
+    "name": "models/resistors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "f0aa7d90b6489112ed256aaf4cb0a11b9ab17ebe0c3ce092f4f8c5ecb1fd1e15"
+   },
+   {
+    "name": "models/resistors_stat.lib",
+    "kind": "library",
+    "sha256": "183eb9192bf711db991b8df87e031bab2ca5e559c73393edc756fa02a2720d40"
+   },
+   {
+    "name": "models/sg13g2_moslv_mismatch.lib",
+    "kind": "library",
+    "sha256": "2d3251e2d42eadb0f8af152a4915fdc60a68bceb95a2d17a52f90cfb34b7e63e"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod.lib",
+    "kind": "library",
+    "sha256": "124c48af28aee8f4788170b50dbb4d798e7d830c6bb37516f749e16f676fa9db"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "67672ffa1f224294a90270f687d11b804a24dbf268071c5cd98923ab1b3e2f84"
+   },
+   {
+    "name": "models/sg13g2_moslv_parm.lib",
+    "kind": "library",
+    "sha256": "cbf10b8453a18bb70b8ad0d6e40faa0937338e699b5460947a94900db6c92a6e"
+   },
+   {
+    "name": "models/sg13g2_moslv_stat.lib",
+    "kind": "library",
+    "sha256": "7f4cf8df714e327348ba3975a2630e9d7dd7ae1a7a88817df4890e82745f0f52"
+   },
+   {
+    "name": "osdi/psp103.osdi",
+    "kind": "osdi",
+    "sha256": "8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317"
+   },
+   {
+    "name": "osdi/r3_cmc.osdi",
+    "kind": "osdi",
+    "sha256": "746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+   }
+  ]
+ },
+ "engine_version": "47",
+ "pinned_ngspice_major": "46",
+ "crosscheck_points": [
+  "tt_027c_1800mv",
+  "ss_-040c_1620mv",
+  "ff_125c_1980mv"
+ ],
+ "corner_box": {
+  "mos": {
+   "tt": "mos_tt",
+   "ss": "mos_ss",
+   "ff": "mos_ff",
+   "sf": "mos_sf",
+   "fs": "mos_fs"
+  },
+  "hbt": {
+   "tt": "hbt_typ",
+   "ss": "hbt_wcs",
+   "ff": "hbt_bcs",
+   "sf": "hbt_typ",
+   "fs": "hbt_typ"
+  },
+  "res": {
+   "tt": "res_typ",
+   "ss": "res_wcs",
+   "ff": "res_bcs",
+   "sf": "res_typ",
+   "fs": "res_typ"
+  },
+  "cap": {
+   "tt": "cap_typ",
+   "ss": "cap_wcs",
+   "ff": "cap_bcs",
+   "sf": "cap_typ",
+   "fs": "cap_typ"
+  },
+  "temperatures_c": [
+   -40,
+   27,
+   125
+  ],
+  "supplies_v": [
+   1.62,
+   1.8,
+   1.98
+  ]
+ },
+ "lo_common_mode_rule": "LO common mode = VDD - 0.06 V (1.56, 1.74, 1.92 V): record 0006's 1.74 V at nominal supply",
+ "command": "klt sim <stage>/request.json -o <stage>/out --wait-for-capacity 600 --format json > <stage>/report.json",
+ "date": "2026-12-28"
+}

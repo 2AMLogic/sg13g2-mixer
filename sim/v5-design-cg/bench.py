@@ -47,6 +47,7 @@ Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import math
@@ -74,6 +75,8 @@ NOMINAL_DBM = -40.0
 DRIVES_DBM = (NOMINAL_DBM, NOMINAL_DBM - 6.0)
 STEP_MAX_DB = 0.2
 CAP_MINUTES = 20
+# Tighten local truncation error so LO feedthrough converges at both M4 steps.
+SOLVER_OPTIONS = {"reltol": "1e-5", "trtol": 1}
 VDD_V = 1.80
 # An enabled cell converts within a few dB of the first design cell's -21.1 dB
 # reading (every gate passing). Far below it the mixer is off, not converting.
@@ -283,7 +286,7 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_
         dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
     reads = coherent.two_window_fft(n_window, ((IF_SENSE, bins()),))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
-    return f"{deck_body(dbm, enable_v=enable_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
+    return f"{deck_body(dbm, enable_v=enable_v, options=SOLVER_OPTIONS)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
 
 
 
@@ -502,7 +505,8 @@ def evaluate(legs, *, cap_s, toolchain, enable_v=EN_V):
             "window": "rectangular (coherent tones)",
             "ngspice_thread_limit": 1,
             "window_points_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in runner.leg_steps().items()},
-            "integration": "ngspice default options, no .options card; the tran tstep is the maximum step",
+            "integration": "ngspice with the recorded solver options; the tran tstep is the maximum step",
+            "solver_options": SOLVER_OPTIONS,
             "bins": bins(),
             "tones_hz": {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
                          "image": runner.F_LO - runner.F_IF},
@@ -586,6 +590,18 @@ def pins(version):
         "design": {"generate.py": "sha256:" + sha256(os.path.join(ROOT, "design/generate.py")),
                    "mixer.spice": "sha256:" + sha256(NETLIST)},
     }
+
+
+def small_signal_reference(netlist_sha256, records_dir=None):
+    """Return the newest passing design-cell gain bound to the netlist bytes."""
+    records_dir = records_dir or os.path.join(HERE, "records")
+    for path in sorted(glob.glob(os.path.join(records_dir, "*.json")), reverse=True):
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+        if (record.get("pass") is True and record.get("control", {}).get("is_control") is False
+                and record["toolchain"]["design"]["mixer.spice"] == netlist_sha256):
+            return {"cg_db": record["measured"]["cg_db_nominal"], "record": os.path.relpath(path, ROOT)}
+    raise SystemExit(f"no passing V5 record for netlist {netlist_sha256}: run sim/v5-design-cg first")
 
 
 def summary_line(record):

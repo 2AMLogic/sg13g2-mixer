@@ -39,6 +39,9 @@ of row R5, not a verdict. No row is claimed met.
   — four sequential `ngspice -b` legs, each with the analysis window and the
   following window after the 3.2768 µs settling discard. Each window spans
   6.5536 µs and contains 524,288 points at 12.5 ps or 1,048,576 at 6.25 ps.
+  V5 uses ngspice `.options reltol=1e-5 trtol=1` at both steps to reduce
+  integration error on the LO-feedthrough tone. Both settings are recorded
+  in `protocol.solver_options`.
 
 ## What is gated, and what is only reported
 
@@ -124,16 +127,24 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ### On-chip bias cell: record 0009
 
-The [record of 2026-12-28](records/2026-12-28T042714602774Z-v5.json) ran the
-netlist with the on-chip bias and `EN` at 1.80 V
+The [passing rerun](records/2026-12-28T051406869291Z-v5.json) used
+`reltol=1e-5 trtol=1` for all four legs. It reads **+6.865 dB** at −40 dBm
+(+6.875 dB at 6.25 ps), 0.061 dB above the record-0007 cell. The largest
+LO-feedthrough step-halving change is **0.0184 dB** against the 0.1 dB
+M4 limit. The 6 dB drive-step delta is 0.0236 dB and block power is
+9.550 mW. B-IP3 and B-P1 use this same-netlist design-cell reference.
+
+The four legs ran concurrently on pinned ngspice 46. A local ngspice
+startup file set `no_mem_check` on the measurement host, where the
+allocation estimate used free memory and excluded reclaimable page cache.
+
+The [original run](records/2026-12-28T042714602774Z-v5.json) used the
+default solver settings on the on-chip bias netlist with `EN` at 1.80 V
 ([record 0009](../../spec/decision-records/0009-on-chip-bias.md)). It
 **fails**: the M4 step-halving gate on the LO-frequency component at the IF
 output reads 0.1077 dB against the 0.1 dB limit (the one gate
 record 0007's cell passed with 0.0917 dB, its narrowest margin). Every other
-gate passed and the gain reading is reported, but no passing cell is
-claimed; the decision record says what follows for B-IP3 and B-P1. The host
-was shared (load average 34 on 16 cores), which is why the legs took longer
-than the records below.
+gate passed. The host was shared (load average 34 on 16 cores).
 
 | Quantity | Reading |
 |---|---|

@@ -40,8 +40,9 @@ saturation margin or balance appears in the table with its failure.
 also has a *supply-ramp deck*: every source ramps from zero to its value over
 10 µs and the operating point is the settled state at 40 µs, started with
 `uic` from the all-zero state. The parse reads the `op` when it is finite and
-the ramp otherwise, and the record labels the method. The ramp's values are
-the same operating point reached the way the circuit itself would reach it.
+the ramp otherwise. A ramp must come from a successful unit, reach 40 µs
+with finite samples and settle by the final sample. The record labels the
+method and the report that supplied the reading.
 The first fleet jobs lost their ramp and start-up decks to the per-unit
 timeout — they began with an `op` of the all-zero or disabled state, which
 the fleet's engine does not give up on — and three small follow-up requests
@@ -58,7 +59,8 @@ is run on the netlist and on a copy without its start-up path (the three
 gate nodes), the tail node, the IF pins and the supply current; PSP's `ide` is
 not a live transient quantity and is not read. A run has started when both
 gate nodes end within 10 mV and the supply current within 5 % of the `op` at
-the same point.
+the same point. An interrupted or missing run is inconclusive
+(`started: null`) and makes parsing exit nonzero.
 
 ## Where it runs
 
@@ -72,12 +74,20 @@ record's `pins`. `sim/dc-pvt/run.sh` chains the three steps:
 
 ```bash
 export PDK_ROOT=…            # ihp-sg13g2 at the pinned commit; .tools/mixer-osdi/ built (design/README.md)
-sim/dc-pvt/run.sh render  bias .tools/dc-pvt-bias      # decks, models, osdi, request.json, manifest.json
-sim/dc-pvt/run.sh run     .tools/dc-pvt-bias           # klt sim … --backend batch --wait-for-capacity 600
-sim/dc-pvt/run.sh parse   bias .tools/dc-pvt-bias      # records/<UTC>-dc-pvt-bias.json
-sim/dc-pvt/run.sh table  sim/dc-pvt/records/<record>.json
-python3 sim/dc-pvt/bench.py crosscheck --dut bias --stage .tools/dc-pvt-bias   # three points on the pinned ngspice
+sim/dc-pvt/run.sh render bias .tools/dc-pvt-bias --engine-version 47
+sim/dc-pvt/run.sh run .tools/dc-pvt-bias
+NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" \
+  python3 -I sim/dc-pvt/bench.py crosscheck --dut bias --stage .tools/dc-pvt-bias
+sim/dc-pvt/run.sh parse bias .tools/dc-pvt-bias
+sim/dc-pvt/run.sh table sim/dc-pvt/records/<record>.json
 ```
+
+By default parsing pairs `report.json` with `out/` and each
+`report-TAG.json` with `out-TAG/` in the stage. With follow-ups, pass
+`--report` a comma-separated list in run order. Use `--outdir` with a
+matching list for custom directory names. A later report replaces a unit
+using only that report's output directory. The parse hashes the bytes it
+reads and verifies the report's digest when the report supplies one.
 
 **Engine.** `sim/toolchain.json` pins ngspice 46; the fleet's `ihp-sg13g2`
 image publishes ngspice **47**, and a request pinned to 46 is refused before
@@ -94,12 +104,33 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-Both grids ran on 2026-12-28 as `klt sim` deck-list jobs on the fleet's ngspice 47 with the pinned models and OSDI binaries shipped beside the decks (see *Engine* above); the crosscheck against the pinned ngspice 46 is in each record. Each record has an evidence directory of the same stamp beside it (`records/2026-12-28T041700Z-dc-pvt-{fixed,bias}/`): every deck as last rendered, the requests, the manifests and the fleet reports, whose per-unit `deck_sha256` and `output_sha256` are the provenance of each reading. Simulated readings; no row is claimed met.
+The first grids ran as `klt sim` deck-list jobs on the fleet's ngspice 47
+with the pinned models and OSDI binaries. Each archive keeps the decks,
+requests, manifest and fleet reports. The reports include per-unit
+`deck_sha256` values. Their `output_sha256` entries are null, so they do
+not authenticate the collected output bytes.
+
+**Historical results.** The first bias sweep held `EN` at 1.80 V at every
+corner. The original parse could read output from another run, including
+the local cross-check. The tables below preserve the archived readings.
+Off-nominal bias readings and the claimed fleet/local agreement require a
+new fleet collection with the corrected decks and parser. The corrected
+batch submission stopped before upload because the host lacked the
+`batch-runner-submit` AWS profile.
+
+**Independent pinned-engine reruns.** The
+[fixed rerun](records/2026-12-28T045904Z-dc-pvt-crosscheck-fixed.json) and
+[bias rerun](records/2026-12-28T045904Z-dc-pvt-crosscheck-bias.json) each
+cover exactly three points on ngspice 46. The bias rerun measures `EN` at
+1.62, 1.80 and 1.98 V at the corresponding supplies. Each record's
+evidence directory contains its request, report, decks and the readings
+hashed in `source.output_sha256`. A comparison to corrected fleet output
+is pending.
 
 | Circuit | Record | Points | Tail current | Bleed current per source | Smallest MOS margin | Power | Engine |
 |---|---|---:|---|---|---|---|---|
 | fixed 0.63 V (record 0007 netlist) | [`2026-12-28T041700Z-dc-pvt-fixed.json`](records/2026-12-28T041700Z-dc-pvt-fixed.json) | 45 | 3.169–7.089 mA | 1.169–3.543 mA | -278 mV (`bleed_n`, `sf_125c_1980mv`) | 5.78–15.25 mW | ngspice 47 (fleet) |
-| on-chip bias, `EN` at VDD (record 0009) | [`2026-12-28T041700Z-dc-pvt-bias.json`](records/2026-12-28T041700Z-dc-pvt-bias.json) | 45 | 3.335–7.132 mA | 1.443–3.216 mA | -52 mV (`tail`, `ff_125c_1620mv`) | 6.19–15.61 mW | ngspice 47 (fleet) |
+| on-chip bias, `EN` fixed at 1.80 V (historical) | [`2026-12-28T041700Z-dc-pvt-bias.json`](records/2026-12-28T041700Z-dc-pvt-bias.json) | 45 | 3.335–7.132 mA | 1.443–3.216 mA | -52 mV (`tail`, `ff_125c_1620mv`) | 6.19–15.61 mW | ngspice 47 (fleet) |
 
 ### Fixed 0.63 V circuit
 

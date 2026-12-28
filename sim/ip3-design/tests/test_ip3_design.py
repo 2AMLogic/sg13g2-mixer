@@ -310,12 +310,15 @@ class PreconditionTests(unittest.TestCase):
                     if card:
                         self.assertLess(deck.index(card + "\n"), deck.index(".temp 27"))
                 self.assertEqual(cards(bench.deck_body(-44.0)), [card] if card else [])
+                v5 = bench.v5()
+                self.assertEqual(cards(v5.compose_deck(-40.0, runner.DT_S, "samples.txt")),
+                                 [runner.options_card(v5.SOLVER_OPTIONS).strip()])
         # An explicit setting overrides the tree's; an empty one leaves no card.
         self.assertEqual(cards(bench.deck_body(-44.0, {"reltol": "1e-4", "method": "gear"})),
                          [".options reltol=1e-4 method=gear"])
         self.assertEqual(cards(bench.deck_body(-44.0, {})), [])
-        # The setting is this bench's alone: the V5 fixture it is built from still has no card.
-        self.assertEqual(cards(bench.v5().compose_deck(-40.0, runner.DT_S, "samples.txt")), [])
+        # A caller of the shared fixture selects its own solver settings.
+        self.assertEqual(cards(bench.v5().deck_body(-40.0)), [])
 
     def test_known_answer_deck_carries_the_options_it_is_given(self):
         body = bench.ka4().deck_body(-30.0, options={"reltol": "1e-4"})
@@ -359,19 +362,11 @@ class PreconditionTests(unittest.TestCase):
                 bench.check_ka4(0, path, options)
 
     def test_reference_is_bound_to_the_netlist(self):
-        """The reference is the passing, non-control V5 record of exactly this netlist's bytes.
-
-        ``design/mixer.spice`` (the on-chip-bias netlist, record 0009) has no passing V5 record
-        yet -- its cell fails the step-halving gate on the LO-feedthrough tone -- so the lookup
-        for it must refuse; the record-0007 netlist, kept byte for byte as the DC sweep's control,
-        still has its passing record and is what the binding is read against.
-        """
         with self.assertRaises(SystemExit):
             bench.small_signal_reference("sha256:" + "0" * 64)
-        with self.assertRaises(SystemExit):
-            bench.small_signal_reference(bench.file_sha256("design/mixer.spice"))
-        found = bench.small_signal_reference(bench.file_sha256("sim/dc-pvt/fixed-vbias-0v63.spice"))
+        found = bench.small_signal_reference(bench.file_sha256("design/mixer.spice"))
         self.assertIn("v5-design-cg", found["record"])
+        self.assertAlmostEqual(found["cg_db"], 6.804, delta=0.3)
 
 
 if __name__ == "__main__":

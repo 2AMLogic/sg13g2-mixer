@@ -42,7 +42,6 @@ reading unless KA4 ran with it.
 from __future__ import annotations
 
 import argparse
-import glob
 import hashlib
 import json
 import math
@@ -180,17 +179,9 @@ def run_ka4(ngspice, work, options=None):
 
 
 def small_signal_reference(netlist_sha256, records_dir=None):
-    """The newest passing, non-control V5 record of this netlist: its CG in dB."""
-    records_dir = records_dir or os.path.join(ROOT, "sim/v5-design-cg/records")
-    for path in sorted(glob.glob(os.path.join(records_dir, "*.json")), reverse=True):
-        with open(path, encoding="utf-8") as fh:
-            record = json.load(fh)
-        if (record.get("pass") is True and not record.get("control", {}).get("is_control", True)
-                and record["toolchain"]["design"]["mixer.spice"] == netlist_sha256):
-            return {"cg_db": record["measured"]["cg_db_nominal"], "record": os.path.relpath(path, ROOT),
-                    "note": "V5 single tone at -40 dBm; its 6 dB step gate shows it is small-signal"}
-    raise SystemExit(f"no passing V5 record for netlist {netlist_sha256}: run sim/v5-design-cg first "
-                     "(the compression check needs a small-signal gain)")
+    """The same-netlist V5 gain for the compression check."""
+    reference = v5().small_signal_reference(netlist_sha256, records_dir)
+    return {**reference, "note": "V5 single tone at -40 dBm; its 6 dB step gate shows it is small-signal"}
 
 
 # --- fit and grading (pure: no simulator) ---------------------------------------

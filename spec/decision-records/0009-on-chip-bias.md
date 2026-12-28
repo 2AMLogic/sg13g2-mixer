@@ -11,6 +11,12 @@
   recorded here"). The topology, the RF and LO interfaces and the sizing of
   record 0007 are unchanged.
 
+The DC tables and start-up comparison below document the original fleet
+collection. In that collection the bias DC decks drove `EN` at 1.80 V
+across the box, and the parser could read the local rerun in place of
+fleet output. The off-nominal DC and start-up comparisons remain
+provisional pending a corrected, report-bound fleet collection.
+
 ## Problem, as measured
 
 The core's tail current was set by a fixed 0.63 V applied from outside, and
@@ -189,6 +195,9 @@ Over the whole box the tail current spans 2.24× vs 2.14× (fixed vs biased) and
 
 R13 target: whole-block DC power < 10 mW at the typical corner, < 20 mW fallback; the LO source is excluded and the cell has no LO buffer yet, so this is the core plus its bias.
 - **Added supply current** at the typical corner: 0.082 mA (0.148 mW), net. The bias itself draws 0.1010 mA — the two reference branches (2 × 49.8 µA) and the start-up pull-up (about 1.5 µA) — offset by the 0.4–0.6 % by which the tail current sits under record 0007's (the bleed current returns to VDD through the tail, so it does not add to the supply).
+- **Largest same-corner increase in the archived grids:** +2.670 mA
+  (+5.287 mW) at `sf_125c_1980mv` (4.444 → 7.114 mA). The corrected
+  fleet grid is needed to verify the worst increase with `EN` at VDD.
 - **Total** at the typical corner: 5.305 mA, **9.549 mW** (fixed circuit: 5.223 mA, 9.401 mW) — under the 10 mW target by 0.45 mW; both cells pass it, the biased one with less room.
 - **Worst case over the DC points:** 15.61 mW at `ff_125c_1980mv` (7.883 mA); the fixed circuit's worst is 15.25 mW at `ff_-040c_1980mv`. 20 of the 45 biased points read 10 mW or more (`tt_-040c_1980mv`, `tt_027c_1980mv`, `tt_125c_1800mv`, `tt_125c_1980mv`, `ss_027c_1980mv`, `ss_125c_1800mv`, `ss_125c_1980mv`, `ff_-040c_1980mv`, `ff_027c_1800mv`, `ff_027c_1980mv`, `ff_125c_1620mv`, `ff_125c_1800mv`, `ff_125c_1980mv`, `sf_-040c_1980mv`, `sf_027c_1980mv`, `sf_125c_1800mv`, `sf_125c_1980mv`, `fs_027c_1980mv`, `fs_125c_1800mv`, `fs_125c_1980mv`) — **a miss against the R13 target at those points, recorded as a miss**; all are under the 20 mW fallback.
 
@@ -198,7 +207,9 @@ R13 target: whole-block DC power < 10 mW at the typical corner, < 20 mW fallback
 
 ### Start-up
 
-Cold, slow point (all sections slow, −40 °C), `EN` stepping 0 V → VDD at 2 µs from the disabled state (every node starts at zero and settles into it), simulated; the op at each supply is the DC record's point.
+Archived cold, slow runs (all sections slow, −40 °C), with `EN`
+stepping 0 V → VDD at 2 µs from the disabled state. The initial DC
+reference points held `EN` at 1.80 V even at off-nominal supplies.
 
 | Deck | Supply | Before the step: `ng_tail`, `pg`, I_supply | At 12 µs: `ng_tail`, `pg`, I_supply | op at this point: `ng_tail`, `pg`, I_supply | Started |
 |---|---:|---|---|---|---|
@@ -213,7 +224,13 @@ Cold, slow point (all sections slow, −40 °C), `EN` stepping 0 V → VDD at 2 
 
 ## Conversion gain
 
-The new cell's typical-corner V5 record,
+The [passing V5 rerun](../../sim/v5-design-cg/records/2026-12-28T051406869291Z-v5.json)
+reads **+6.865 dB** at the typical corner, +0.061 dB against record 0007.
+With `reltol=1e-5 trtol=1`, the LO-feedthrough step-halving delta is
+**0.0184 dB** against the existing 0.1 dB limit. Both B-IP3 and B-P1
+resolve this passing, non-control reference for the on-chip-bias netlist.
+
+The first typical-corner V5 run used the default ngspice settings. Its record,
 [`2026-12-28T042714602774Z-v5.json`](../../sim/v5-design-cg/records/2026-12-28T042714602774Z-v5.json)
 (simulated, `hbt_typ / mos_tt / res_typ / cap_typ`, 27 °C, 1.80 V, `EN` at
 1.80 V), reads **+6.875 dB** at −40 dBm (s1/w1; +6.878 dB at the halved step;
@@ -236,14 +253,8 @@ against the 0.1 dB limit (record 0007's cell passed this gate at
 0.0917 dB, its narrowest margin). Every other gate passes (M1 under
 0.00001 dB, the following-window deltas under 0.00001 dB, the IF tone's
 step halving 0.0027 dB, the LO at the pins 0.0240 dB, the 6 dB step, the DC
-power checks and the gain floor). The gate was not relaxed and the reading
-is not presented as a passing cell. The cause is the integration error of a
-small feedthrough tone in a deck that now evaluates twelve more PSP devices
-per step; the remedy — a solver-setting decision for V5 like record 0008
-made for B-IP3, or a protocol step — is a separate change, left to a
-follow-up issue. Until a passing V5 record of this netlist exists, B-IP3 and
-B-P1, which take their small-signal reference from one, refuse this netlist
-by design.
+power checks and the gain floor). V5 now uses `reltol=1e-5 trtol=1` to
+reduce integration error at both time steps under the existing gates.
 
 **Negative control.** The same four legs with `--en 0`
 ([record](../../sim/v5-design-cg/records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)),
@@ -253,7 +264,19 @@ DC power 0.9019 mW, the two base dividers.
 
 ## How the grid ran
 
-A multi-point grid does not run in a local `ngspice` loop here: both grids are `klt sim` deck-list requests (batch fleet, `--wait-for-capacity 600`), with the pinned model libraries and OSDI binaries copied beside the decks and shipped with them (20 files, sha256 in each record's `pins`). `sim/toolchain.json` pins ngspice 46, and the fleet's `ihp-sg13g2` image publishes ngspice 47: a request pinned to 46 was refused before any launch (`engine_version_unmet`), so the grids ran on the fleet's engine — stated in each record's `environment.engine_version` and `engine_note` — and three points per circuit were re-run on the pinned ngspice 46 locally through the same deck path (`crosscheck`). The crosscheck (pinned ngspice 46 vs the fleet's 47) at `tt_027c_1800mv`, `ss_-040c_1620mv`, `ff_125c_1980mv` agrees on the tail and bleed currents to all twelve digits the decks print (largest relative difference 0.0e+00; smallest-margin readings within 0.0 mV), so the fleet's engine reads the pinned models as the pinned simulator does at these points; it is still not the pinned simulator, and the record says so. Main fleet jobs `klt-sim-63bdc353b03a` (fixed) and `klt-sim-24da59da76ab` (bias) on `m6i.4xlarge` spot instances, runner klt 0.10.0, 8 workers; the follow-up jobs are listed in each record's `environment.fleet_jobs`. The first jobs lost their transient decks to the per-unit timeout (those decks began with an `op` of the all-zero or disabled state, which the fleet's engine does not give up on); the corrected decks (`uic`) were re-run by the follow-up requests kept beside the first reports.
+Both original grids ran on the batch fleet as `klt sim` deck-list jobs
+with the pinned model libraries and OSDI binaries shipped beside the
+decks. The fleet image publishes ngspice 47 and rejects a request pinned
+to 46 before launch. The main fleet jobs were `klt-sim-63bdc353b03a`
+(fixed) and `klt-sim-24da59da76ab` (bias). The per-circuit evidence
+directories retain the follow-up requests and reports. Fleet reports
+identify deck hashes but carry null output hashes.
+
+The corrected parser pairs each report with its own output directory.
+Independent ngspice 46 reruns cover the three specified points per
+circuit. See the [DC bench records](../../sim/dc-pvt/README.md#recorded-runs)
+for their provenance and the pending fleet comparison. The archived
+twelve-digit fleet/local agreement is unverified.
 
 ## Consequences
 

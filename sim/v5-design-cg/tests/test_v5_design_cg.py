@@ -119,7 +119,7 @@ class DeckTests(unittest.TestCase):
                      "pre_osdi osdi/psp103.osdi", "pre_osdi osdi/r3_cmc.osdi"):
             self.assertTrue(line in deck, f"missing: {line}")
         self.assertEqual(deck.count("tran "), 1)
-        self.assertNotIn(".options", deck)
+        self.assertIn(".options reltol=1e-5 trtol=1\n", deck)
         self.assertNotIn("balun", deck.replace("No balun", ""))
         for hbt in (hbt[0] for hbt in bench.HBTS):
             for grid in bench.GRIDS:
@@ -200,6 +200,7 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(record["validation_step"], "V5")
         self.assertEqual(record["measured"]["numerical_floor_bins"], ["image", "rffeed"])
         self.assertEqual(set(record["deltas"]["by_tone"]), {"if", "lo", "lofeed"})
+        self.assertEqual(record["protocol"]["solver_options"], bench.SOLVER_OPTIONS)
         self.assertEqual(record["protocol"]["window_points_by_step"], {"s1": 2**19, "s2": 2**20})
         self.assertEqual(record["wall_clock_cap_s_per_leg"], 1200.0)
         self.assertEqual(record["protocol"]["bins"], {"if": 2, "image": 996, "lofeed": 998, "rffeed": 1000})
@@ -375,6 +376,25 @@ class EvaluateTests(unittest.TestCase):
                          [f"{tag}/{grid}: bleed_n margin -10.0000 mV"
                           for tag in ("m40-s1", "m40-s2", "m46-s1", "m46-s2") for grid in ("raw", "uni")])
         self.assertTrue(record["pass"])
+
+
+class ReferenceTests(unittest.TestCase):
+    def test_reference_rejects_failed_controls_and_other_netlists(self):
+        sha = "sha256:" + "1" * 64
+        other = "sha256:" + "2" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            records = Path(tmp)
+            for i, (record_sha, passed, control) in enumerate([
+                (sha, True, False), (sha, False, False), (sha, True, True), (other, True, False),
+            ]):
+                (records / f"{i}.json").write_text(json.dumps({
+                    "pass": passed, "control": {"is_control": control},
+                    "toolchain": {"design": {"mixer.spice": record_sha}},
+                    "measured": {"cg_db_nominal": 6.8 + i},
+                }))
+            found = bench.small_signal_reference(sha, tmp)
+            self.assertEqual(found["cg_db"], 6.8)
+            self.assertEqual(Path(found["record"]).name, "0.json")
 
 
 class CapTests(unittest.TestCase):

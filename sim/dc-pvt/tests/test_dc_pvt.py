@@ -5,8 +5,10 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM = Path(__file__).resolve().parents[2]
 sys.path.insert(0, SIM.parent)
@@ -27,7 +29,7 @@ def values_for(design, **overrides):
     for mos in design.moss:
         vds = 0.40 if mos.name == "tail" else 0.86
         values.update({f"vds_{mos.name}": vds, f"vdss_{mos.name}": vds / 2, f"id_{mos.name}": 50e-6})
-    values.update({"tail": 0.40, "isupply": 5.3e-3, "ienable": 1e-12, "enable": design.enable_v})
+    values.update({"tail": 0.40, "isupply": 5.3e-3, "ienable": 1e-12, "enable": bench.enabled_voltage(bench.NOMINAL, design)})
     for node in design.extra:
         values[node] = 0.8
     values["id_tail"], values["id_bleed_p"], values["id_bleed_n"] = 4.7e-3, 2.06e-3, 2.06e-3
@@ -81,7 +83,9 @@ class DeckTests(unittest.TestCase):
         design = bench.dut("bias")
         deck, unit = bench.op_deck(bench.NOMINAL, design)
         self.assertEqual(unit, "tt_027c_1800mv")
-        self.assertIn("Venable EN 0 1.8\n", deck)
+        for point in bench.points():
+            with self.subTest(point=point):
+                self.assertIn(f"Venable EN 0 {point.vdd_v:g}\n", bench.op_deck(point, design)[0])
         self.assertIn("Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer\n", deck)
         deck, unit = bench.op_deck(bench.NOMINAL, design, enabled=False)
         self.assertEqual(unit, "off_tt_027c_1800mv")
@@ -109,6 +113,8 @@ class DeckTests(unittest.TestCase):
             self.assertIn(f"wrdata out/{fid}.dat", ramp)
             self.assertNotIn(f"out/{unit}.dat", ramp)
             self.assertIn("Vsupply VDD 0 PWL(0 0 1e-05 1.98)", ramp)
+            drive = 0.63 if dut == "fixed" else 1.98
+            self.assertIn(f"Venable {design.enable_port} 0 PWL(0 0 1e-05 {drive:g})", ramp)
             self.assertIn("Vlo locm 0 PWL(0 0 1e-05 1.92)", ramp)
             self.assertIn("tran 5e-09 4e-05 uic\n", ramp)
             self.assertNotIn("\nop\n", ramp)
@@ -141,7 +147,7 @@ class DeckTests(unittest.TestCase):
         self.assertTrue(all(p.temp_c == -40 and p.mos == "ss" for p in bench.startup_points()))
 
     def test_dump_deck_renders_one_operating_point_per_circuit(self):
-        for dut, enable in (("fixed", "Venable VBIAS_EN 0 0.63"), ("bias", "Venable EN 0 1.8")):
+        for dut, enable in (("fixed", "Venable VBIAS_EN 0 0.63"), ("bias", "Venable EN 0 1.62")):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 status = bench.main(["dump-deck", "--dut", dut, "ss_-040c_1620mv"])
             self.assertEqual(status, 0)
@@ -199,7 +205,6 @@ class RecordTests(unittest.TestCase):
         self.assertTrue(any("gm_p" in flag for flag in record["hbt_flags"]))
 
     def test_the_start_up_verdict_compares_the_gate_nodes_and_the_supply_current_with_the_op(self):
-        design = bench.dut("bias")
         op = self.record()
         op["bias_nodes"] = {"ng_tail": 0.63, "pg": 0.80, "enb": 0.0, "su": 0.0}
         entry = {"id": "su", "point": "tt_027c_1800mv", "with_startup": True, "temp_c": 27, "vdd_v": 1.8,
@@ -207,15 +212,15 @@ class RecordTests(unittest.TestCase):
         off = [0.001, 1.8, 0.6, 1.8, 1.8, 0.5e-3]
         on = [0.631, 0.799, 0.40, 1.60, 1.60, 5.3e-3]
         rows = [[1e-6] + off, [2e-6] + off, [29e-6] + on, [30e-6] + on]
-        started = bench.startup_record(entry, design, rows, {"tt_027c_1800mv": op})
+        started = bench.startup_record(entry, rows, op, None)
         self.assertTrue(started["started"])
         self.assertEqual(started["before_step"]["supply_current_a"], 0.5e-3)
         self.assertEqual(started["final"]["ng_tail_v"], 0.631)
         stuck = [[1e-6] + off, [30e-6] + off]
-        not_started = bench.startup_record(entry, design, stuck, {"tt_027c_1800mv": op})
+        not_started = bench.startup_record(entry, stuck, op, None)
         self.assertFalse(not_started["started"])
         self.assertAlmostEqual(not_started["gate_voltage_error_v"]["ng_tail"], 0.629)
-        self.assertFalse(bench.startup_record(entry, design, [], {"tt_027c_1800mv": op})["started"])
+        self.assertIsNone(bench.startup_record(entry, [], op, None)["started"])
 
     def test_the_table_has_a_row_per_point_with_the_margin_device(self):
         record = {"points": [self.record(id_tail=1e-3, vds_bias_p1=0.3, vdss_bias_p1=0.5, vce_sw_rn=0.2)
@@ -226,14 +231,151 @@ class RecordTests(unittest.TestCase):
         json.dumps(record, allow_nan=False)
 
 
+class CollectionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage = Path(tmp.name)
+        self.design = bench.dut("bias")
+        self.point = bench.Point("ss", -40, 1.62)
+        self.pid = bench.point_id(self.point)
+        self.ramp = bench.ramp_id(self.pid)
+        self.values = values_for(self.design, enable=self.point.vdd_v)
+        self.labels = bench.op_probes(self.design)[1]
+        self.startup_id = bench.startup_id(self.point, False)
+        self.manifest = {
+            "dut": "bias", "op_columns": ["scale", *self.labels], "op_points": [self.pid],
+            "startup": [], "startup_control": None, "netlist": {}, "enable": {}, "corner_box": {},
+            "lo_common_mode_rule": bench.LO_CM_RULE, "pins": {}, "pinned_ngspice_major": "46",
+            "crosscheck_points": [self.pid], "command": "fixture", "engine_version": "47",
+        }
+        (self.stage / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def data(self, time, **overrides):
+        values = {**self.values, **overrides}
+        return [time, *(values[label] for label in self.labels)]
+
+    def run_output(self, tag, unit, rows, *, status="pass", reported_hash=None):
+        outdir = self.stage / ("out" + tag)
+        rel = f"out/{unit}.dat"
+        path = outdir / unit / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(" ".join(map(str, row)) for row in rows) + "\n")
+        return {"id": unit, "status": status, "outputs": [rel], "output_sha256": {rel: reported_hash}}
+
+    def report(self, tag, units, version="47"):
+        path = self.stage / f"report{tag}.json"
+        path.write_text(json.dumps({"environment": {"engine": "ngspice", "engine_version": version},
+                                    "units": units}))
+        return str(path)
+
+    def test_fleet_and_followup_read_only_their_paired_outputs(self):
+        first = self.report("", [self.run_output("", self.pid, [self.data(1, id_tail=0.0047)])])
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1, id_tail=0.009)])], "46")
+        rows, _, _ = bench.collect(self.manifest, bench.load_runs(self.stage, first))
+        self.assertEqual(rows[self.pid]["tail"]["id_a"], 0.0047)
+        self.assertEqual(rows[self.pid]["source"]["report"], "report.json")
+        follow = self.report("-retry", [self.run_output("-retry", self.pid, [self.data(1, id_tail=0.0048)])])
+        rows, _, _ = bench.collect(self.manifest, bench.load_runs(self.stage, ",".join((first, follow))))
+        self.assertEqual(rows[self.pid]["tail"]["id_a"], 0.0048)
+        self.assertEqual(rows[self.pid]["source"]["report"], "report-retry.json")
+        comparison = bench.crosscheck_block(self.stage, rows, self.manifest)
+        self.assertEqual([p["id"] for p in comparison["points"]], [self.pid])
+        self.assertEqual(comparison["points"][0]["tail"]["pinned_a"], 0.009)
+
+    def test_parse_refuses_to_treat_the_pinned_rerun_as_a_fleet_followup(self):
+        op = self.run_output("", self.pid, [self.data(1)])
+        report = self.report("", [op])
+        local = self.run_output("-crosscheck", self.pid, [self.data(1)])
+        crosscheck = self.report("-crosscheck", [local], "46")
+        with self.assertRaisesRegex(SystemExit, "expected grid engine 47"):
+            bench.main(["parse", "--dut", "bias", "--stage", str(self.stage),
+                        "--report", ",".join((report, crosscheck))])
+
+    def test_grid_rejects_mismatched_digest_and_wrong_enable(self):
+        for kwargs, digest in [({}, "wrong hash"), ({"enable": 1.8}, None)]:
+            unit = self.run_output("", self.pid, [self.data(1, **kwargs)], reported_hash=digest)
+            report = self.report("", [unit])
+            rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+            self.assertFalse(rows)
+            self.assertEqual([p["id"] for p in missing], [self.pid])
+
+    def test_supply_ramp_must_pass_reach_its_endpoint_and_settle(self):
+        stop = bench.RAMP_TSTOP_S
+        first, previous, last = self.data(0), self.data(stop - 5e-9), self.data(stop)
+        op = self.run_output("", self.pid, [self.data(1)], status="error")
+        for status, trace in [
+            ("error", [first, previous, last]),
+            ("pass", [first, self.data(2e-9)]),
+            ("pass", [first, self.data(stop - 5e-9, isupply=float("nan")), last]),
+            ("pass", [first, self.data(stop - 5e-9, isupply=0.002), last]),
+        ]:
+            with self.subTest(status=status, trace=trace):
+                ramp = self.run_output("", self.ramp, trace, status=status)
+                report = self.report("", [op, ramp])
+                rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+                self.assertFalse(rows)
+                self.assertEqual([p["id"] for p in missing], [self.pid])
+        ramp = self.run_output("", self.ramp, [first, previous, last])
+        report = self.report("", [op, ramp])
+        rows, missing, _ = bench.collect(self.manifest, bench.load_runs(self.stage, report))
+        self.assertFalse(missing)
+        self.assertEqual(rows[self.pid]["source"]["unit"], self.ramp)
+        self.assertTrue(rows[self.pid]["settled"])
+
+    def test_incomplete_startup_is_distinct_from_a_completed_no_start_control(self):
+        startup = {"id": self.startup_id, "point": self.pid, "with_startup": False, "temp_c": -40,
+                   "vdd_v": 1.62, "columns": ["scale", "ng_tail", "pg", "tail", "IF_P", "IF_N", "isupply"]}
+        (self.stage / "manifest.json").write_text(json.dumps({**self.manifest, "startup": [startup]}))
+        op = self.run_output("", self.pid, [self.data(1)])
+        off = [0.001, 1.62, 0.6, 1.62, 1.62, 0.0004]
+        for i, (status, time, started) in enumerate([
+            ("error", bench.STARTUP_TSTOP_S, None),
+            ("pass", 3e-6, None),
+            ("pass", bench.STARTUP_TSTOP_S, False),
+        ]):
+            unit = self.run_output("", self.startup_id, [[0, *off], [time, *off]], status=status)
+            report = self.report("", [op, unit])
+            record = self.stage / f"record-{i}.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = bench.main(["parse", "--dut", "bias", "--stage", str(self.stage),
+                                 "--report", report, "--record", str(record)])
+            self.assertEqual(rc, int(started is None))
+            self.assertIs(json.loads(record.read_text())["startup"][0]["started"], started)
+
+
 class RenderingTests(unittest.TestCase):
     def test_the_stage_layout_pins_every_model_file_and_osdi_binary_beside_the_decks(self):
-        with __import__("tempfile").TemporaryDirectory() as tmp:
-            stage = os.path.join(tmp, "stage")
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(bench.main(["render", "--dut", "fixed", "--stage", stage,
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            pdk = root / "pdk"
+            rel = Path("libs.tech/ngspice/models")
+            model_dir = pdk / "ihp-sg13g2" / rel
+            osdi_dir = root / "osdi"
+            model_dir.mkdir(parents=True)
+            osdi_dir.mkdir()
+            libraries = {}
+            for name in ("cornerHBT.lib", "cornerMOSlv.lib", "cornerRES.lib", "cornerCAP.lib"):
+                path = model_dir / name
+                path.write_text(f"* fixture {name}\n")
+                libraries[str(rel / name)] = bench.sha256(path)
+            binaries = {}
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                path = osdi_dir / name
+                path.write_bytes(name.encode())
+                binaries[name] = bench.sha256(path)
+            artifact = root / "pdk-artifact.json"
+            artifact.write_text(json.dumps({"install_subtree": "ihp-sg13g2", "upstream": {"tag": "fixture"},
+                                           "files": {}, "profiles": {"mixer": {"files": libraries}}}))
+            toolchain = root / "toolchain.json"
+            toolchain.write_text(json.dumps({"ngspice": {"major": 46}, "mixer_osdi": {"files": binaries}}))
+            with (mock.patch.dict(os.environ, {"PDK_ROOT": str(pdk)}),
+                  mock.patch.multiple(bench, PDK_ARTIFACT=artifact, TOOLCHAIN=toolchain, OSDI_DIR=osdi_dir),
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.assertEqual(bench.main(["render", "--dut", "fixed", "--stage", str(stage),
                                              "--engine-version", "47"]), 0)
-            request = json.load(open(os.path.join(stage, "request.json")))
+            request = json.loads((stage / "request.json").read_text())
             self.assertEqual(request["backend"], "batch")
             self.assertEqual(request["engine_version"], "47")
             self.assertEqual(request["models"], {"pdk": "ihp-sg13g2"})
@@ -242,10 +384,12 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(len(set(ids)), len(ids))
             self.assertEqual(sum(i.startswith("ramp_") for i in ids), 45)
             self.assertIn("off_tt_027c_1800mv", ids)
-            manifest = json.load(open(os.path.join(stage, "manifest.json")))
+            manifest = json.loads((stage / "manifest.json").read_text())
             self.assertEqual(manifest["pinned_ngspice_major"], "46")
             self.assertEqual(manifest["engine_version"], "47")
-            self.assertEqual(len(manifest["pins"]["files"]), 20)
+            self.assertEqual(len(manifest["pins"]["files"]), 6)
+            for pin in manifest["pins"]["files"]:
+                self.assertEqual(bench.sha256(stage / pin["name"]), pin["sha256"])
             self.assertEqual(sorted(os.listdir(os.path.join(stage, "models"))), sorted(
                 os.path.basename(f["name"]) for f in manifest["pins"]["files"] if f["kind"] == "library"))
             self.assertEqual(sorted(os.listdir(os.path.join(stage, "osdi"))), ["psp103.osdi", "r3_cmc.osdi"])
