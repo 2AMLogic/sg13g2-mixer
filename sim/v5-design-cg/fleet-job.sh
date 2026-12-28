@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cold start of V5 on a dedicated Linux x86_64 Spot host: builds the pinned
 # ngspice, installs the pinned PDK and OSDI models and forwards the arguments
-# to run.sh (--jobs 4 runs the four legs at once).
+# to V5 (--jobs 4 runs the four legs at once).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/../.." && pwd)"
 mkdir -p .tools/dl .tools/src
@@ -31,4 +31,4 @@ echo 0.3.0 > .tools/pdk/ihp-sg13g2/.fetched-version
 
 export PDK_ROOT="$PWD/.tools/pdk"
 design/build-osdi.sh
-exec sim/v5-design-cg/run.sh "$@"
+exec python3 sim/v5-design-cg/fleet.py "$@"

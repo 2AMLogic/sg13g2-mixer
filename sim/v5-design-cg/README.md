@@ -36,7 +36,7 @@ of row R5, not a verdict. No row is claimed met.
   IF-tone power in that load over RF available power (row R5). SSB: no image
   tone is placed, and the level at the image bin (15 872) is recorded.
 - **Legs**: each drive at the protocol step (12.5 ps) and its halving (6.25 ps)
-  — four sequential `ngspice -b` legs, each with the analysis window and the
+  — four `ngspice -b` legs, each with the analysis window and the
   following window after the 3.2768 µs settling discard. Each window spans
   6.5536 µs and contains 524,288 points at 12.5 ps or 1,048,576 at 6.25 ps.
   V5 uses ngspice `.options reltol=1e-5 trtol=1` at both steps to reduce
@@ -93,9 +93,11 @@ LO cycle, so the spec expects this cell to be reported outside the window.
 **20 minutes per `ngspice -b` leg** (`CAP_MINUTES` in `bench.py`; `--cap-minutes`
 overrides it and the record states the value used). Four legs, so one cell is
 bounded by 80 min of simulator time plus readback and evaluation. A leg that
-reaches the cap is killed. The bench writes a `stopped` record naming the
-capped leg and recording its elapsed time alongside completed legs and
-overhead. It exits 2 and omits CG (validation plan, V5 stop condition).
+reaches the cap is killed. Pending legs are skipped. The bench waits for
+legs already running and lists every capped leg in `stopped.capped_legs`.
+Each launched simulator has its own wall time. The record's
+`wall_clock_s.post_processing` counts time with no simulator running,
+including deck preparation, readback and evaluation. It exits 2 and omits CG (validation plan, V5 stop condition).
 Scratch probes on the executor's host (2026-12-20, not evidence)
 measured about 130 µs per 12.5 ps step for this deck, so the expected legs are
 about 3 min at 12.5 ps and 6 min at 6.25 ps.
@@ -126,6 +128,11 @@ repo-script-submit.py --source-dir . --script sim/v5-design-cg/fleet-job.sh \
   --shard "--jobs 4" --shard "--jobs 4 --en 0" \
   --output sim/v5-design-cg/records --wait-for-capacity 600
 ```
+
+The enabled shard requires a passing V5 measurement. The EN=0 shard
+succeeds when its new record reports only the gain-floor failure. The
+control record keeps `pass: false` and the standalone bench exits 1 for
+that result. A stopped run exits 2 in both entry points.
 
 Standard library only, no numpy. Scratch (decks, samples, logs) lands in
 `.tools/v5-work/`; a fresh `run-*` directory per invocation. When the

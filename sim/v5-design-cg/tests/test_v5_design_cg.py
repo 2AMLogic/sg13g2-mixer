@@ -8,6 +8,7 @@ import os
 import stat
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -434,20 +435,73 @@ class CapTests(unittest.TestCase):
         self.assertEqual(list(parallel), list(serial))
         self.assertEqual(parallel, serial)
 
-    def test_concurrent_cell_clock_does_not_sum_overlapping_legs(self):
-        legs = {"ngspice_a": 10.0, "ngspice_b": 8.0}
-        with mock.patch.object(bench, "run_cell", return_value={}), \
-             mock.patch.object(bench, "evaluate", return_value={"wall_clock_s": dict(legs)}), \
-             mock.patch.object(bench.time, "monotonic", side_effect=[0.0, 12.0]):
+    def test_two_waves_count_the_union_of_simulator_intervals(self):
+        intervals = {"m40-s1": (101, 111), "m40-s2": (103, 109),
+                     "m46-s1": (115, 125), "m46-s2": (117, 128)}
+        wave = threading.Barrier(2)
+
+        def simulate(ngspice, deck, work, tag, cap_s, *, on_interval):
+            wave.wait(timeout=5)
+            start, end = intervals[tag]
+            on_interval((start, end))
+            return "", end - start
+
+        with mock.patch.object(bench, "run_leg", side_effect=simulate), \
+             mock.patch.object(runner, "parse_samples", return_value=[]), \
+             mock.patch.object(bench, "evaluate", return_value={"wall_clock_s": {}}), \
+             mock.patch.object(bench.time, "monotonic", side_effect=[100.0, 130.0]):
             record = bench.measure_cell("ngspice", ".", 20.0, {}, jobs=2)
-        self.assertEqual(record["wall_clock_s"]["post_processing"], 2.0)
+        self.assertEqual(record["cell_elapsed_s"], 30)
+        self.assertEqual(record["wall_clock_s"]["post_processing"], 7)
         self.assertEqual(record["concurrent_legs"], 2)
+
+    def test_concurrent_timeouts_stop_pending_legs_and_record_both_caps(self):
+        launched = threading.Barrier(2)
+
+        def timeout(ngspice, deck, work, tag, cap_s, *, on_interval):
+            launched.wait(timeout=5)
+            on_interval((100, 120))
+            raise bench.CapExceeded(tag, cap_s, 20)
+
+        with mock.patch.object(bench, "run_leg", side_effect=timeout) as run_leg, \
+             mock.patch.object(bench.time, "monotonic", side_effect=[100.0, 122.0]):
+            record = bench.measure_cell("ngspice", ".", 20, {}, jobs=2)
+        self.assertEqual(run_leg.call_count, 2)
+        self.assertEqual(record["stopped"]["capped_legs"], ["m40-s1", "m40-s2"])
+        self.assertEqual(record["wall_clock_s"], {"ngspice_m40-s1": 20, "ngspice_m40-s2": 20,
+                                                 "post_processing": 2})
+        self.assertNotIn("measured", record)
+
+    def test_stopped_cell_includes_a_peer_that_finishes_after_the_timeout(self):
+        launched = threading.Barrier(2)
+        stopped = threading.Event()
+
+        def simulate(ngspice, deck, work, tag, cap_s, *, on_interval):
+            launched.wait(timeout=5)
+            if tag == "m40-s1":
+                on_interval((101, 121))
+                raise bench.CapExceeded(tag, cap_s, 20)
+            self.assertTrue(stopped.wait(timeout=5))
+            on_interval((110, 125))
+            return "", 15
+
+        with mock.patch.object(bench, "threading") as threading_module, \
+             mock.patch.object(bench, "run_leg", side_effect=simulate) as run_leg, \
+             mock.patch.object(runner, "parse_samples", return_value=[]), \
+             mock.patch.object(bench.time, "monotonic", side_effect=[100.0, 126.0]):
+            threading_module.Event.return_value = stopped
+            record = bench.measure_cell("ngspice", ".", 20, {}, jobs=2)
+        self.assertEqual(run_leg.call_count, 2)
+        self.assertEqual(record["stopped"]["capped_legs"], ["m40-s1"])
+        self.assertEqual(record["wall_clock_s"], {"ngspice_m40-s1": 20, "ngspice_m40-s2": 15,
+                                                 "post_processing": 2})
 
     def test_cell_clock_includes_evaluation(self):
         now = 0.0
 
         def run_cell(*args, **kwargs):
             nonlocal now
+            kwargs["on_interval"]((now, now + 10))
             now += 10
             return {"m40-s1": {"wall_s": 10.0}}
 
@@ -465,7 +519,14 @@ class CapTests(unittest.TestCase):
 
     def test_cell_clock_accounts_for_the_capped_leg_and_reports_no_cg(self):
         cap = bench.CapExceeded("m40-s2", 20, 20.0)
-        with mock.patch.object(bench, "run_leg", side_effect=[("", 10.0), cap]) as run_leg, \
+        def simulate(ngspice, deck, work, tag, cap_s, *, on_interval):
+            if tag == cap.tag:
+                on_interval((111, 131))
+                raise cap
+            on_interval((100, 110))
+            return "", 10
+
+        with mock.patch.object(bench, "run_leg", side_effect=simulate) as run_leg, \
              mock.patch.object(runner, "parse_samples", return_value=[]), \
              mock.patch.object(bench.time, "monotonic", side_effect=[100.0, 131.5]):
             record = bench.measure_cell("ngspice", ".", 20.0, {})
@@ -480,6 +541,41 @@ class CapTests(unittest.TestCase):
         self.assertNotIn("hbt_extrema", record)
         self.assertEqual((record["pass"], record["failures"]), (False, [str(cap)]))
         json.dumps(record, allow_nan=False)
+
+
+class FleetTests(unittest.TestCase):
+    def test_fresh_record_and_exit_status_must_agree_on_the_control(self):
+        spec = importlib.util.spec_from_file_location("v5_fleet", SIM / "v5-design-cg/fleet.py")
+        fleet = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"bench": bench}):
+            spec.loader.exec_module(fleet)
+
+        gain = -98.0
+        collapsed = {"control": {"enable_v": 0, "is_control": True}, "pass": False,
+                     "failures": [bench.gain_floor_failure(gain)], "measured": {"cg_db_nominal": gain}}
+        passed = dict(collapsed, failures=[], measured={"cg_db_nominal": 6.9}, **{"pass": True})
+        cases = [
+            ("floor only", 0, 1, collapsed, 0),
+            ("extra failure", 0, 1, dict(collapsed, failures=collapsed["failures"] + ["M4"]), 1),
+            ("unexpected pass", 0, 0, passed, 1),
+            ("nonzero enable", 1.2, 1, collapsed, 1),
+            ("wrong control", 0, 1, dict(collapsed, control={"enable_v": 1.8, "is_control": False}), 1),
+            ("preflight failure", 0, 1, None, 1),
+            ("missing output", 0, 0, None, 1),
+            ("timeout", 0, 2, {"status": "stopped"}, 2),
+            ("enabled pass", 1.8, 0, passed, 0),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, enable, status, record, expected in cases:
+                path = Path(tmp, name + ".json")
+                if record is not None:
+                    path.write_text(json.dumps(record))
+                with self.subTest(name=name), mock.patch.object(bench, "run_with_record",
+                        return_value=(status, path)), contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(fleet.main(["--en", str(enable)]), expected)
+                if record is not None:
+                    self.assertEqual(json.loads(path.read_text()), record)
 
 
 class PreflightTests(unittest.TestCase):
