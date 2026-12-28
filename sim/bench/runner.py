@@ -41,6 +41,7 @@ import time
 from sim.bench.lib import coherent
 from sim.bench.lib import coherence
 from sim.bench.lib import convergence
+from sim.bench.lib import resample
 
 # --- protocol constants (spec/target-spec.md, "Measurement protocol") ------
 DT_S = 12.5e-12            # transient step (6.25 ps for the halved leg)
@@ -252,6 +253,79 @@ def two_step_run(ngspice, body, bins, node, workdir):
         out[tag] = {"dt_s": dt, "n_window": n_window,
                     "prints": parse_prints(log), "samples": parse_samples(samples),
                     "wall_s": wall}
+    return out
+
+
+# --- the resampled path (issue #274): the simulator's own points, resampled in
+# Python, then the deck half of M1 in a circuit-less second pass --------------
+
+
+def raw_record_block(dt_s, vectors, raw_file):
+    """The resampled path's record block: the transient, then the raw points in binary."""
+    n_full, n_window, tstart, tstop = step_plan(dt_s)
+    block = coherent.RAW_RECIPE.format(
+        tstep=step_token(dt_s), tstart=tstart, tstop=tstop, raw=raw_file, vectors=vectors)
+    return block, n_window
+
+
+def render_raw_deck(body, node, dt_s, raw_file):
+    """The resampled path's circuit deck: ``body`` around a raw record of ``node``.
+
+    No bin is read here: the deck half of M1 runs in :func:`fft_pass` once
+    the record is resampled. ``raw_file`` is interpolated verbatim into
+    ``write``, so it is a name relative to the simulator working directory,
+    as ``render_deck``'s ``samples_path`` is.
+    """
+    control, n_window = raw_record_block(dt_s, f"v({node})", raw_file)
+    return f"{body}\n.control\n{control}.endc\n.end\n", n_window
+
+
+def resample_file(raw_path, dt_s):
+    """(grid, samples, raw_points): the raw record of one leg on the protocol grid.
+
+    The grid is ``step_plan``'s: ``n_full`` samples from the settling
+    discard, the same grid ``linearize np=n_full`` lays down.
+    """
+    n_full, _, tstart, _ = step_plan(dt_s)
+    names, columns = resample.read_raw(raw_path)
+    if len(names) != 2 or names[0] != "time":
+        raise ValueError(f"{raw_path}: expected time and one vector, found {names}")
+    times, values = columns
+    grid = [tstart + i * dt_s for i in range(n_full)]
+    return grid, resample.resample(times, values, tstart, dt_s, n_full), len(times)
+
+
+def fft_pass(ngspice, workdir, tag, dt_s, grid, samples, bins, node, title):
+    """Write the resampled record window by window and run the deck half of M1 on it: (prints, wall_s)."""
+    _, n_window, _, _ = step_plan(dt_s)
+    records = {}
+    for window, times, values in zip(coherent.WINDOWS, windows(grid, n_window), windows(samples, n_window)):
+        records[window] = f"record-{tag}-{window}.bin"
+        resample.write_raw(os.path.join(workdir, records[window]), times, values, f"v({node})")
+    deck = coherent.resampled_fft_deck(records, ((node, bins),), title)
+    log, wall = run_ngspice(ngspice, deck, workdir, f"{tag}-fft")
+    return parse_prints(log), wall
+
+
+def two_step_resampled_run(ngspice, body, bins, node, workdir, title):
+    """Both protocol legs on the resampled path, sequentially (the IM3 benches).
+
+    Returns {tag: {dt_s, n_window, prints, samples, wall_s, fft_wall_s,
+    raw_time_points}}: ``wall_s`` is the transient's simulator time,
+    ``fft_wall_s`` the circuit-less pass's, ``raw_time_points`` the number
+    of the simulator's own points the record was resampled from.
+    """
+    workdir = tempfile.mkdtemp(dir=os.path.abspath(workdir), prefix="run-")
+    out = {}
+    for tag, dt in leg_steps().items():
+        n_full, n_window, _, _ = step_plan(dt)
+        raw = f"raw-{tag}.bin"
+        deck, _ = render_raw_deck(body, node, dt, raw)
+        _, wall = run_ngspice(ngspice, deck, workdir, tag)
+        grid, samples, points = resample_file(os.path.join(workdir, raw), dt)
+        prints, fft_wall = fft_pass(ngspice, workdir, tag, dt, grid, samples, bins, node, title)
+        out[tag] = {"dt_s": dt, "n_window": n_window, "prints": prints, "samples": samples,
+                    "wall_s": wall, "fft_wall_s": fft_wall, "raw_time_points": points}
     return out
 
 

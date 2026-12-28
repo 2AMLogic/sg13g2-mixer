@@ -1,0 +1,1340 @@
+{
+  "bench": "ka4-polynomial-iip3",
+  "case": "corrupt-im3h",
+  "check": "spec/target-spec.md 'Known-answer validation' case 4 (polynomial IIP3): ideal multiplier preceded by cubic y = a1*x + a3*x^3, B-IP3 within 0.5 dB with 3 +/- 0.3 IM3 slope",
+  "command": "sim/ka4-polynomial-iip3/run.sh --case corrupt-im3h --options reltol=1e-5",
+  "corner": "single corner, nominal (behavioural elements carry no PVT)",
+  "date": "2026-12-28",
+  "deltas": {
+    "closed_form_im3_db": 2.9597731642090813e-05,
+    "following_window_db": 3.122423355542399e-05,
+    "iip3_error_db": null,
+    "iip3_error_fixed_db": null,
+    "iip3_error_free_db": null,
+    "iip3_following_window_db": 6.617902535510645e-05,
+    "iip3_step_halving_db": 6.24158476032477e-05,
+    "m1_deck_vs_python_db": 3.893510779026093e-06,
+    "max_free_fixed_delta_db": null,
+    "step_halving_db": 2.899916933834912e-05
+  },
+  "elements": "behavioural (polynomial B-source, multiplier B-source, resistors, capacitor; no semiconductor models, no PDK)",
+  "expected": {
+    "derivation_units": {
+      "iip3_avail_dbm": "dBm (per-tone available source power)",
+      "iip3_poly_input_peak_v": "V (peak per tone at polynomial input node rf)",
+      "iip3_source_oc_peak_v": "V (open-circuit peak per tone at 50 ohm RF source)"
+    },
+    "formula": "A_IIP3,in = sqrt(4*|a1|/(3*|a3|)); V_oc,IIP3 = A_IIP3,in * (R_S + R_in) / R_in; P_IIP3,avail = V_oc,IIP3^2 / (8*R_S) -> dBm",
+    "iip3_avail_dbm": 1.2493873660829984,
+    "iip3_poly_input_peak_v": 0.3651483716701107,
+    "iip3_source_oc_peak_v": 0.7302967433402214
+  },
+  "failures": [
+    "s1/w1 deck_fft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s1/w1 python_dft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s1/w2 deck_fft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s1/w2 python_dft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s2/w1 deck_fft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s2/w1 python_dft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s2/w2 deck_fft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))",
+    "s2/w2 python_dft_v B-IP3: IIP3 unavailable (no valid 1:3 region for the high IM3 sideband(s))"
+  ],
+  "kind": "simulated",
+  "measured": {
+    "fits": {
+      "s1": {
+        "w1": {
+          "deck_fft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.08070114935701245,
+                "iip3_dbm": 1.1559237676284952,
+                "iip3_fixed_dbm": 1.2366249169855077,
+                "iip3_free_dbm": 1.1559237676284952,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454947159484178,
+                  1.2396071952483467,
+                  1.2247728397597584
+                ],
+                "point_spread_db": 0.020721876188659394,
+                "residual_fund_db": 0.005964095813077108,
+                "residual_im3_db": 4.607125987377003e-07,
+                "slope_fund": 0.9948192105312152,
+                "slope_im3": 2.99999967957838,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          },
+          "python_dft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.0807029581329306,
+                "iip3_dbm": 1.1559218473650028,
+                "iip3_fixed_dbm": 1.2366248054979334,
+                "iip3_free_dbm": 1.1559218473650028,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454957285018153,
+                  1.2396053014008466,
+                  1.2247733865911385
+                ],
+                "point_spread_db": 0.02072234191067679,
+                "residual_fund_db": 0.0059609782859197935,
+                "residual_im3_db": 1.3519908748094167e-08,
+                "slope_fund": 0.9948192644889726,
+                "slope_im3": 2.999999849966642,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          }
+        },
+        "w2": {
+          "deck_fft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.08076177904868387,
+                "iip3_dbm": 1.1558575886031401,
+                "iip3_fixed_dbm": 1.236619367651824,
+                "iip3_free_dbm": 1.1558575886031401,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454947159484178,
+                  1.2396061593640724,
+                  1.2247572276429821
+                ],
+                "point_spread_db": 0.020737488305435647,
+                "residual_fund_db": 0.005964095813077108,
+                "residual_im3_db": 9.487611421832298e-06,
+                "slope_fund": 0.9948192105312152,
+                "slope_im3": 3.000003582607574,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          },
+          "python_dft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.08076304461780381,
+                "iip3_dbm": 1.1558563452634527,
+                "iip3_fixed_dbm": 1.2366193898812565,
+                "iip3_free_dbm": 1.1558563452634527,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.24549584304674,
+                  1.239604297647979,
+                  1.2247580289490507
+                ],
+                "point_spread_db": 0.020737814097689267,
+                "residual_fund_db": 0.005960975005940838,
+                "residual_im3_db": 8.840527513598317e-06,
+                "slope_fund": 0.9948192657824384,
+                "slope_im3": 3.0000037193068607,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          }
+        }
+      },
+      "s2": {
+        "w1": {
+          "deck_fft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.0807061981247017,
+                "iip3_dbm": 1.1559168147674537,
+                "iip3_fixed_dbm": 1.2366230128921554,
+                "iip3_free_dbm": 1.1559168147674537,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454947159484178,
+                  1.2396027839801675,
+                  1.2247715387478806
+                ],
+                "point_spread_db": 0.02072317720053718,
+                "residual_fund_db": 0.0059589047117256655,
+                "residual_im3_db": 6.374642964601662e-07,
+                "slope_fund": 0.9948192105312152,
+                "slope_im3": 3.0000000048313495,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          },
+          "python_dft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.08070553478388631,
+                "iip3_dbm": 1.15591874239096,
+                "iip3_fixed_dbm": 1.2366242771748464,
+                "iip3_free_dbm": 1.15591874239096,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454955294114782,
+                  1.239604778291934,
+                  1.2247725238211267
+                ],
+                "point_spread_db": 0.020723005590351562,
+                "residual_fund_db": 0.005960976796501427,
+                "residual_im3_db": 2.5437671524741745e-08,
+                "slope_fund": 0.9948192647918441,
+                "slope_im3": 3.000000016189432,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          }
+        },
+        "w2": {
+          "deck_fft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.0807061981247017,
+                "iip3_dbm": 1.1559168147674537,
+                "iip3_fixed_dbm": 1.2366230128921554,
+                "iip3_free_dbm": 1.1559168147674537,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.2454947159484178,
+                  1.2396027839801675,
+                  1.2247715387478806
+                ],
+                "point_spread_db": 0.02072317720053718,
+                "residual_fund_db": 0.0059589047117256655,
+                "residual_im3_db": 6.374642964601662e-07,
+                "slope_fund": 0.9948192105312152,
+                "slope_im3": 3.0000000048313495,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          },
+          "python_dft_v": {
+            "free_fixed_tol_db": 1.0,
+            "max_point_spread_limit_db": 1.0,
+            "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+            "sidebands": {
+              "high": {
+                "excluded_steps": {},
+                "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+                "status": "IIP3 unavailable"
+              },
+              "low": {
+                "excluded_steps": {},
+                "free_fixed_delta_db": 0.08070552004558662,
+                "iip3_dbm": 1.155918761111056,
+                "iip3_fixed_dbm": 1.2366242811566426,
+                "iip3_free_dbm": 1.155918761111056,
+                "interval_dbm": [
+                  -34.0,
+                  -26.0
+                ],
+                "n_points": 3,
+                "per_point_iip3_dbm": [
+                  1.245495525939603,
+                  1.239604793384224,
+                  1.2247725241461005
+                ],
+                "point_spread_db": 0.020723001793502505,
+                "residual_fund_db": 0.0059609768026192,
+                "residual_im3_db": 4.7652534362896404e-08,
+                "slope_fund": 0.9948192647898972,
+                "slope_im3": 3.000000015238273,
+                "status": "ok"
+              }
+            },
+            "status": "IIP3 unavailable"
+          }
+        }
+      }
+    },
+    "summary": {
+      "failed_paths": [
+        "s1/w1/deck_fft_v",
+        "s1/w1/python_dft_v",
+        "s1/w2/deck_fft_v",
+        "s1/w2/python_dft_v",
+        "s2/w1/deck_fft_v",
+        "s2/w1/python_dft_v",
+        "s2/w2/deck_fft_v",
+        "s2/w2/python_dft_v"
+      ],
+      "path": "s1/w1/deck_fft_v",
+      "reason": "no valid 1:3 region for the high IM3 sideband(s)",
+      "sidebands": {
+        "high": {
+          "excluded_steps": {},
+          "reason": "no contiguous run of >= 3 steps with slopes 1+/-0.1 and 3+/-0.3 above the floor and below compression",
+          "status": "IIP3 unavailable"
+        },
+        "low": {
+          "error_fixed_db": -0.012762449097490691,
+          "error_free_db": -0.09346359845450314,
+          "free_fixed_delta_db": 0.08070114935701245,
+          "iip3_fixed_dbm": 1.2366249169855077,
+          "iip3_free_dbm": 1.1559237676284952,
+          "interval_dbm": [
+            -34.0,
+            -26.0
+          ],
+          "n_points": 3,
+          "point_spread_db": 0.020721876188659394,
+          "residual_fund_db": 0.005964095813077108,
+          "residual_im3_db": 4.607125987377003e-07,
+          "slope_fund_db_per_db": 0.9948192105312152,
+          "slope_im3_db_per_db": 2.99999967957838,
+          "status": "ok"
+        }
+      },
+      "status": "IIP3 unavailable"
+    },
+    "sweep_points": {
+      "-26": {
+        "closed_form_delta_db": {
+          "s1": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 2.405631569628637e-06,
+                "python_dft_v": 1.661075067764141e-06
+              },
+              "im3l": {
+                "deck_fft_v": 1.626501912851188e-06,
+                "python_dft_v": 1.7191959990575485e-06
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 1.8883596589270358e-05,
+                "python_dft_v": 1.6273522519327575e-05
+              },
+              "im3l": {
+                "deck_fft_v": 2.9597731642090813e-05,
+                "python_dft_v": 2.9006296778432013e-05
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 2.405631569628637e-06,
+                "python_dft_v": 1.1072741621210524e-08
+              },
+              "im3l": {
+                "deck_fft_v": 9.755218360976267e-07,
+                "python_dft_v": 7.801488275764781e-09
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 2.405631569628637e-06,
+                "python_dft_v": 9.044568095904368e-09
+              },
+              "im3l": {
+                "deck_fft_v": 9.755218360976267e-07,
+                "python_dft_v": 7.127440735117693e-09
+              }
+            }
+          }
+        },
+        "closed_form_im3_v": {
+          "im3h": 1.0542442919819507e-05,
+          "im3l": 3.3381286250910745e-06
+        },
+        "delivered_power_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -58.09069456478012,
+                "if2": -58.09069456478012,
+                "im3h": -102.55147719660928,
+                "im3l": -112.54024024429964
+              },
+              "python_dft_v": {
+                "if1": -58.09069356381144,
+                "if2": -58.09069356303255,
+                "im3h": -102.55147645205278,
+                "im3l": -112.54024033699372
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -58.09069456478012,
+                "if2": -58.09069456478012,
+                "im3h": -102.55149367457432,
+                "im3l": -112.54020902006609
+              },
+              "python_dft_v": {
+                "if1": -58.090693553602826,
+                "if2": -58.09069360216555,
+                "im3h": -102.55149106450023,
+                "im3l": -112.54020961150093
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -58.09069456478012,
+                "if2": -58.09069456478012,
+                "im3h": -102.55147719660928,
+                "im3l": -112.54023764227588
+              },
+              "python_dft_v": {
+                "if1": -58.090693562353984,
+                "if2": -58.090693562270516,
+                "im3h": -102.55147477990498,
+                "im3l": -112.54023860999624
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -58.09069456478012,
+                "if2": -58.09069456478012,
+                "im3h": -102.55147719660928,
+                "im3l": -112.54023764227588
+              },
+              "python_dft_v": {
+                "if1": -58.09069356237807,
+                "if2": -58.09069356225134,
+                "im3h": -102.55147478193315,
+                "im3l": -112.54023861067027
+              }
+            }
+          }
+        },
+        "deltas": {
+          "following_window_db": 3.122423355542399e-05,
+          "m1_deck_vs_python_db": 2.610074069926177e-06,
+          "step_halving_db": 2.899916933834912e-05
+        },
+        "pin_dbm": -26.0,
+        "raw_time_points": {
+          "s1": 1362844,
+          "s2": 2097153
+        },
+        "tone_amplitudes": {
+          "s1": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.0017618962030422772
+              },
+              "if2": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.0017618962032002715
+              },
+              "im3h": {
+                "deck_fft_v": 1.054244e-05,
+                "python_dft_v": 1.0542440903700475e-05
+              },
+              "im3l": {
+                "deck_fft_v": 3.338128e-06,
+                "python_dft_v": 3.3381279643761623e-06
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.001761896205113051
+              },
+              "if2": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.0017618961952623072
+              },
+              "im3h": {
+                "deck_fft_v": 1.054242e-05,
+                "python_dft_v": 1.0542423167954276e-05
+              },
+              "im3l": {
+                "deck_fft_v": 3.33814e-06,
+                "python_dft_v": 3.338139772701198e-06
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.0017618962033379164
+              },
+              "if2": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.001761896203354847
+              },
+              "im3h": {
+                "deck_fft_v": 1.054244e-05,
+                "python_dft_v": 1.0542442933258976e-05
+              },
+              "im3l": {
+                "deck_fft_v": 3.338129e-06,
+                "python_dft_v": 3.3381286280893132e-06
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.00176189620333303
+              },
+              "if2": {
+                "deck_fft_v": 0.001761896,
+                "python_dft_v": 0.0017618962033587367
+              },
+              "im3h": {
+                "deck_fft_v": 1.054244e-05,
+                "python_dft_v": 1.0542442930797293e-05
+              },
+              "im3l": {
+                "deck_fft_v": 3.338129e-06,
+                "python_dft_v": 3.338128627830266e-06
+              }
+            }
+          }
+        },
+        "v_rf_input_peak_v": 0.015848931924611134,
+        "v_rf_oc_peak_v": 0.03169786384922227
+      },
+      "-30": {
+        "closed_form_delta_db": {
+          "s1": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 2.1969329221808253e-06,
+                "python_dft_v": 8.86075055138608e-08
+              },
+              "im3l": {
+                "deck_fft_v": 1.0358843370737193e-06,
+                "python_dft_v": 1.139342421893293e-06
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 2.1969329221808253e-06,
+                "python_dft_v": 9.807254638543442e-08
+              },
+              "im3l": {
+                "deck_fft_v": 1.0358842116049004e-06,
+                "python_dft_v": 8.682780853856729e-07
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 2.1969329221808253e-06,
+                "python_dft_v": 1.3070642978258663e-08
+              },
+              "im3l": {
+                "deck_fft_v": 9.643274665532871e-16,
+                "python_dft_v": 9.51127641679358e-08
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 2.1969329221808253e-06,
+                "python_dft_v": 1.66283864395596e-08
+              },
+              "im3l": {
+                "deck_fft_v": 9.643274665532871e-16,
+                "python_dft_v": 1.253044660042644e-07
+              }
+            }
+          }
+        },
+        "closed_form_im3_v": {
+          "im3h": 1.0035092538188177e-05,
+          "im3l": 8.385000000000001e-07
+        },
+        "delivered_power_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -62.06102526318537,
+                "if2": -62.06102526318537,
+                "im3h": -102.97987452016356,
+                "im3l": -124.54023965368206
+              },
+              "python_dft_v": {
+                "if1": -62.06102915433845,
+                "if2": -62.061029155364686,
+                "im3h": -102.97987241183813,
+                "im3l": -124.54023975714014
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -62.06102526318537,
+                "if2": -62.06102526318537,
+                "im3h": -102.97987452016356,
+                "im3l": -124.54023758191352
+              },
+              "python_dft_v": {
+                "if1": -62.061029154223675,
+                "if2": -62.061029152959655,
+                "im3h": -102.97987222515809,
+                "im3l": -124.54023774951963
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -62.06103304983739,
+                "if2": -62.06102526318537,
+                "im3h": -102.97987452016356,
+                "im3l": -124.54023861779773
+              },
+              "python_dft_v": {
+                "if1": -62.06102915632661,
+                "if2": -62.06102915625703,
+                "im3h": -102.97987231015998,
+                "im3l": -124.54023871291048
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -62.06103304983739,
+                "if2": -62.06102526318537,
+                "im3h": -102.97987452016356,
+                "im3l": -124.54023861779773
+              },
+              "python_dft_v": {
+                "if1": -62.06102915633373,
+                "if2": -62.0610291562485,
+                "im3h": -102.97987230660225,
+                "im3l": -124.54023874310218
+              }
+            }
+          }
+        },
+        "deltas": {
+          "following_window_db": 2.0717685488910863e-06,
+          "m1_deck_vs_python_db": 3.893510779026093e-06,
+          "step_halving_db": 7.786652022729372e-06
+        },
+        "pin_dbm": -30.0,
+        "raw_time_points": {
+          "s1": 1356259,
+          "s2": 2097153
+        },
+        "tone_amplitudes": {
+          "s1": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.001115484500278946
+              },
+              "if2": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.0011154845001471517
+              },
+              "im3h": {
+                "deck_fft_v": 1.003509e-05,
+                "python_dft_v": 1.0035092435817026e-05
+              },
+              "im3l": {
+                "deck_fft_v": 8.384999e-07,
+                "python_dft_v": 8.38499890012584e-07
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.001115484500293686
+              },
+              "if2": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.0011154845004560177
+              },
+              "im3h": {
+                "deck_fft_v": 1.003509e-05,
+                "python_dft_v": 1.00350926514946e-05
+              },
+              "im3l": {
+                "deck_fft_v": 8.385001e-07,
+                "python_dft_v": 8.385000838199933e-07
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.001115484,
+                "python_dft_v": 0.0011154845000236166
+              },
+              "if2": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.0011154845000325528
+              },
+              "im3h": {
+                "deck_fft_v": 1.003509e-05,
+                "python_dft_v": 1.0035092553289119e-05
+              },
+              "im3l": {
+                "deck_fft_v": 8.385e-07,
+                "python_dft_v": 8.384999908182057e-07
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.001115484,
+                "python_dft_v": 0.0011154845000227026
+              },
+              "if2": {
+                "deck_fft_v": 0.001115485,
+                "python_dft_v": 0.0011154845000336474
+              },
+              "im3h": {
+                "deck_fft_v": 1.003509e-05,
+                "python_dft_v": 1.0035092557399495e-05
+              },
+              "im3l": {
+                "deck_fft_v": 8.385e-07,
+                "python_dft_v": 8.384999879036233e-07
+              }
+            }
+          }
+        },
+        "v_rf_input_peak_v": 0.01,
+        "v_rf_oc_peak_v": 0.02
+      },
+      "-34": {
+        "closed_form_delta_db": {
+          "s1": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 1.885627968224592e-06,
+                "python_dft_v": 3.641691073963338e-08
+              },
+              "im3l": {
+                "deck_fft_v": 9.368710381118144e-07,
+                "python_dft_v": 5.189291500298853e-07
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 1.885627968224592e-06,
+                "python_dft_v": 3.048014728121454e-08
+              },
+              "im3l": {
+                "deck_fft_v": 9.368710381118144e-07,
+                "python_dft_v": 7.481581093732396e-07
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "im3h": {
+                "deck_fft_v": 1.885627968224592e-06,
+                "python_dft_v": 5.188943877261848e-09
+              },
+              "im3l": {
+                "deck_fft_v": 9.368710381118144e-07,
+                "python_dft_v": 1.2171396910342446e-07
+              }
+            },
+            "w2": {
+              "im3h": {
+                "deck_fft_v": 1.885627968224592e-06,
+                "python_dft_v": 5.232022313821874e-09
+              },
+              "im3l": {
+                "deck_fft_v": 9.368710381118144e-07,
+                "python_dft_v": 1.1477873705727483e-07
+              }
+            }
+          }
+        },
+        "closed_form_im3_v": {
+          "im3h": 1.000221782860887e-05,
+          "im3l": 2.1062167728207834e-07
+        },
+        "delivered_power_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -66.04924824902984,
+                "if2": -66.04924824902984,
+                "im3h": -103.00837190314618,
+                "im3l": -136.54023768092668
+              },
+              "python_dft_v": {
+                "if1": -66.04924767972322,
+                "if2": -66.04924767934507,
+                "im3h": -103.00837382519106,
+                "im3l": -136.54023913672685
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -66.04924824902984,
+                "if2": -66.04924824902984,
+                "im3h": -103.00837190314618,
+                "im3l": -136.54023768092668
+              },
+              "python_dft_v": {
+                "if1": -66.04924767986233,
+                "if2": -66.04924767920465,
+                "im3h": -103.0083738192543,
+                "im3l": -136.5402393659558
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": {
+                "if1": -66.04924824902984,
+                "if2": -66.04924824902984,
+                "im3h": -103.00837190314618,
+                "im3l": -136.54023768092668
+              },
+              "python_dft_v": {
+                "if1": -66.04924768068874,
+                "if2": -66.04924768065577,
+                "im3h": -103.00837378358521,
+                "im3l": -136.5402387395117
+              }
+            },
+            "w2": {
+              "deck_fft_v": {
+                "if1": -66.04924824902984,
+                "if2": -66.04924824902984,
+                "im3h": -103.00837190314618,
+                "im3l": -136.54023768092668
+              },
+              "python_dft_v": {
+                "if1": -66.04924768069725,
+                "if2": -66.04924768064947,
+                "im3h": -103.00837378354214,
+                "im3l": -136.54023873257646
+              }
+            }
+          }
+        },
+        "deltas": {
+          "following_window_db": 2.292289598496215e-07,
+          "m1_deck_vs_python_db": 1.9220448786203796e-06,
+          "step_halving_db": 6.3337937262519e-07
+        },
+        "pin_dbm": -34.0,
+        "raw_time_points": {
+          "s1": 1209026,
+          "s2": 2097153
+        },
+        "tone_amplitudes": {
+          "s1": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784461938901
+              },
+              "if2": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784462245734
+              },
+              "im3h": {
+                "deck_fft_v": 1.000222e-05,
+                "python_dft_v": 1.0002217786673053e-05
+              },
+              "im3l": {
+                "deck_fft_v": 2.106217e-07,
+                "python_dft_v": 2.1062166469871276e-07
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784461826021
+              },
+              "if2": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784462359663
+              },
+              "im3h": {
+                "deck_fft_v": 1.000222e-05,
+                "python_dft_v": 1.000221779350952e-05
+              },
+              "im3l": {
+                "deck_fft_v": 2.106217e-07,
+                "python_dft_v": 2.1062165914020507e-07
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "if1": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784461155468
+              },
+              "if2": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784461182222
+              },
+              "im3h": {
+                "deck_fft_v": 1.000222e-05,
+                "python_dft_v": 1.0002217834584187e-05
+              },
+              "im3l": {
+                "deck_fft_v": 2.106217e-07,
+                "python_dft_v": 2.106216743306708e-07
+              }
+            },
+            "w2": {
+              "if1": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.0007047784461148558
+              },
+              "if2": {
+                "deck_fft_v": 0.0007047784,
+                "python_dft_v": 0.000704778446118733
+              },
+              "im3h": {
+                "deck_fft_v": 1.000222e-05,
+                "python_dft_v": 1.0002217834633793e-05
+              },
+              "im3l": {
+                "deck_fft_v": 2.106217e-07,
+                "python_dft_v": 2.106216744988413e-07
+              }
+            }
+          }
+        },
+        "v_rf_input_peak_v": 0.006309573444801933,
+        "v_rf_oc_peak_v": 0.012619146889603866
+      }
+    }
+  },
+  "numerical_floor_diagnostics": {
+    "abs_floor_dbm": -220.0,
+    "note": "Nearby empty bins (39 and 139) carry no signal in the ideal cubic + multiplier and establish each run's extraction floor for M5.",
+    "per_drive_dbm": {
+      "-26": {
+        "amplitudes": {
+          "s1": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 1.085392e-12,
+                "python_dft_v": 1.0855805661569364e-12
+              },
+              "floor_l": {
+                "deck_fft_v": 4.515227e-13,
+                "python_dft_v": 4.51345607326452e-13
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 8.245806e-12,
+                "python_dft_v": 8.245837017882711e-12
+              },
+              "floor_l": {
+                "deck_fft_v": 6.64985e-12,
+                "python_dft_v": 6.649693213608384e-12
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 1.892682e-16,
+                "python_dft_v": 4.1709352320290607e-16
+              },
+              "floor_l": {
+                "deck_fft_v": 2.45769e-16,
+                "python_dft_v": 2.746531269665826e-16
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 3.197842e-15,
+                "python_dft_v": 2.9332402531202185e-15
+              },
+              "floor_l": {
+                "deck_fft_v": 4.146833e-15,
+                "python_dft_v": 4.370697695824766e-15
+              }
+            }
+          }
+        },
+        "floor_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          }
+        }
+      },
+      "-30": {
+        "amplitudes": {
+          "s1": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 1.360839e-13,
+                "python_dft_v": 1.360295930148003e-13
+              },
+              "floor_l": {
+                "deck_fft_v": 1.049021e-13,
+                "python_dft_v": 1.0474811806285191e-13
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 5.356699e-13,
+                "python_dft_v": 5.357305323630344e-13
+              },
+              "floor_l": {
+                "deck_fft_v": 1.845857e-13,
+                "python_dft_v": 1.8442967022567235e-13
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 7.20545e-16,
+                "python_dft_v": 7.680487988563725e-16
+              },
+              "floor_l": {
+                "deck_fft_v": 1.852066e-16,
+                "python_dft_v": 2.4470750154974776e-17
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 3.080257e-15,
+                "python_dft_v": 3.246124449555652e-15
+              },
+              "floor_l": {
+                "deck_fft_v": 3.938084e-15,
+                "python_dft_v": 3.953279956717169e-15
+              }
+            }
+          }
+        },
+        "floor_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          }
+        }
+      },
+      "-34": {
+        "amplitudes": {
+          "s1": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 5.465171e-14,
+                "python_dft_v": 5.458726016624448e-14
+              },
+              "floor_l": {
+                "deck_fft_v": 4.387196e-14,
+                "python_dft_v": 4.396291034025091e-14
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 3.002974e-14,
+                "python_dft_v": 2.9963341387614976e-14
+              },
+              "floor_l": {
+                "deck_fft_v": 3.854253e-14,
+                "python_dft_v": 3.847848230746012e-14
+              }
+            }
+          },
+          "s2": {
+            "w1": {
+              "floor_h": {
+                "deck_fft_v": 1.545313e-16,
+                "python_dft_v": 2.6493037655177236e-16
+              },
+              "floor_l": {
+                "deck_fft_v": 3.683517e-16,
+                "python_dft_v": 4.07028535938296e-16
+              }
+            },
+            "w2": {
+              "floor_h": {
+                "deck_fft_v": 1.094876e-15,
+                "python_dft_v": 1.0336864848105388e-15
+              },
+              "floor_l": {
+                "deck_fft_v": 1.246578e-15,
+                "python_dft_v": 1.3321476111382598e-15
+              }
+            }
+          }
+        },
+        "floor_dbm": {
+          "s1": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          },
+          "s2": {
+            "w1": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            },
+            "w2": {
+              "deck_fft_v": -220.0,
+              "python_dft_v": -220.0
+            }
+          }
+        }
+      }
+    }
+  },
+  "pass": false,
+  "protocol": {
+    "amplitude_convention": "per-tone available RF source power P_avail in dBm at 50 ohm source; bin amplitudes are single-sided peak volts (2/N * |DFT|); IF/IM3 powers are delivered real powers in dBm into R_load = 1000 ohm",
+    "bins": {
+      "if1": 64,
+      "if2": 114,
+      "im3h": 164,
+      "im3l": 14
+    },
+    "floor_bins": {
+      "floor_h": 139,
+      "floor_l": 39
+    },
+    "legs": {
+      "s1": "12.5 ps",
+      "s2": "6.25 ps"
+    },
+    "pin_sweep_dbm": [
+      -34.0,
+      -30.0,
+      -26.0
+    ],
+    "polynomial": {
+      "a1": 1.0,
+      "a3": -10.0,
+      "a_lo_v": 0.2236,
+      "corrupt_im3h_v": 1e-05,
+      "k_mult": 1.0,
+      "placement": "preceding ideal multiplier (x = V(rf))"
+    },
+    "ports": {
+      "lo_source": "ideal, sinusoidal, 0.2236 V peak (row-R3 per-side equivalent), low-side f_LO = f1 - f_IF1",
+      "load": "R9: 1000 ohm || 2 pF (single-ended across ideal voltage source; real delivered power V_peak^2 / (2 * 1000))",
+      "rf_input_termination": "matched 50 ohm resistor to ground at node rf (V_rf = V_oc / 2 = sqrt(2 * 50 * P_avail))",
+      "rf_source": "50 ohm single-ended Thevenin source (two series tones at f1, f2), open-circuit per-tone peak V_oc = sqrt(8 * 50 * P_avail)"
+    },
+    "sampling": "the simulator's own time points (write, binary raw) resampled onto the protocol grid by ten-point Lagrange interpolation (sim/bench/lib/resample.py, issue #274); the deck FFT reads the resampled record in a second, circuit-less ngspice pass, the Python DFT the same samples; linearize (straight lines) moved the IM3 bins by tenths of a dB once the solver cut steps",
+    "settle_discard_s": 3.2768e-06,
+    "sideband": "SSB (image tones absent)",
+    "sideband_pairing": {
+      "high": {
+        "fund": "if2 (bin 114)",
+        "im3": "im3h (bin 164)"
+      },
+      "low": {
+        "fund": "if1 (bin 64)",
+        "im3": "im3l (bin 14)"
+      }
+    },
+    "solver_options": {
+      "reltol": "1e-5"
+    },
+    "step_halved_s": 6.25e-12,
+    "step_s": 1.25e-11,
+    "tones_hz": {
+      "if1": 9765625.0,
+      "if2": 17395019.53125,
+      "im3h": 25024414.0625,
+      "im3l": 2136230.46875,
+      "lo": 2431640625.0,
+      "rf1": 2441406250.0,
+      "rf2": 2449035644.53125
+    },
+    "window": "rectangular (coherent tones); M1 two-half agreement and M4 convergence gated on all four reported bins",
+    "window_points": 524288,
+    "window_s": 6.5536e-06,
+    "windows": {
+      "w1": "analysis",
+      "w2": "following"
+    }
+  },
+  "schema": 2,
+  "scope": "validation of B-IP3 measurement method only (not transistor-level performance or tier award)",
+  "slope_tolerances_db_per_db": {
+    "fund": [
+      0.9,
+      1.1
+    ],
+    "im3": [
+      2.7,
+      3.3
+    ]
+  },
+  "tolerances_db": {
+    "closed_form_im3": 0.1,
+    "floor_margin": 10.0,
+    "following_window": 0.1,
+    "free_fixed_crosscheck": 1.0,
+    "iip3": 0.5,
+    "m1_deck_vs_python": 0.05,
+    "per_point_spread": 1.0,
+    "step_halving": 0.1
+  },
+  "toolchain": {
+    "ngspice": "** ngspice-46 : Circuit level simulation program",
+    "python": "3.12.3"
+  },
+  "wall_clock_s": {
+    "ngspice_12.5ps": 71.0649094840046,
+    "ngspice_6.25ps": 110.30179548196611,
+    "per_drive_dbm": {
+      "-26": {
+        "fft_pass_12.5ps": 0.13811402200371958,
+        "fft_pass_6.25ps": 0.4415186230035033,
+        "ngspice_12.5ps": 24.701540381007362,
+        "ngspice_6.25ps": 43.09252105298219
+      },
+      "-30": {
+        "fft_pass_12.5ps": 0.1518596149981022,
+        "fft_pass_6.25ps": 0.3002458429837134,
+        "ngspice_12.5ps": 25.85210350700072,
+        "ngspice_6.25ps": 36.67723785198177
+      },
+      "-34": {
+        "fft_pass_12.5ps": 0.1492410270147957,
+        "fft_pass_6.25ps": 0.25049738198868,
+        "ngspice_12.5ps": 20.51126559599652,
+        "ngspice_6.25ps": 30.532036577002145
+      }
+    },
+    "post_processing": 7.43004845600808,
+    "total": 227.1353025759745
+  }
+}

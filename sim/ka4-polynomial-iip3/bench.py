@@ -32,6 +32,15 @@ halving) across the four reported bins, the stamped M5 slope fit
 models, no PDK), single corner. Scoped to validating B-IP3's measurement
 method; not a transistor-level result or tier award.
 
+The record is resampled (``sim/bench/lib/resample.py``, issue #274): the
+simulator's own time points are written in binary, put on the protocol grid
+by ten-point Lagrange interpolation, and read by the deck FFT in a second,
+circuit-less simulator pass as well as by the Python DFT. ``linearize``'s
+straight lines moved the IM3 bins by tenths of a dB once the solver cut
+steps (``reltol=1e-5``). The IM3 bins are graded against the closed form
+on that grid, ``(3/8) |a3| A^3 A_LO`` per tone, within 0.1 dB
+(``TOL_CLOSED_FORM_DB``): the sampling path's own check.
+
 Usage: bench.py [--case nominal|corrupt-im3h|missing-im3] [--ngspice PATH]
                 [--record PATH] [--workdir DIR]
        bench.py --dump-deck [--case ...] [--pin-dbm DBM]
@@ -93,6 +102,7 @@ PIN_SWEEP_DBM = (-34.0, -30.0, -26.0)
 CORRUPT_IM3H_V = 1.0e-5
 
 TOL_IIP3_DB = 0.5
+TOL_CLOSED_FORM_DB = 0.1    # each IM3 bin against the closed form on the uniform grid
 SLOPE_FUND_BOUNDS = (0.9, 1.1)
 SLOPE_IM3_BOUNDS = (2.7, 3.3)
 MIN_POINTS = 3
@@ -130,6 +140,53 @@ def source_oc_amplitude_v(pin_dbm: float) -> float:
     """Open-circuit per-tone peak source voltage for available power ``pin_dbm``."""
     p_avail_w = 1e-3 * 10.0 ** (pin_dbm / 10.0)
     return math.sqrt(8.0 * runner.RS_RF * p_avail_w)
+
+
+def closed_form_im3_v(pin_dbm: float, case: str = "nominal") -> dict:
+    """Peak volts of each IM3 tone at node ``if``, or ``None`` where there is none.
+
+    With ``A`` the per-tone peak at the polynomial input (``V_oc / 2``),
+    the cubic's ``3 a b^2`` term puts ``(3/4) A^3`` at ``2 f2 - f1`` and
+    ``3 a^2 b`` as much at ``2 f1 - f2``; the multiplier's product with the
+    LO halves it: ``(3/8) |a3| A^3 A_LO``. ``corrupt-im3h`` adds the
+    interferer at the same bin in quadrature (its SIN against the cosine
+    the product yields), so that bin is their quadrature sum. The linear
+    polynomial (``missing-im3``) makes no IM3: nothing to compare.
+    """
+    a3 = CASE_A3[case]
+    if a3 == 0:
+        return {"im3l": None, "im3h": None}
+    a = source_oc_amplitude_v(pin_dbm) * R_IN / (runner.RS_RF + R_IN)
+    tone = 0.375 * abs(a3) * a ** 3 * A_LO
+    return {"im3l": tone,
+            "im3h": math.hypot(tone, CORRUPT_IM3H_V) if case == "corrupt-im3h" else tone}
+
+
+def grade_closed_form(readings, closed):
+    """(|delta dB| per leg, window, tone and method, worst, failures) against the closed form.
+
+    Every reading of a tone with a closed form is compared, the deck FFT's
+    and the Python DFT's alike; a tone without one is absent from the
+    result and ``worst`` is ``None`` when nothing was compared. A delta at
+    or above ``TOL_CLOSED_FORM_DB`` is a failure.
+    """
+    deltas, failures, worst = {}, [], None
+    for leg, windows_read in readings.items():
+        deltas[leg] = {}
+        for window, tones in windows_read.items():
+            deltas[leg][window] = {}
+            for tone in ("im3l", "im3h"):
+                if closed[tone] is None:
+                    continue
+                deltas[leg][window][tone] = {}
+                for method, value in tones[tone].items():
+                    delta = abs(runner.db20(value / closed[tone]))
+                    deltas[leg][window][tone][method] = delta
+                    worst = delta if worst is None else max(worst, delta)
+                    if delta >= TOL_CLOSED_FORM_DB:
+                        failures.append(f"{leg}/{window} {tone} {method} closed form: "
+                                        f"{delta:.4f} dB >= {TOL_CLOSED_FORM_DB}")
+    return deltas, worst, failures
 
 
 def delivered_power_dbm(v_peak: float) -> float:
@@ -338,8 +395,14 @@ def main(argv=None):
     args = parse_args(argv)
 
     if args.dump_deck:
-        return runner.dump_deck(
-            BINS, deck_body(args.pin_dbm, case=args.case, options=args.solver_options), "if")
+        # The circuit deck of the resampled path: the transient and the raw
+        # record. The circuit-less pass that reads it is built per leg by
+        # ``runner.fft_pass`` (``coherent.resampled_fft_deck``).
+        deck, _ = runner.render_raw_deck(
+            deck_body(args.pin_dbm, case=args.case, options=args.solver_options), "if",
+            runner.DT_S, "raw-s1.bin")
+        sys.stdout.write(deck)
+        return 0
 
     if not runner.coherence_gate("KA4", coherence_tones_hz()):
         return 1
@@ -352,7 +415,7 @@ def main(argv=None):
         step_dir = os.path.join(args.workdir, f"{args.case}-pin_{pin_dbm:g}dbm")
         os.makedirs(step_dir, exist_ok=True)
         body = deck_body(pin_dbm, case=args.case, options=args.solver_options)
-        sweep_runs[pin_dbm] = runner.two_step_run(args.ngspice, body, BINS, "if", step_dir)
+        sweep_runs[pin_dbm] = runner.two_step_resampled_run(args.ngspice, body, BINS, "if", step_dir, "KA4")
 
     t_post = time.monotonic()
     a3 = CASE_A3[args.case]
@@ -366,6 +429,7 @@ def main(argv=None):
         "iip3_error_free_db": None,
         "iip3_error_fixed_db": None,
         "max_free_fixed_delta_db": None,
+        "closed_form_im3_db": None,
     }
     failures = []
     sweep_points = {}
@@ -380,6 +444,13 @@ def main(argv=None):
             for window, tones in windows_read.items():
                 floor_amp[leg][window] = {name: tones.pop(name) for name in FLOOR_TONES}
 
+        closed = closed_form_im3_v(pin_dbm, args.case)
+        closed_deltas, closed_worst, closed_fail = grade_closed_form(readings, closed)
+        if closed_worst is not None:
+            deltas["closed_form_im3_db"] = (closed_worst if deltas["closed_form_im3_db"] is None
+                                            else max(deltas["closed_form_im3_db"], closed_worst))
+        for msg in closed_fail:
+            failures.append(f"pin={pin_dbm:g} dBm {msg}")
         positive_tones, missing_fail = _positive_tones(readings, REPORT_TONES)
         for msg in missing_fail:
             failures.append(f"pin={pin_dbm:g} dBm {msg}")
@@ -420,6 +491,9 @@ def main(argv=None):
             "tone_amplitudes": readings,
             "delivered_power_dbm": powers,
             "deltas": step_deltas,
+            "closed_form_im3_v": closed,
+            "closed_form_delta_db": closed_deltas,
+            "raw_time_points": {leg: run["raw_time_points"] for leg, run in runs.items()},
         }
         floor_diag[pin_key] = {
             "amplitudes": floor_amp,
@@ -530,6 +604,8 @@ def main(argv=None):
         f"{pin_dbm:g}": {
             s1_key: sweep_runs[pin_dbm]["s1"]["wall_s"],
             s2_key: sweep_runs[pin_dbm]["s2"]["wall_s"],
+            f"fft_pass_{runner.step_ps(steps['s1'])}ps": sweep_runs[pin_dbm]["s1"]["fft_wall_s"],
+            f"fft_pass_{runner.step_ps(steps['s2'])}ps": sweep_runs[pin_dbm]["s2"]["fft_wall_s"],
         }
         for pin_dbm in PIN_SWEEP_DBM
     }
@@ -585,6 +661,13 @@ def main(argv=None):
             "window": (
                 "rectangular (coherent tones); M1 two-half agreement and M4 "
                 "convergence gated on all four reported bins"
+            ),
+            "sampling": (
+                "the simulator's own time points (write, binary raw) resampled onto the protocol "
+                "grid by ten-point Lagrange interpolation (sim/bench/lib/resample.py, issue #274); "
+                "the deck FFT reads the resampled record in a second, circuit-less ngspice pass, "
+                "the Python DFT the same samples; linearize (straight lines) moved the IM3 bins "
+                "by tenths of a dB once the solver cut steps"
             ),
             "bins": {tone: BINS[tone] for tone in REPORT_TONES},
             "floor_bins": {tone: BINS[tone] for tone in FLOOR_TONES},
@@ -651,6 +734,7 @@ def main(argv=None):
         "deltas": deltas,
         "tolerances_db": {
             "iip3": TOL_IIP3_DB,
+            "closed_form_im3": TOL_CLOSED_FORM_DB,
             "free_fixed_crosscheck": FREE_FIXED_TOL_DB,
             "per_point_spread": MAX_POINT_SPREAD_DB,
             "floor_margin": FLOOR_MARGIN_DB,
@@ -680,6 +764,8 @@ def main(argv=None):
             headline += f", worst error={deltas['iip3_error_db']:.4f} dB"
     else:
         headline += f"{summary['path']} {summary['status']} ({summary['reason']})"
+    if deltas["closed_form_im3_db"] is not None:
+        headline += f"; IM3 vs closed form worst {deltas['closed_form_im3_db']:.4f} dB"
     return runner.bench_report(headline, path, failures)
 
 

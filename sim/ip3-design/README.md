@@ -22,6 +22,13 @@ bench's solver setting does about it is under
   `.options reltol=1e-4`, in place of ngspice's defaults. The record states
   it (`protocol.solver_options`). What it changes and costs is under
   [Solver settings](#solver-settings).
+- **Sampling.** The IF record of every leg is the simulator's own time
+  points, resampled onto the protocol grid and read by the deck FFT in a
+  second, circuit-less simulator pass — the path KA4 validates against
+  its closed form ([ka4-polynomial-iip3, Sampling](../ka4-polynomial-iip3/README.md#sampling-issue-274),
+  issue #274). `linearize`'s straight lines moved KA4's IM3 bins by
+  tenths of a dB at `reltol=1e-5`. `resample.py` is in `KA4_SOURCES`, so
+  the record hashes the module the path ran with.
 - **Fixture.** The V5 design fixture (`sim/v5-design-cg`) with its single RF
   source replaced by two series tones: bins 16 000 and 16 050, LO at bin
   15 936 at the R3 level, R9 load. IF tones at bins 64 and 114, IM3 at 14
@@ -190,7 +197,8 @@ sim/ip3-design/run.sh                                    # the reading
 sim/ip3-design/run.sh --solver-sweep default reltol=1e-4  # the diagnostic, no IIP3
 ```
 
-Standard library only. Scratch lands in `.tools/ip3-work/`. To inspect a deck:
+Standard library only. Scratch lands in `.tools/ip3-work/`. To inspect a
+circuit deck (the first of each leg's two simulator passes):
 `python3 sim/ip3-design/bench.py --dump-deck [--pin-dbm -44]`. The unit tests
 need neither a PDK nor a simulator:
 `python3 -m unittest discover -s sim/ip3-design/tests -v`.
