@@ -65,7 +65,7 @@ Replace both external biases with one on-chip reference and a logic enable:
   pull-up on `pg`. `EN` at VDD releases both nodes to the reference; `EN`
   at 0 V pulls the bleed gates to VDD and the tail gate to VSS, which also
   stops the reference: with `pg` at VDD both PMOS of the mirror are off. The
-  enable input is an inverter gate (1.6 pA at the typical corner).
+  enable input is an inverter gate (1.626 nA at the typical corner).
 - **Start-up path.** The reference has a stable zero-current state (it is
   the disabled state). `xsu_p` (`w=0.5u l=20u`) charges `su` whenever `su`
   is not sunk; `xsu_i`, a PMOS from `su` into `ng_tail` with its gate at

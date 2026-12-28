@@ -275,11 +275,13 @@ class CollectionTests(unittest.TestCase):
         self.startup_id = bench.startup_id(self.point, False)
         self.manifest = {
             "dut": "bias", "op_columns": ["scale", *self.labels], "op_points": [self.pid],
-            "startup": [], "startup_control": None, "netlist": {}, "enable": {}, "corner_box": {},
+            "startup": [], "startup_control": None, "enable": {}, "corner_box": {},
+            "netlist": {"sha256": "sha256:" + bench.hashlib.sha256(b"* dut\n").hexdigest()},
             "lo_common_mode_rule": bench.LO_CM_RULE, "pins": {}, "pinned_ngspice_major": "46",
             "crosscheck_points": [self.pid], "command": "fixture", "engine_version": "47",
         }
         (self.stage / "manifest.json").write_text(json.dumps(self.manifest))
+        (self.stage / "mixer.spice").write_text("* dut\n")
 
     def data(self, time, **overrides):
         values = {**self.values, **overrides}
@@ -303,7 +305,7 @@ class CollectionTests(unittest.TestCase):
         return str(path)
 
     def collect(self, reports):
-        self.collection = bench.RunCollection(self.stage)
+        self.collection = bench.RunCollection(self.stage, self.manifest)
         runs = self.collection.load_runs(reports, backend="batch", version=self.manifest["engine_version"])
         return self.collection.collect(self.manifest, runs)
 
@@ -386,6 +388,43 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "does not match collected"):
             self.collect(self.report("", [unit]))
 
+    def test_a_changed_included_circuit_is_not_published_under_the_manifest_hash(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        report = self.report("", [unit])
+        output = self.stage / "record.json"
+        args = ["parse", "--dut", "bias", "--stage", str(self.stage), "--report", report, "--record", str(output)]
+        other = bench.hashlib.sha256(b"* other\n").hexdigest()
+        unit_dir = self.stage / "out" / self.pid
+        # The staged circuit, before the run and when collecting.
+        (self.stage / "mixer.spice").write_text("* other\n")
+        for command in (args, ["verify", "--stage", str(self.stage)]):
+            with self.assertRaisesRegex(SystemExit, "staged mixer.spice"):
+                bench.main(command)
+        (self.stage / "mixer.spice").write_text("* dut\n")
+        # The run's own copy, then its reported digests (report row or unit.json).
+        (unit_dir / "mixer.spice").write_text("* other\n")
+        with self.assertRaisesRegex(SystemExit, "collected mixer.spice"):
+            bench.main(args)
+        (unit_dir / "mixer.spice").unlink()
+        self.report("", [{**unit, "include_sha256": {"mixer.spice": other}}])
+        with self.assertRaisesRegex(SystemExit, "reported digest of mixer.spice"):
+            bench.main(args)
+        self.report("", [{**unit, "include_sha256": None}])
+        (unit_dir / "unit.json").write_text(json.dumps({"key": {"includes": {"mixer.spice": other}}}))
+        with self.assertRaisesRegex(SystemExit, "reported digest of mixer.spice"):
+            bench.main(args)
+        self.assertFalse(output.exists())
+
+    def test_the_ramp_deck_saves_every_device_parameter_it_reads(self):
+        for dut in ("fixed", "bias"):
+            design = bench.dut(dut)
+            deck, _ = bench.ramp_deck(bench.NOMINAL, design)
+            save = next(line for line in deck.splitlines() if line.startswith("save all "))
+            read = bench.re.findall(r"@[\w.]+\[\w+\]", " ".join(bench.op_probes(design)[0]))
+            self.assertEqual(save.split()[2:], list(dict.fromkeys(read)))
+            self.assertEqual(len(save.split()[2:]), 3 * len(design.hbts) + 2 * len(design.moss))
+            self.assertLess(deck.index("\nsave all "), deck.index("\ntran "))
+
     def test_mismatched_engine_version_is_refused_for_each_backend(self):
         report = self.report("", [self.run_output("", self.pid, [self.data(1)])], version="46")
         with self.assertRaisesRegex(SystemExit, "expected ngspice 47 for batch"):
@@ -436,6 +475,15 @@ class CollectionTests(unittest.TestCase):
         self.assertFalse(missing)
         self.assertEqual(rows[self.pid]["source"]["unit"], self.ramp)
         self.assertTrue(rows[self.pid]["settled"])
+        # A transient ``gmu`` jumps with the time step: it neither blocks the reading nor is published.
+        gmu_index = 1 + self.labels.index("gmu_gm_p")
+        for row in trace[-100:]:
+            row[gmu_index] = 1.5e-6
+        trace[-1][gmu_index] = 2.0e-6
+        ramp = self.run_output("", self.ramp, trace)
+        rows, missing, _ = self.collect(self.report("", [op, ramp]))
+        self.assertFalse(missing)
+        self.assertIsNone(rows[self.pid]["hbt"]["gm_p"]["gbc_over_gm"])
 
     def test_incomplete_startup_is_distinct_from_a_completed_no_start_control(self):
         startup = {"id": self.startup_id, "point": self.pid, "with_startup": False, "temp_c": -40,
@@ -457,6 +505,28 @@ class CollectionTests(unittest.TestCase):
                                  "--report", report, "--record", str(record)])
             self.assertEqual(rc, int(started is None))
             self.assertIs(json.loads(record.read_text())["startup"][0]["started"], started)
+
+
+@unittest.skipUnless(os.environ.get("PDK_ROOT") and os.environ.get("NGSPICE"),
+                     "needs the pinned PDK and ngspice (PDK_ROOT, NGSPICE)")
+class SimulatorRampTests(unittest.TestCase):
+    def test_saved_device_parameters_have_a_history_in_the_ramp_output(self):
+        design = bench.dut("bias")
+        deck, unit = bench.ramp_deck(bench.Point("ss", 27, 1.8), design)
+        short = deck.replace(f"tran {bench.RAMP_TSTEP_S:g} {bench.RAMP_TSTOP_S:g} uic", "tran 5e-09 2e-07 uic")
+        self.assertNotEqual(short, deck)
+        with tempfile.TemporaryDirectory() as tmp:
+            bench.pinned_inputs(tmp)
+            bench.shutil.copyfile(design.netlist_path, os.path.join(tmp, "mixer.spice"))
+            os.mkdir(os.path.join(tmp, "out"))
+            Path(tmp, "ramp.cir").write_text(short)
+            bench.subprocess.run([os.environ["NGSPICE"], "-b", "ramp.cir"], cwd=tmp, check=True,
+                                 capture_output=True, timeout=240)
+            rows = [[float(v) for v in line.split()] for line in Path(tmp, f"out/{unit}.dat").read_text().splitlines()]
+        labels = ["scale", *bench.op_probes(design)[1]]
+        for label in ("id_tail", "gm_gm_p", "gmu_gm_p"):
+            column = labels.index(label)
+            self.assertNotEqual(rows[0][column], rows[-1][column], label)
 
 
 class RenderingTests(unittest.TestCase):

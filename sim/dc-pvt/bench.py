@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -248,6 +249,15 @@ def op_deck(point, design, *, enabled=True, title=None):
             f".control\n{PRELUDE}op\n{CURRENT_LETS}{WRDATA}wrdata out/{unit}.dat {' '.join(probes)}\nquit\n.endc\n.end\n"), unit
 
 
+def saved_parameters(probes):
+    """Every device parameter (``@dev[param]``) the probes read, each once.
+
+    ``tran`` keeps a history only for what is saved before it: an unsaved device
+    parameter reads its final value in every row, which looks settled from 50 ps on.
+    """
+    return list(dict.fromkeys(ref for probe in probes for ref in re.findall(r"@[\w.]+\[\w+\]", probe)))
+
+
 def ramp_deck(point, design):
     """The fallback of one operating point whose Newton ``op`` does not converge: a supply ramp.
 
@@ -266,7 +276,8 @@ def ramp_deck(point, design):
                 .replace(f"Venable {design.enable_port} 0 {enable_v:g}",
                          f"Venable {design.enable_port} 0 {ramp.format(v=f'{enable_v:g}')}")
                 .replace(f"op\n{CURRENT_LETS}{WRDATA}wrdata out/{unit}.dat",
-                         f"{WRDATA}tran {RAMP_TSTEP_S:g} {RAMP_TSTOP_S:g} uic\n{CURRENT_LETS}wrdata out/{unit}.dat")
+                         f"{WRDATA}save all {' '.join(saved_parameters(probes))}\n"
+                         f"tran {RAMP_TSTEP_S:g} {RAMP_TSTOP_S:g} uic\n{CURRENT_LETS}wrdata out/{unit}.dat")
                 .replace(f"* SG13G2 mixer DC operating point: {unit}",
                          f"* SG13G2 mixer DC operating point by supply ramp (op did not converge): {unit}"))
     fallback_id = ramp_id(unit)
@@ -554,6 +565,7 @@ def fallback(args):
         manifest = json.load(fh)
     with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
         request = json.load(fh)
+    verify_stage(manifest, stage)
     design = dut(manifest["dut"])
     decks = []
     for pid in args.points.split(","):
@@ -581,6 +593,7 @@ def followup(args):
         manifest = json.load(fh)
     with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
         request = json.load(fh)
+    verify_stage(manifest, stage)
     design = dut(manifest["dut"])
     by_id = {d["id"]: d for d in request["decks"]}
     decks = []
@@ -618,14 +631,34 @@ def load_json(path):
         return json.load(fh)
 
 
+def staged_digests(manifest):
+    """Stage-relative name to SHA-256 of every included circuit and pinned dependency."""
+    expected = {"mixer.spice": manifest["netlist"]["sha256"]}
+    if manifest["startup_control"]:
+        expected["mixer-nostartup.spice"] = manifest["startup_control"]["sha256"]
+    expected.update({entry["name"]: entry["sha256"] for entry in manifest["pins"].get("files", [])})
+    return {name: digest.removeprefix("sha256:") for name, digest in expected.items()}
+
+
+def verify_stage(manifest, stage):
+    """Refuse a stage whose files are not the ones a record would name by the manifest's hashes."""
+    expected = staged_digests(manifest)
+    for name, digest in expected.items():
+        path = os.path.join(stage, name)
+        if not os.path.isfile(path) or sha256(path) != digest:
+            raise SystemExit(f"{stage}: staged {name} is missing or does not match the manifest sha256")
+    return expected
+
+
 Run = namedtuple("Run", "report outdir name report_sha256")
 
 
 class RunCollection:
     """Read one stage's reports, tracking the physical outputs used for this comparison."""
 
-    def __init__(self, stage):
+    def __init__(self, stage, manifest):
         self.stage = stage
+        self.expected = verify_stage(manifest, stage)
         self.output_dirs = set()
         self.output_files = {}
 
@@ -680,6 +713,7 @@ class RunCollection:
         collected_deck = os.path.join(unit_dir, deck_name)
         if os.path.isfile(collected_deck) and sha256(collected_deck) != unit["deck_sha256"]:
             raise SystemExit(f"{run.name}: {unit_id} deck_sha256 does not match collected {deck_name}")
+        self.check_run_inputs(unit, unit_dir, f"{run.name}: {unit_id}")
         path = os.path.join(unit_dir, output)
         try:
             with open(path, "rb") as fh:
@@ -700,6 +734,24 @@ class RunCollection:
             return [], None
         return rows, {"report": run.name, "report_sha256": run.report_sha256, "unit": unit_id,
                       "deck_sha256": unit["deck_sha256"], "output_sha256": digest}
+
+    def check_run_inputs(self, unit, unit_dir, label):
+        """Hold the run's own copies and reported include digests, where present, to the manifest.
+
+        A batch report row may carry ``include_sha256: null``; the digests are then in the
+        collected ``unit.json`` under ``key.includes``.
+        """
+        reported = [unit.get("include_sha256"), unit.get("input_sha256")]
+        record = os.path.join(unit_dir, "unit.json")
+        if os.path.isfile(record):
+            key = load_json(record).get("key", {})
+            reported += [key.get("includes"), key.get("inputs")]
+        for name, digest in self.expected.items():
+            copy = os.path.join(unit_dir, name)
+            if os.path.isfile(copy) and sha256(copy) != digest:
+                raise SystemExit(f"{label} collected {name} does not match the manifest sha256")
+            if any(digests and digests.get(name) not in (None, digest) for digests in reported):
+                raise SystemExit(f"{label} reported digest of {name} does not match the manifest sha256")
 
     def collect(self, manifest, runs, *, op_ids=None):
         """Assemble one grid, or just the requested independent cross-check points."""
@@ -741,15 +793,20 @@ class RunCollection:
         if not complete_trace(rows, RAMP_TSTEP_S, RAMP_TSTOP_S):
             return None
         last = rows[-1]
+        # In a transient, ``gmu`` is not the DC conductance: it reads 2 uS where ``op`` gives 29 pS
+        # and jumps with the time step. It is neither graded here nor published.
+        graded = [i for i, label in enumerate(labels, 1) if not label.startswith("gmu_")]
         # Include the sample at or just before the start of the final 10 us.
         start = bisect_right(rows, RAMP_TSTOP_S - RAMP_SETTLE_WINDOW_S, key=lambda row: row[0]) - 1
-        if not all(math.isclose(value, endpoint, rel_tol=1e-3, abs_tol=1e-9)
-                   for row in rows[start:] for value, endpoint in zip(row[1:], last[1:])):
+        if not all(math.isclose(row[i], last[i], rel_tol=1e-3, abs_tol=1e-9)
+                   for row in rows[start:] for i in graded):
             return None
         values = dict(zip(labels, last[1:]))
         if not math.isclose(values["enable"], enabled_voltage(point, design), abs_tol=1e-6):
             return None
         record = op_record(pid, point, design, values)
+        for hbt in record["hbt"].values():
+            hbt["gbc_over_gm"] = None
         record.update({"method": "supply-ramp transient (Newton op did not converge)", "deck": fid,
                        "settled": True, "settling_window_s": RAMP_SETTLE_WINDOW_S, "ramp_s": RAMP_S,
                        "tstop_s": last[0], "samples": len(rows), "source": source})
@@ -780,6 +837,7 @@ def crosscheck(args):
     if binary is None:
         raise SystemExit("ngspice executable not found; set NGSPICE or put the pinned binary on PATH")
     runner.require_pinned_ngspice(binary, BENCH)
+    verify_stage(manifest, stage)
     request.update({"backend": "local", "engine_version": pinned_major(),
                     "decks": [d for d in request["decks"] if d["id"] in ids],
                     "options": {"ngspice_binary": os.path.abspath(binary)}})
@@ -792,7 +850,7 @@ def crosscheck(args):
                               stdout=out, stderr=subprocess.PIPE, text=True)
     if proc.returncode:
         raise SystemExit(proc.stderr.strip() or f"klt sim crosscheck exited {proc.returncode}: see {report_path}")
-    collection = RunCollection(stage)
+    collection = RunCollection(stage, manifest)  # again: the files must still match after the run
     runs = collection.load_runs(report_path, backend="local", version=manifest["pinned_ngspice_major"])
     rows, missing, _ = collection.collect(manifest, runs, op_ids=ids)
     record = {"schema": 1, "bench": BENCH, "kind": "simulated", "dut": manifest["dut"],
@@ -808,7 +866,7 @@ def crosscheck(args):
 def parse(args):
     stage = args.stage
     manifest = stage_manifest(args)
-    collection = RunCollection(stage)
+    collection = RunCollection(stage, manifest)
     runs = collection.load_runs(args.report, backend="batch", version=manifest["engine_version"],
                                 output_dirs=args.outdir)
     report = runs[-1].report
@@ -942,6 +1000,8 @@ def main(argv=None):
     f = sub.add_parser("fallback", parents=[common])
     f.add_argument("--stage", required=True)
     f.add_argument("--points", required=True, help="comma-separated point ids whose op did not converge")
+    v = sub.add_parser("verify", help="check a stage's circuit and pinned files before submitting it")
+    v.add_argument("--stage", required=True)
     c = sub.add_parser("crosscheck", parents=[common])
     c.add_argument("--stage", required=True)
     t = sub.add_parser("table")
@@ -950,6 +1010,9 @@ def main(argv=None):
     if args.command == "table":
         with open(args.record, encoding="utf-8") as fh:
             sys.stdout.write(table(json.load(fh)) + "\n")
+        return 0
+    if args.command == "verify":
+        verify_stage(load_json(os.path.join(args.stage, "manifest.json")), args.stage)
         return 0
     design = dut(args.dut)
     if args.command == "dump-deck":

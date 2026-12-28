@@ -42,9 +42,24 @@ also has a *supply-ramp deck*: every source ramps from zero to its value over
 `uic` from the all-zero state. The parse reads the `op` when it is finite and
 the ramp otherwise. A ramp must come from a successful unit, reach 40 µs
 with finite samples at intervals of at most 5 ns. Every measured column
-must stay within 0.1% of its endpoint (absolute tolerance 1e−9 in the
+(`gmu` excepted, below) must stay within 0.1% of its endpoint (absolute tolerance 1e−9 in the
 column's units) throughout the final 10 µs. The record identifies the
 settling interval and the source of the reading.
+
+The deck names every device parameter it reads in a `save all`
+line before `tran`; without it ngspice returns the final value in every row and
+the settling test cannot see the devices move. The ramp rows of the
+2026-12-28T041700Z records came from decks without that line: their device
+readings are endpoint values whose settling was not tested. The transient
+`gmu` is not the DC conductance (2.06 µS against 29 pS from `op`, simulated,
+ngspice 46, `mos_ss` 27 °C 1.80 V), so it is excluded from the settling test
+and a ramp row carries `gbc_over_gm: null`.
+
+`crosscheck`, `parse`, `fallback`, `followup` and `verify` (which `run.sh run`
+calls before submitting) refuse a stage whose circuit, models or OSDI binaries
+do not match the manifest's SHA-256. Collection holds each run's own copies and
+reported include digests to the same hashes where the run has them.
+
 The first fleet jobs lost their ramp and start-up decks to the per-unit
 timeout — they began with an `op` of the all-zero or disabled state, which
 the fleet's engine does not give up on — and three small follow-up requests

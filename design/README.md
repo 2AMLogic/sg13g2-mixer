@@ -25,7 +25,7 @@ python3 -I design/generate.py --check
 | RF | Single-ended 50 Ω source referred to VSS. The on-chip termination precedes the MIM coupling capacitor. |
 | LO_P, LO_N | DC-coupled differential sine source, 50 Ω per leg, low-side LO, 0 dBm total available at nominal R3 drive. Set the source common mode to 1.74 V at nominal supply. |
 | IF_P, IF_N | Differential collector outputs with internal pull-ups. Connect the external R9 load of 1 kΩ in parallel with 2 pF directly across the pins. |
-| EN | Logic enable. Drive it with VDD (1.80 V at nominal supply) for the enabled operating point: the on-chip bias sets the tail gate (0.63 V, 4.71 mA) and the bleed gates (0.80 V) itself. Drive it with 0 V to disable: the bleed gates go to VDD, the tail gate to VSS and the reference stops; the two base dividers keep drawing 0.50 mA. The input is a CMOS inverter's gate (pA of current). |
+| EN | Logic enable. Drive it with VDD (1.80 V at nominal supply) for the enabled operating point: the on-chip bias sets the tail gate (0.63 V, 4.71 mA) and the bleed gates (0.80 V) itself. Drive it with 0 V to disable: the bleed gates go to VDD, the tail gate to VSS and the reference stops; the two base dividers keep drawing 0.50 mA. The input is a CMOS inverter's gate: 1.626 nA when enabled at the nominal point (simulated, `design/dc_smoke.py`). |
 | VDD, VSS | Nominal 1.80 V supply and substrate/ground reference. |
 
 ### Cold start and nominal DC smoke
@@ -79,7 +79,7 @@ and a 1 mV differential IF offset limit, and prints the supply current and
 the enable input current. These tolerances apply to the symmetric DC smoke.
 The bias reference runs 49.8 µA per branch (0.62 V at the tail gate, 0.80 V
 at the bleed gates); the whole cell draws 5.30486 mA, 9.549 mW at 1.80 V,
-with 1.6 pA at the enable input. The PVT spread of this operating point is
+with 1.626 nA at the enable input. The PVT spread of this operating point is
 [`sim/dc-pvt`](../sim/dc-pvt/README.md). The
 [topology decision](../spec/decision-records/0006-gilbert-mixer.md) records
 the separate LO-on checks required for V5.
