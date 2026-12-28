@@ -521,6 +521,28 @@ def probe(ngspice, work, cap_s, pins, reference, options=None):
               f"{pin + (point['p_if2_dbm'] - point['p_im3h_dbm']) / 2:.3f} dBm (probe only)", flush=True)
 
 
+def reading_options(tokens):
+    """Parse B-IP3 overrides before the same settings go to KA4 and the mixer."""
+    # ngspice ignores unknown option names and treats case variants as one name.
+    options = runner.parse_options(token.lower() for token in tokens)
+    for name, value in options.items():
+        if name == "method":
+            if value not in ("gear", "trap"):
+                raise ValueError("method must be gear or trap")
+        elif name in ("reltol", "trtol"):
+            if not re.fullmatch(r"[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?", value):
+                raise ValueError(f"{name} requires a positive decimal tolerance, got {value!r}")
+            # ngspice scales the mantissa by the exponent separately: even
+            # 0.001e309 overflows there although Python's float("0.001e309") is finite.
+            mantissa, _, exponent = value.partition("e")
+            tolerance = float(mantissa) * float("1e" + (exponent or "0"))
+            if tolerance <= 0 or not math.isfinite(tolerance):
+                raise ValueError(f"{name} requires a positive finite tolerance, got {value!r}")
+        else:
+            raise ValueError(f"unsupported B-IP3 option {name!r}; choose reltol, trtol or method")
+    return options
+
+
 # --- solver sweep (a diagnostic: one drive level, no fit) -----------------------
 
 # The two M4 findings: the sweep's measurement, not a failure of the diagnostic.
@@ -697,9 +719,8 @@ def main(argv=None):
     ap.add_argument("--pin-dbm", type=float, default=PIN_SWEEP_DBM[0],
                     help="--dump-deck only, and the drive level of --solver-sweep (default: %(default)s)")
     ap.add_argument("--options", action="append", metavar="NAME=VALUE[,NAME=VALUE]",
-                    help="solver settings of every deck a reading or a probe runs, in place of the bench's "
-                         "SOLVER_OPTIONS; the KA4 known answer runs with them too, and the record's command "
-                         "spells them out; may be repeated, each name once")
+                    help="override the solver settings for a reading or probe, including KA4. "
+                         "Use reltol, trtol or method (gear/trap), each name once across all flags")
     args = ap.parse_args(argv)
     if args.cap_minutes <= 0:
         ap.error("--cap-minutes must be positive")
@@ -716,7 +737,7 @@ def main(argv=None):
     options = SOLVER_OPTIONS
     if args.options is not None:
         try:
-            options = runner.parse_options(args.options)
+            options = reading_options(args.options)
         except ValueError as exc:
             ap.error(str(exc))
     if args.dump_deck:

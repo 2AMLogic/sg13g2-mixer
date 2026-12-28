@@ -319,6 +319,26 @@ class RecordTests(unittest.TestCase):
                 bench.main([*argv, "--dump-deck"])
             self.assertEqual(caught.exception.code, 2)
 
+    def test_invalid_reading_settings_stop_before_simulator_preflight(self):
+        invalid = (
+            (["--options", "reltoll=1e-5"], "reltoll"),
+            (["--options", "RELTOL=1e-4", "--options", "reltol=1e-5"], "repeated"),
+            (["--options", "temp=85"], "temp"),
+            (["--options", "method=gaer"], "method"),
+            (["--options", "trtol=1oops"], "trtol"),
+            (["--options", "reltol=0"], "reltol"),
+            (["--options", "reltol=0.001e309"], "reltol"),
+            (["--options", "reltol=5e-324"], "reltol"),
+        )
+        for mode in ([], ["--probe", "-44"], ["--dump-deck"]):
+            for flags, message in invalid:
+                with self.subTest(mode=mode, flags=flags), contextlib.redirect_stderr(io.StringIO()) as err:
+                    with (mock.patch.object(runner, "require_pinned_ngspice", side_effect=AssertionError),
+                          self.assertRaises(SystemExit) as stop):
+                        bench.main([*mode, *flags])
+                    self.assertEqual(stop.exception.code, 2)
+                    self.assertIn(message, err.getvalue())
+
     def test_options_override_is_stated_and_spelled_out_in_the_command(self):
         """A reading run under ``--options`` states it where the bench's setting
         is stated, and its command reproduces it from any later default."""
@@ -388,8 +408,12 @@ class PreconditionTests(unittest.TestCase):
         self.assertNotIn(".options", bench.ka4().deck_body(-30.0))
 
     def test_dump_deck_carries_the_options_given(self):
-        for extra, card in (([], ".options reltol=1e-4"), (["--options", "reltol=1e-5,method=gear"],
-                                                          ".options reltol=1e-5 method=gear")):
+        cases = (
+            ([], ".options reltol=1e-4"),
+            (["--options", "RELTOL=1e-5,method=GEAR", "--options", "TrTol=70"],
+             ".options reltol=1e-5 method=gear trtol=70"),
+        )
+        for extra, card in cases:
             with self.subTest(extra=extra), contextlib.redirect_stdout(io.StringIO()) as printed:
                 self.assertEqual(bench.main(["--dump-deck", "--pin-dbm", "-44", *extra]), 0)
             self.assertEqual([line for line in printed.getvalue().split("\n") if line.startswith(".options")],

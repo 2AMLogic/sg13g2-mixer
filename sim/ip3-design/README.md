@@ -26,8 +26,11 @@ limits linearity in the cell is under
   `.options reltol=1e-4`, in place of ngspice's defaults. The record states
   it (`protocol.solver_options`). A reading may run under another setting
   (`--options NAME=VALUE[,NAME=VALUE]`): the known answer runs with it, the
-  record states it in both places, and its `command` spells it out. What
-  the setting changes and costs is under
+  record states it in both places, and its `command` spells it out.
+  Readings and probes support `reltol` and `trtol` (positive decimal values,
+  including scientific notation) and `method` (`gear` or `trap`). Names are
+  case-insensitive and each may appear once across all `--options` flags.
+  What the setting changes and costs is under
   [Solver settings](#solver-settings).
 - **Sampling.** The IF record of every leg is the simulator's own time
   points, resampled onto the protocol grid and read by the deck FFT in a
