@@ -129,6 +129,13 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ### On-chip bias cell: record 0010
 
+The [protected-cell sizing probe](records/2026-12-28T2109Z-bias-gain-probe.json)
+measured +6.919 dB with EN at 1.8 V and −98.663 dB with EN at 0 V in the
+first 409.6 ns window. The second window measured +6.919 dB and −98.669 dB.
+Both use −40 dBm RF drive and a 12.5 ps step at nominal conditions.
+Full V5 qualification of this netlist still requires both drives, both
+time steps and the protocol-length windows.
+
 #### Earlier bias implementation
 
 The [passing rerun](records/2026-12-28T051406869291Z-v5.json) used

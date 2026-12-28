@@ -1,0 +1,70 @@
+{
+ "kind": "simulated",
+ "bench": "bias gain sizing probe",
+ "status": "diagnostic",
+ "toolchain": {
+  "ngspice": "** ngspice-46 : Circuit level simulation program",
+  "python": "3.12.3",
+  "pdk": {
+   "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+   "tag": "v0.3.0",
+   "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e"
+  },
+  "mixer_osdi": {
+   "psp103.osdi": "sha256:8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317",
+   "r3_cmc.osdi": "sha256:746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+  },
+  "design": {
+   "generate.py": "sha256:b59be6b5801c02af86a2852da3ecfb9cdf2376416f12ebdc0733cacf53e1c2ce",
+   "mixer.spice": "sha256:c694dd12df8b0843241ed7bb610bb6c67b9e91f34a0734bc4a674f56859562bc"
+  }
+ },
+ "corner": {
+  "hbt": "hbt_typ",
+  "mos": "mos_tt",
+  "res": "res_typ",
+  "cap": "cap_typ",
+  "temp_c": 27,
+  "vdd_v": 1.8
+ },
+ "scope": "Single-drive, single-step sizing probe. Full V5 validation requires both RF drives, both time steps and the protocol-length windows.",
+ "input_dbm": -40,
+ "samples_per_window": 32768,
+ "discard_s": 4.096e-07,
+ "step_s": 1.25e-11,
+ "window_s": 4.096e-07,
+ "bins": {
+  "rf": 1000,
+  "lo": 996,
+  "if": 4
+ },
+ "solver_options": {
+  "reltol": "1e-5",
+  "trtol": 1
+ },
+ "command": "OMP_THREAD_LIMIT=1 ngspice -b -o run-probe.log deck-probe.cir in a work directory linked by sim.bench.preflight",
+ "evaluation": "For each successive uniform window, IF peak voltage is twice the magnitude of the DFT at bin 4 divided by the sample count. Report the V5 differential load power gain at -40 dBm.",
+ "date": "2026-12-28",
+ "readings": [
+  {
+   "enable_v": 1.8,
+   "deck": "* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).\n* RF: -40 dBm available from 50 ohm single-ended (6.32455532 mV peak, open circuit)\n*     at f_RF = 2.44140625 GHz (bin 16000). No balun: the single-ended RF pin drives the\n*     on-chip active phase splitter (spec/decision-records/0006).\n* LO: differential, 50 ohm per leg, 0 dBm available total, low-side sine at f_LO =\n*     2.431640625 GHz (bin 15936); 0.4472136 V peak per side open circuit, common mode 1.74 V.\n* IF: R9 load 1 kohm || 2 pF across IF_P / IF_N; IF tone at bin 64.\n* ifd and lod are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.\n.lib models/cornerHBT.lib hbt_typ\n.lib models/cornerMOSlv.lib mos_tt\n.lib models/cornerRES.lib res_typ\n.lib models/cornerCAP.lib cap_typ\n.include mixer.spice\n.options reltol=1e-5 trtol=1\n.temp 27\nVsupply VDD 0 1.8\nVenable EN VDD 0\nvrf srcrf 0 SIN(0 6.32455532m 2.44140625g)\nrsrf srcrf RF 50\nvlop lop 0 SIN(1.74 0.4472136 2.431640625g)\nrlop lop LO_P 50\nvlon lon 0 SIN(1.74 -0.4472136 2.431640625g)\nrlon lon LO_N 50\nRload IF_P IF_N 1k\nCload IF_P IF_N 2p\nXdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer\neifd ifd 0 IF_P IF_N 1\nelod lod 0 LO_P LO_N 1\n\n.control\npre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave v(ifd)\ntran 12.5p 1.2288u 409.6n 12.5p\nlinearize np=65536 v(ifd)\nset wr_singlescale\nset numdgt=12\nwrdata probe.dat v(ifd)\nquit\n.endc\n.end\n",
+   "deck_sha256": "8f05c868ee638ac0785a3c2946fa97db02460787260bc7c97f65e0cf9fc0a39b",
+   "output_sha256": "43915d3c23bea2542ac6fea5edeef007ad343395bc6587bd6d5099b9da37f55d",
+   "gain_db": [
+    6.918977173243758,
+    6.9189794518216825
+   ]
+  },
+  {
+   "enable_v": 0,
+   "deck": "* V5: first design cell, B-CG of design/mixer.spice at the typ corner (simulated; a reading, no row claim).\n* RF: -40 dBm available from 50 ohm single-ended (6.32455532 mV peak, open circuit)\n*     at f_RF = 2.44140625 GHz (bin 16000). No balun: the single-ended RF pin drives the\n*     on-chip active phase splitter (spec/decision-records/0006).\n* LO: differential, 50 ohm per leg, 0 dBm available total, low-side sine at f_LO =\n*     2.431640625 GHz (bin 15936); 0.4472136 V peak per side open circuit, common mode 1.74 V.\n* IF: R9 load 1 kohm || 2 pF across IF_P / IF_N; IF tone at bin 64.\n* ifd and lod are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.\n.lib models/cornerHBT.lib hbt_typ\n.lib models/cornerMOSlv.lib mos_tt\n.lib models/cornerRES.lib res_typ\n.lib models/cornerCAP.lib cap_typ\n.include mixer.spice\n.options reltol=1e-5 trtol=1\n.temp 27\nVsupply VDD 0 1.8\nVenable EN 0 0\nvrf srcrf 0 SIN(0 6.32455532m 2.44140625g)\nrsrf srcrf RF 50\nvlop lop 0 SIN(1.74 0.4472136 2.431640625g)\nrlop lop LO_P 50\nvlon lon 0 SIN(1.74 -0.4472136 2.431640625g)\nrlon lon LO_N 50\nRload IF_P IF_N 1k\nCload IF_P IF_N 2p\nXdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer\neifd ifd 0 IF_P IF_N 1\nelod lod 0 LO_P LO_N 1\n\n.control\npre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave v(ifd)\ntran 12.5p 1.2288u 409.6n 12.5p\nlinearize np=65536 v(ifd)\nset wr_singlescale\nset numdgt=12\nwrdata probe.dat v(ifd)\nquit\n.endc\n.end\n",
+   "deck_sha256": "9e4ae3dc8c7afa8cfa1c95dac20e57ce20a35f433fcc3f6253ce046a6304396c",
+   "output_sha256": "b8b0b0b91d9e25d9d617e06dc13395693e0cc89f9e4a1f0569ad30a614f36375",
+   "gain_db": [
+    -98.66297477155591,
+    -98.66924409323758
+   ]
+  }
+ ]
+}

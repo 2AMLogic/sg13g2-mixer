@@ -114,6 +114,11 @@ were −0.051 V and 1.997 V, so its leakage readings are outside the
 validated bias configuration.
 [Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-28T2109Z-bias-enable.json)
 
+The [short gain probe](../../sim/v5-design-cg/records/2026-12-28T2109Z-bias-gain-probe.json)
+for this netlist measured +6.919 dB enabled and −98.663 dB disabled at
+−40 dBm in the first 409.6 ns window. A second window measured +6.919 dB
+and −98.669 dB. The full V5 gain reference and disabled control remain open.
+
 ## Historical corner box for the original bias circuit
 
 The following grid, disabled-state, start-up and gain readings belong to the
