@@ -40,13 +40,14 @@ below ``CG_FLOOR_DB`` is a collapsed cell, not a conversion gain: the bench
 reports it and fails (the EN-at-0 V negative control must not pass).
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
-       bench.py [--discard-windows K] [--cap-minutes M] [--en V]
+       bench.py [--discard-windows K] [--cap-minutes M] [--en V] [--jobs N]
        bench.py --dump-deck
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import glob
 import hashlib
 import json
@@ -294,35 +295,46 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_
 
 
 
-def run_cell(ngspice, workdir, cap_s, watch=None, enable_v=EN_V):
-    """Every leg in order: each drive, the protocol step, then its halving."""
+def run_cell(ngspice, workdir, cap_s, watch=None, enable_v=EN_V, jobs=1):
+    """Every leg in order: each drive, the protocol step, then its halving.
+
+    ``jobs`` above 1 runs that many legs at a time, each still one capped
+    single-thread ``ngspice -b`` (for a dedicated host: see fleet-job.sh).
+    """
+    plan = [(leg_tag(dbm, leg), dbm, dt) for dbm in DRIVES_DBM for leg, dt in runner.leg_steps().items()]
     legs = {}
-    for dbm in DRIVES_DBM:
-        for leg, dt in runner.leg_steps().items():
-            tag = leg_tag(dbm, leg)
-            samples = f"samples-{tag}.txt"
-            deck = compose_deck(dbm, dt, samples, enable_v=enable_v)
-            if watch:
-                watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
-            try:
-                log, wall = run_leg(ngspice, deck, workdir, tag, cap_s)
-            except CapExceeded as exc:
-                exc.completed_wall_s = {name: run["wall_s"] for name, run in legs.items()}
-                raise
-            if watch:
-                watch(f"leg {tag}: ngspice done in {wall:.1f} s; reading back")
-            stem = os.path.join(workdir, f"samples-{tag}")
-            legs[tag] = {
-                "dbm": dbm, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
-                "prints": runner.parse_prints(log),
-                "samples": runner.parse_samples(stem + ".txt"),
-                "lo_samples": runner.parse_samples(stem + "-lo.txt"),
-                "isup": runner.parse_samples(stem + "-isup.txt"),
-                "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest(),
-            }
-            if watch:
-                watch(f"leg {tag}: read back")
-    return legs
+
+    def one(tag, dbm, dt):
+        deck = compose_deck(dbm, dt, f"samples-{tag}.txt", enable_v=enable_v)
+        if watch:
+            watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
+        try:
+            log, wall = run_leg(ngspice, deck, workdir, tag, cap_s)
+        except CapExceeded as exc:
+            exc.completed_wall_s = {name: run["wall_s"] for name, run in legs.items()}
+            raise
+        if watch:
+            watch(f"leg {tag}: ngspice done in {wall:.1f} s; reading back")
+        stem = os.path.join(workdir, f"samples-{tag}")
+        legs[tag] = {
+            "dbm": dbm, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
+            "prints": runner.parse_prints(log),
+            "samples": runner.parse_samples(stem + ".txt"),
+            "lo_samples": runner.parse_samples(stem + "-lo.txt"),
+            "isup": runner.parse_samples(stem + "-isup.txt"),
+            "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest(),
+        }
+        if watch:
+            watch(f"leg {tag}: read back")
+
+    if jobs == 1:
+        for item in plan:
+            one(*item)
+        return legs
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        for future in [pool.submit(one, *item) for item in plan]:
+            future.result()
+    return {tag: legs[tag] for tag, _, _ in plan}
 
 
 def classify(nx, vce_min, vce_max, vbe_min, vbe_max, ic_nx_max):
@@ -620,18 +632,22 @@ def summary_line(record):
             f"({len(validity['findings'])} findings); no row claimed")
 
 
-def measure_cell(ngspice, work, cap_s, toolchain, watch=None, enable_v=EN_V):
+def measure_cell(ngspice, work, cap_s, toolchain, watch=None, enable_v=EN_V, jobs=1):
     """Time all four legs, readback and grading through the final DFT."""
     t0 = time.monotonic()
     try:
-        legs = run_cell(ngspice, work, cap_s, watch=watch, enable_v=enable_v)
+        legs = run_cell(ngspice, work, cap_s, watch=watch, enable_v=enable_v, jobs=jobs)
     except CapExceeded as exc:
         record = stopped_record(cap_s, exc, toolchain)
     else:
         record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, enable_v=enable_v)
     elapsed = time.monotonic() - t0
     times = record["wall_clock_s"]
-    times["post_processing"] = elapsed - sum(times.values())
+    # Concurrent legs overlap, so their times do not add up to the elapsed time.
+    simulator_s = sum(times.values()) if jobs == 1 else max(times.values())
+    times["post_processing"] = elapsed - simulator_s
+    if jobs > 1:
+        record["concurrent_legs"] = jobs
     record["cell_elapsed_s"] = elapsed
     return record
 
@@ -645,7 +661,11 @@ def main(argv=None):
     ap.add_argument("--en", type=float, default=EN_V,
                     help="EN logic level in V (default: the design's nominal enable, %(default)s; "
                          "0 disables the cell: a negative control)")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="legs run at once (default: %(default)s; above 1 only on a dedicated host)")
     args = ap.parse_args(argv)
+    if args.jobs < 1:
+        ap.error("--jobs must be 1 or more")
     runner.check_capped_args(ap, args)
     if args.en < 0:
         ap.error("--en must be 0 or more")
@@ -674,7 +694,7 @@ def run(args):
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
     record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True),
-                          enable_v=args.en)
+                          enable_v=args.en, jobs=args.jobs)
     path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
     if record.get("status") == "stopped":
         print(f"STOPPED: {record['stopped']['detail']}")

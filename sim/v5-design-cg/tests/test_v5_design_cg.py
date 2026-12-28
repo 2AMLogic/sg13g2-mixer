@@ -425,6 +425,24 @@ class CapTests(unittest.TestCase):
                 bench.run_cell("ngspice", ".", 1.0)
         self.assertEqual(run_leg.call_count, 1)
 
+    def test_concurrent_legs_keep_the_leg_order_and_run_every_leg_once(self):
+        with mock.patch.object(bench, "run_leg", return_value=("", 10.0)) as run_leg, \
+             mock.patch.object(runner, "parse_samples", return_value=[]):
+            serial = bench.run_cell("ngspice", ".", 20.0)
+            parallel = bench.run_cell("ngspice", ".", 20.0, jobs=4)
+        self.assertEqual(run_leg.call_count, 8)
+        self.assertEqual(list(parallel), list(serial))
+        self.assertEqual(parallel, serial)
+
+    def test_concurrent_cell_clock_does_not_sum_overlapping_legs(self):
+        legs = {"ngspice_a": 10.0, "ngspice_b": 8.0}
+        with mock.patch.object(bench, "run_cell", return_value={}), \
+             mock.patch.object(bench, "evaluate", return_value={"wall_clock_s": dict(legs)}), \
+             mock.patch.object(bench.time, "monotonic", side_effect=[0.0, 12.0]):
+            record = bench.measure_cell("ngspice", ".", 20.0, {}, jobs=2)
+        self.assertEqual(record["wall_clock_s"]["post_processing"], 2.0)
+        self.assertEqual(record["concurrent_legs"], 2)
+
     def test_cell_clock_includes_evaluation(self):
         now = 0.0
 

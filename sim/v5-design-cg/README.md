@@ -114,6 +114,19 @@ export PDK_ROOT="$PWD/.tools/pdk" NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
 sim/v5-design-cg/run.sh
 ```
 
+On a dedicated host, `--jobs 4` runs the four legs at once (one thread each;
+the record states `concurrent_legs`). The batch fleet cold start builds the
+pinned ngspice 46, PDK and OSDI models itself
+(`repo-script-submit.py` from `2AMLogic/2am`, `infra/aws/`; one shard per
+enable level):
+
+```bash
+repo-script-submit.py --source-dir . --script sim/v5-design-cg/fleet-job.sh \
+  --image-profile sim --timeout 3600 --requirements "" \
+  --shard "--jobs 4" --shard "--jobs 4 --en 0" \
+  --output sim/v5-design-cg/records --wait-for-capacity 600
+```
+
 Standard library only, no numpy. Scratch (decks, samples, logs) lands in
 `.tools/v5-work/`; a fresh `run-*` directory per invocation. When the
 following-window gate fails, lengthen the discard and repeat with
