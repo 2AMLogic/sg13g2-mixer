@@ -156,15 +156,23 @@ measured +6.919 dB with EN at 1.8 V and −98.663 dB with EN at 0 V in the
 first 409.6 ns window. The second window measured +6.919 dB and −98.669 dB.
 Both use −40 dBm RF drive and a 12.5 ps step at nominal conditions.
 
-The full four-leg EN=0 control measured **−98.669 dB** and 1.847 mW. Its only
-failure was the −30 dB gain floor. The enabled run reached its 1,200 s per-leg
-cap on `m40-s1`, `m40-s2`, `m46-s1`, `m46-s2`. The bench omitted conversion
-gain from the stopped record. B-IP3 and B-P1 still require a passing V5
-reference for this netlist.
-[EN=0 control](records/2026-12-28T222732040030Z-v5-negative-control-en-0v.json) · [Enabled run](records/2026-12-28T223035346558Z-v5.json)
+The [enabled run](records/2026-12-29T011510408564Z-v5.json) passed on a
+Spot fleet host with pinned ngspice 46 and `--jobs 4`. It reads **+6.919 dB**
+at −40 dBm (+6.929 dB at 6.25 ps) and +6.942 dB at −46 dBm, a 6 dB step delta
+of 0.023 dB, and 9.870 mW. The legs took 801 to 854 s each. The record reports
+the model card's validity window as left (64 findings), as the earlier bias
+netlist's passing record does. It is bound to the shipped netlist and serves
+as the B-IP3 and B-P1 reference.
 
-Both invocations used four single-thread legs and a 6 GiB per-process
-address-space limit. The local ngspice startup file set `no_mem_check`.
+The full four-leg [EN=0 control](records/2026-12-28T222732040030Z-v5-negative-control-en-0v.json)
+measured **−98.669 dB** and 1.847 mW. Its only failure was the −30 dB gain
+floor.
+
+An [earlier enabled attempt](records/2026-12-28T223035346558Z-v5.json) reached
+the unscaled 1,200 s per-leg cap on all four legs with four legs running at
+once, and reports no gain. That attempt and the EN=0 control used a local host
+with a 6 GiB per-process address-space limit, and the local ngspice startup
+file set `no_mem_check`.
 
 #### Earlier bias implementation
 
