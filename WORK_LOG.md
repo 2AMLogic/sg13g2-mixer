@@ -8,6 +8,20 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-28
+
+- **PR #280**: chore(loom): resync installed Loom to v0.20.196
+- **PR #279**: feat(bench): take the B-IP3 reading at reltol 1e-5 and add --options to a reading (#272)
+- **PR #278**: refactor(bench): share one ngspice launch between the capped and uncapped entries
+- **PR #276**: fix(bench): resample the simulator's own time points for the IM3 benches (#274)
+- **Issue #272** (closed): Take the linearity reading of the mixer core at the solver setting that passes the step check
+- **Issue #275** (closed): Simplify: share capped and uncapped ngspice launch plumbing
+- **Issue #274** (closed): Correct adaptive-grid sampling of weak IM3 tones in KA4 and B-IP3
+
+### 2026-12-27
+
+- **PR #271**: chore(loom): resync installed Loom to v0.20.192
+
 ### 2026-12-26
 
 - **PR #268**: refactor(sim): render the two M1 FFT windows in one place
