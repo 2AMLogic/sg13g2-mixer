@@ -1,16 +1,19 @@
 """Editable SG13G2 mixer circuit. Dimensions below are drawn micrometres.
 
 Sizing per spec/decision-records/0007-pmos-bleed-sizing.md; the option
-comparison is design/SIZING.md. Resistor comments give the res_typ value of
-the rppd subcircuit (260 ohm/sq, 35 ohm*um end contacts, +6 nm width offset).
+comparison is design/SIZING.md. The on-chip bias and logic enable are
+spec/decision-records/0010-on-chip-bias.md. Resistor comments give the
+res_typ value of the rppd subcircuit (260 ohm/sq, 35 ohm*um end contacts,
++6 nm width offset).
 """
 
 import argparse
 from pathlib import Path
 
 NETLIST = Path(__file__).with_name("mixer.spice")
-PORTS = "RF LO_P LO_N IF_P IF_N VBIAS_EN VDD VSS"
-VBIAS_EN_V = 0.63   # nominal enabled gate bias of the tail sink, in V
+PORTS = "RF LO_P LO_N IF_P IF_N EN VDD VSS"
+ENABLE_PORT = "EN"
+EN_V = 1.80   # logic high at the nominal supply: EN at VDD enables, EN at 0 V disables
 
 # Instance, collector, base, emitter, number of emitter stripes.
 GM_NX, SW_NX = 8, 1
@@ -25,12 +28,27 @@ HBTS = (
 
 # Name, instance, PSP model node, and the node pair whose difference is the
 # saturation headroom (first minus second: drain-source for the NMOS sink,
-# source-drain for the PMOS sources).
+# source-drain for the PMOS sources). Every analog MOS device of the cell is
+# listed: the DC smoke and the benches report each one's headroom.
 MOSS = (
     ("tail", "xtail", "sg13_lv_nmos", "tail", "VSS"),
     ("bleed_p", "xbl_p", "sg13_lv_pmos", "VDD", "left"),
     ("bleed_n", "xbl_n", "sg13_lv_pmos", "VDD", "right"),
+    ("bias_n1", "xbn1", "sg13_lv_nmos", "ng_tail", "VSS"),
+    ("bias_n2", "xbn2", "sg13_lv_nmos", "dn", "nr"),
+    ("bias_p1", "xbp1", "sg13_lv_pmos", "VDD", "dp"),
+    ("bias_p2", "xbp2", "sg13_lv_pmos", "VDD", "pg"),
 )
+
+# Resistively level-shifted enable. Gate dividers keep both polarities of
+# switch within the LV terminal ratings even at the highest supply.
+SWITCHES = (
+    ("inv_n", "in", "sg13_lv_nmos", "enb", "en_lo", "VSS", "VSS", "w=8u l=0.5u"),
+    ("enable_pullup", "pe", "sg13_lv_pmos", "pg", "en_hi", "VDD", "VDD", "w=240u l=0.3u ng=48"),
+    ("enable_pulldown", "ne", "sg13_lv_nmos", "ng_tail", "enb", "VSS", "VSS", "w=60u l=0.3u ng=12"),
+)
+ROLES = {"sg13_lv_nmos": "tail sink, bias reference and enable switches",
+         "sg13_lv_pmos": "bleed sources, bias reference and enable switches"}
 
 def mos_probe(name, param):
     """The ngspice operating-point reference of one MOS device's ``param``."""
@@ -43,9 +61,14 @@ def mos_probe(name, param):
 TAIL = "w=120u l=0.5u ng=24"
 BLEED = "w=84u l=0.5u ng=4"
 BIAS_HI = "w=1u l=8.55u"     # VDD to base: 2.28 kohm
-BIAS_MID = "w=1u l=6.38u"    # base to tap: 1.72 kohm
-BIAS_LO = "w=1u l=12.27u"    # tap to VSS: 3.24 kohm
+BIAS_LO = "w=1u l=18.95u"    # base to VSS: 4.96 kohm (record 0007's two lower resistors in series)
 IF_PULLUP = "w=1u l=2.36u"   # VDD to IF pin: 680 ohm
+# Bias reference (record 0010). xbn1 is a scaled finger of the tail sink and
+# xbp2 a scaled finger of a bleed source: the reference current is 50 uA.
+REF_N1 = "w=1.355u l=0.5u ng=1"   # tail-gate replica: 50 uA at Vgs 0.63 V
+REF_N2 = "w=5.42u l=0.5u ng=1"    # four times xbn1: the gate-voltage difference across R_nr
+REF_R = "w=1u l=14.3u"             # 3.71 kohm: sets the reference current
+REF_P = "w=1.5u l=0.5u ng=1"      # bleed-gate replica: 50 uA at Vsg 1.0 V
 
 
 def netlist():
@@ -56,15 +79,12 @@ def netlist():
         "Xr_rf RF VSS VSS rppd w=4u l=0.5u",
         "Xc_rf RF bp cap_cmim w=50u l=50u",
         "Xc_ref bn VSS cap_cmim w=50u l=50u",
-        "* Equal DC base networks. VBIAS_EN sets the shared tail current.",
-        "* The bp string also taps the bleed gate bias pg; the bn tap is unused.",
+        "* Equal two-resistor DC base networks from VDD; the bias below sets the tail gate.",
         f"Xr_hi_bp VDD bp VSS rppd {BIAS_HI}",
-        f"Xr_mid_bp bp pg VSS rppd {BIAS_MID}",
-        f"Xr_lo_bp pg VSS VSS rppd {BIAS_LO}",
+        f"Xr_lo_bp bp VSS VSS rppd {BIAS_LO}",
         f"Xr_hi_bn VDD bn VSS rppd {BIAS_HI}",
-        f"Xr_mid_bn bn pg_bn VSS rppd {BIAS_MID}",
-        f"Xr_lo_bn pg_bn VSS VSS rppd {BIAS_LO}",
-        f"Xtail tail VBIAS_EN VSS VSS sg13_lv_nmos {TAIL}",
+        f"Xr_lo_bn bn VSS VSS rppd {BIAS_LO}",
+        f"Xtail tail ng_tail VSS VSS sg13_lv_nmos {TAIL}",
         "* RF transconductors and cross-connected Gilbert switching quad.",
     ]
     for name, collector, base, emitter, nx in HBTS:
@@ -78,6 +98,34 @@ def netlist():
         "Xr_lo LO_P LO_N VSS rppd w=2u l=0.5u",
         f"Xr_IF_P VDD IF_P VSS rppd {IF_PULLUP}",
         f"Xr_IF_N VDD IF_N VSS rppd {IF_PULLUP}",
+        "* On-chip bias: a constant-gm reference. xbn1 is a scaled finger of the tail",
+        "* sink, xbp2 one of a bleed source; the loop through R_nr sets both gate",
+        "* voltages. The start-up link also loads the loop away from nominal.",
+        f"Xbn1 ng_tail ng_tail VSS VSS sg13_lv_nmos {REF_N1}",
+        f"Xbn2 dn ng_tail nr VSS sg13_lv_nmos {REF_N2}",
+        f"Xr_nr nr VSS VSS rppd {REF_R}",
+        f"Xbp2 pg pg VDD VDD sg13_lv_pmos {REF_P}",
+        f"Xbp1 dp pg VDD VDD sg13_lv_pmos {REF_P}",
+        "* The two mirror drains are the inner taps of a three-resistor string.",
+        "* At shutdown the string divides the gate-to-gate swing across the taps.",
+        "Xr_dn pg dn VSS rppd w=1u l=6.5u",
+        "Xr_dp dp ng_tail VSS rppd w=1u l=6.5u",
+        "* Xsu_link feeds the low tail gate from pg to start the loop. At nominal",
+        "* bias the drops across the two outer resistors nearly balance the link.",
+        "Xsu_link dn dp VSS rppd w=1u l=2u",
+        "* Xc_ng slows the tail gate on enable, so the bleed gate has fallen before",
+        "* the tail conducts and the bleeds stay within their |Vds| limit.",
+        "Xc_ng ng_tail VSS cap_cmim w=50u l=50u",
+        "* EN drives only dividers. en_lo and en_hi stay within 5/8 of a supply",
+        "* of their switch sources. The divided inverter load bounds enb.",
+        "Xr_el1 EN en_lo VSS rppd w=0.5u l=50u",
+        "Xr_el2 en_lo VSS VSS rppd w=0.5u l=50u",
+        "Xr_eh1 EN en_hi VSS rppd w=0.5u l=30u",
+        "Xr_eh2 en_hi VDD VSS rppd w=0.5u l=50u",
+        "Xr_eb1 VDD enb VSS rppd w=0.5u l=30u",
+        "Xr_eb2 enb VSS VSS rppd w=0.5u l=50u",
+        *(f"X{instance} {d} {g} {s} {b} {model} {dims}"
+          for _, instance, model, d, g, s, b, dims in SWITCHES),
         ".ends sg13g2_mixer",
     ])
     return "\n".join(lines) + "\n"
@@ -90,8 +138,9 @@ def describe():
     counts = {}
     for _, _, model, _, _ in MOSS:
         counts[model] = counts.get(model, 0) + 1
-    roles = {"sg13_lv_nmos": "tail sink", "sg13_lv_pmos": "bleed sources"}
-    devices.extend(f"{count} x {model} {roles.get(model, '')}".rstrip() for model, count in counts.items())
+    for _, _, model, *_ in SWITCHES:
+        counts[model] = counts.get(model, 0) + 1
+    devices.extend(f"{count} x {model} ({ROLES.get(model, '')})".rstrip() for model, count in counts.items())
     return "design/mixer.spice sg13g2_mixer: " + ", ".join(devices) + ", rppd, cap_cmim"
 
 

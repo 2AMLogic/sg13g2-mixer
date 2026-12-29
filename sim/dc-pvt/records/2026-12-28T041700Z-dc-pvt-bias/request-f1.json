@@ -1,0 +1,95 @@
+{
+ "_comment": "sg13g2-mixer dc-pvt: DC operating points of the bias circuit over the PVT corner box (issue #273). Pre-composed decks; the pinned model libraries and OSDI binaries are shipped beside them.",
+ "backend": "batch",
+ "engine": "ngspice",
+ "engine_version": "47",
+ "models": {
+  "pdk": "ihp-sg13g2"
+ },
+ "decks": [
+  {
+   "id": "ff_-040c_1800mv",
+   "deck": "ff_-040c_1800mv.cir",
+   "outputs": [
+    "out/ff_-040c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "ff_-040c_1980mv",
+   "deck": "ff_-040c_1980mv.cir",
+   "outputs": [
+    "out/ff_-040c_1980mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "ramp_ff_-040c_1800mv",
+   "deck": "ramp_ff_-040c_1800mv.cir",
+   "outputs": [
+    "out/ramp_ff_-040c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "ramp_ff_-040c_1980mv",
+   "deck": "ramp_ff_-040c_1980mv.cir",
+   "outputs": [
+    "out/ramp_ff_-040c_1980mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "su_ss_-040c_1620mv",
+   "deck": "su_ss_-040c_1620mv.cir",
+   "outputs": [
+    "out/su_ss_-040c_1620mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "sunone_ss_-040c_1620mv",
+   "deck": "sunone_ss_-040c_1620mv.cir",
+   "outputs": [
+    "out/sunone_ss_-040c_1620mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "su_ss_-040c_1800mv",
+   "deck": "su_ss_-040c_1800mv.cir",
+   "outputs": [
+    "out/su_ss_-040c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "sunone_ss_-040c_1800mv",
+   "deck": "sunone_ss_-040c_1800mv.cir",
+   "outputs": [
+    "out/sunone_ss_-040c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "su_ss_-040c_1980mv",
+   "deck": "su_ss_-040c_1980mv.cir",
+   "outputs": [
+    "out/su_ss_-040c_1980mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "sunone_ss_-040c_1980mv",
+   "deck": "sunone_ss_-040c_1980mv.cir",
+   "outputs": [
+    "out/sunone_ss_-040c_1980mv.dat"
+   ],
+   "timeout_s": 600.0
+  }
+ ],
+ "options": {
+  "max_workers": 8,
+  "timeout_s": 120
+ }
+}

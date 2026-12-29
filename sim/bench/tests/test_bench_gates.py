@@ -590,7 +590,7 @@ class TestCappedArgs(unittest.TestCase):
     the runner and taken by V5, B-S11 and B-ISO alike (issue #258)."""
 
     COMMON = ["--ngspice", "--record", "--workdir", "--dump-deck"]
-    OWN = {"v5-design-cg": ["--vbias-en"], "s11-design": ["--fixture", "--fault"],
+    OWN = {"v5-design-cg": ["--en", "--jobs"], "s11-design": ["--fixture", "--fault"],
            "iso-design": ["--run"]}
     OUT_OF_RANGE = (("--discard-windows", "-1", "--discard-windows must be 0 or more"),
                     ("--cap-minutes", "0", "--cap-minutes must be positive"),
@@ -656,8 +656,8 @@ class TestCappedArgs(unittest.TestCase):
 
     def test_v5_keeps_its_own_enable_check_after_the_shared_ones(self):
         v5 = load_bench("v5-design-cg")
-        for argv, message in ((["--vbias-en", "-1"], "--vbias-en must be 0 or more"),
-                              (["--vbias-en", "-1", "--discard-windows", "-1"],
+        for argv, message in ((["--en", "-1"], "--en must be 0 or more"),
+                              (["--en", "-1", "--discard-windows", "-1"],
                                "--discard-windows must be 0 or more")):
             err = io.StringIO()
             with (contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err),
@@ -785,8 +785,18 @@ class TestDeckFftWindow(unittest.TestCase):
                 with self.subTest(bench=name, args=args):
                     if name == "ka3-ideal-multiplier-noise" and not importlib.util.find_spec("numpy"):
                         self.skipTest("KA3 requires numpy")
+                    bench = load_bench(name)
+                    if name == "dc-pvt":
+                        # DC grid: no FFT and no --dump-deck. Scan all its deck kinds.
+                        design = bench.dut("bias")
+                        deck = "\n".join((
+                            bench.op_deck(bench.NOMINAL, design)[0],
+                            bench.ramp_deck(bench.NOMINAL, design)[0],
+                            bench.startup_deck(bench.NOMINAL, design, with_startup=True)[0]))
+                    else:
+                        deck = dump_deck(bench, *args)
                     rectangular = False
-                    for line in dump_deck(load_bench(name), *args).splitlines():
+                    for line in deck.splitlines():
                         words = line.lower().replace("=", " = ").split()
                         if words[:2] == ["set", "specwindow"]:
                             rectangular = words[2:] == ["=", "none"]
@@ -1161,15 +1171,17 @@ class TestLaunchPolicies(unittest.TestCase):
         self.assertEqual(self.same(both[1][0]), self.same(both[0][0]))
 
     def test_only_the_capped_launch_times_out_and_names_the_leg(self):
+        intervals = []
         expired = subprocess.TimeoutExpired(["ngspice"], 60.0)
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(subprocess, "run", side_effect=expired), \
                 mock.patch.object(runner.time, "monotonic", side_effect=[100.0, 161.5, 200.0, 200.5]):
             with self.assertRaises(runner.CapExceeded) as caught:
-                runner.run_capped("ngspice", self.DECK, tmp, "leg", 60.0)
+                runner.run_capped("ngspice", self.DECK, tmp, "leg", 60.0, on_interval=intervals.append)
             # An uncapped leg has no cap to exceed: nothing is translated.
             with self.assertRaises(subprocess.TimeoutExpired) as untranslated:
                 runner.run_ngspice("ngspice", self.DECK, tmp, "leg")
+        self.assertEqual(intervals, [(100.0, 161.5)])
         self.assertIs(untranslated.exception, expired)
         self.assertEqual(str(caught.exception),
                          "leg: 60 s wall-clock cap reached without a converged leg")

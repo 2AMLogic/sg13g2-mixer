@@ -13,10 +13,15 @@ of row R5, not a verdict. No row is claimed met.
 
 - **DUT**: `sg13g2_mixer` from `design/mixer.spice` (2 × `npn13G2` Nx=8 RF pair,
   4 × `npn13G2` Nx=1 switching quad, one `sg13_lv_nmos` tail sink, two
-  `sg13_lv_pmos` bleed sources, `rppd`, `cap_cmim`). Corner `hbt_typ / mos_tt /
-  res_typ / cap_typ`, 27 °C, 1.80 V, `VBIAS_EN` 0.63 V: the nominal enabled
-  point of the DC smoke. The record's `dut` text is generated from
-  `design/generate.py`, so it always names the devices simulated.
+  `sg13_lv_pmos` bleed sources, the on-chip bias of [record 0010](../../spec/decision-records/0010-on-chip-bias.md)
+  — four analog MOS devices of the reference plus the enable and start-up
+  switches — `rppd`, `cap_cmim`). Corner `hbt_typ / mos_tt /
+  res_typ / cap_typ`, 27 °C, 1.80 V, `EN` at 1.80 V (logic high): the nominal
+  enabled point of the DC smoke. The record's `dut` text is generated from
+  `design/generate.py`, so it always names the devices simulated. The records
+  of record 0007's netlist below were taken with `VBIAS_EN` at 0.63 V on the
+  external gate bias that record describes; the netlist itself is kept as
+  `sim/dc-pvt/fixed-vbias-0v63.spice`.
 - **RF**: the R2 50 Ω single-ended source at −40 dBm available and at the 6 dB
   lower step (−46 dBm), f_RF = 2.44140625 GHz (bin 16 000), the LNA protocol's
   mid-band point. **No balun**: the single-ended pin drives the on-chip active
@@ -31,9 +36,12 @@ of row R5, not a verdict. No row is claimed met.
   IF-tone power in that load over RF available power (row R5). SSB: no image
   tone is placed, and the level at the image bin (15 872) is recorded.
 - **Legs**: each drive at the protocol step (12.5 ps) and its halving (6.25 ps)
-  — four sequential `ngspice -b` legs, each with the analysis window and the
+  — four `ngspice -b` legs, each with the analysis window and the
   following window after the 3.2768 µs settling discard. Each window spans
   6.5536 µs and contains 524,288 points at 12.5 ps or 1,048,576 at 6.25 ps.
+  V5 uses ngspice `.options reltol=1e-5 trtol=1` at both steps to reduce
+  integration error on the LO-feedthrough tone. Both settings are recorded
+  in `protocol.solver_options`.
 
 ## What is gated, and what is only reported
 
@@ -46,7 +54,9 @@ The record saves both voltages for each comparison in `measured.tone_peak_v`
 and the worst deltas for each tone in `deltas.by_tone`.
 
 The M2 pre-flight checks tone placement. Both M4 limits also apply to
-block-supply DC power (R13 excludes base current supplied by the LO source).
+block-supply DC power. At nominal enable the fixture ties EN to VDD through
+a 0 V source, so the supply reading includes the logic divider current. R13
+excludes base current supplied by the LO source.
 B-CG requires |CG(−40) − CG(−46)| < 0.2 dB. A difference of 0.2 dB or
 more is reported as compression. A nominal-drive CG below `CG_FLOOR_DB`
 (−30 dB in `bench.py`) fails the bench as a collapsed cell instead of being
@@ -55,9 +65,9 @@ reported as a reading: the floor sits 9 dB under the first design cell
 (−219.8 dB, below). When a gate fails during evaluation, the bench writes a
 failed record and exits 1.
 
-`--vbias-en V` runs the cell at another enable bias; the default is
-`VBIAS_EN_V` of `design/generate.py`. The record states the value in
-`control` and `protocol.ports.enable`, and a non-nominal bias is labelled a
+`--en V` runs the cell at another enable level; the default is `EN_V` of
+`design/generate.py` (1.80 V, the logic high). The record states the value in
+`control` and `protocol.ports.enable`, and a non-nominal level is labelled a
 control run, not design evidence.
 
 The image and RF-feedthrough bins are numerical-floor diagnostics at this
@@ -68,9 +78,11 @@ the operating point independently of measurement convergence.
 **Model validity.** Per HBT over the analysis window: min and max `vce`, min and
 max `vbe`, and peak `ic/Nx`, read twice — on the simulator's own time points
 (`raw`) and on the uniform protocol grid (`uni`) — with, for every MOS device
-of the DUT (`MOSS` in `design/generate.py`: the tail sink and both bleed
-sources), its headroom voltage, PSP's saturation voltage and their minimum
-margin (record 0006: "recheck tail compliance under LO drive"). A device is **outside** when `vce` leaves
+of the DUT (`MOSS` in `design/generate.py`: the tail sink, both bleed
+sources and the four analog devices of the on-chip bias), its headroom
+voltage, PSP's saturation voltage and their minimum margin (record 0006:
+"recheck tail compliance under LO drive"); a bias device leaving saturation
+is listed apart from the tail and the bleeds. A device is **outside** when `vce` leaves
 0.4–2.0 V, `vbe` leaves 0.65–0.96 V or `ic/Nx` reaches 3 mA; the cell is outside
 if any device is, on either grid. Peak `vce` above 1.6 V is a separate
 reliability finding. A switching quad drives its devices through cut-off every
@@ -79,11 +91,15 @@ LO cycle, so the spec expects this cell to be reported outside the window.
 ## Wall-clock cap (stated before the first launch)
 
 **20 minutes per `ngspice -b` leg** (`CAP_MINUTES` in `bench.py`; `--cap-minutes`
-overrides it and the record states the value used). Four legs, so one cell is
-bounded by 80 min of simulator time plus readback and evaluation. A leg that
-reaches the cap is killed. The bench writes a `stopped` record naming the
-capped leg and recording its elapsed time alongside completed legs and
-overhead. It exits 2 and omits CG (validation plan, V5 stop condition).
+overrides it). With `--jobs N` the cap of each leg is N times that value,
+because concurrent legs share the host and run slower in wall time. The
+record states the value used. A serial cell is bounded by 80 min of simulator
+time plus readback and evaluation. A leg that
+reaches the cap is killed. Pending legs are skipped. The bench waits for
+legs already running and lists every capped leg in `stopped.capped_legs`.
+Each launched simulator has its own wall time. The record's
+`wall_clock_s.post_processing` counts time with no simulator running,
+including deck preparation, readback and evaluation. It exits 2 and omits CG (validation plan, V5 stop condition).
 Scratch probes on the executor's host (2026-12-20, not evidence)
 measured about 130 µs per 12.5 ps step for this deck, so the expected legs are
 about 3 min at 12.5 ps and 6 min at 6.25 ps.
@@ -102,6 +118,30 @@ export PDK_ROOT="$PWD/.tools/pdk" NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice"
 sim/v5-design-cg/run.sh
 ```
 
+On a dedicated host, `--jobs 4` runs the four legs at once (one thread each;
+the record states `concurrent_legs`). The batch fleet cold start builds the
+pinned ngspice 46, PDK and OSDI models itself
+(`repo-script-submit.py` from `2AMLogic/2am`, `infra/aws/`; one shard per
+enable level):
+
+```bash
+repo-script-submit.py --source-dir . --script sim/v5-design-cg/fleet-job.sh \
+  --image-profile sim --timeout 3600 --requirements "" \
+  --shard "--jobs 4 --cap-minutes 10" --shard "--jobs 4 --cap-minutes 10 --en 0" \
+  --output sim/v5-design-cg/records --wait-for-capacity 600
+```
+
+`--timeout` covers the whole shard, cold build included. The per-leg cap is
+`--cap-minutes` times `--jobs`, so these arguments cap a leg at 2,400 s and
+leave 1,200 s for the build, grading and output collection. The default
+(20 minutes, 4,800 s per leg) would let the fleet end the shard before the
+bench writes its stopped record.
+
+The enabled shard requires a passing V5 measurement. The EN=0 shard
+succeeds when its new record reports only the gain-floor failure. The
+control record keeps `pass: false` and the standalone bench exits 1 for
+that result. A stopped run exits 2 in both entry points.
+
 Standard library only, no numpy. Scratch (decks, samples, logs) lands in
 `.tools/v5-work/`; a fresh `run-*` directory per invocation. When the
 following-window gate fails, lengthen the discard and repeat with
@@ -115,7 +155,106 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ## Recorded runs
 
-### Re-sized cell: record 0007
+### On-chip bias cell: record 0010
+
+The current netlist has the tail-gate capacitor `Xc_ng`
+(`sha256:bb5ffe68…`). Its [enabled run](records/2026-12-29T221603940428Z-v5.json)
+passed on a Spot fleet host with pinned ngspice 46 and `--jobs 4`:
+**+6.920 dB** at −40 dBm (+6.930 dB at 6.25 ps), +6.943 dB at −46 dBm, a 6 dB
+step delta of 0.023 dB and 9.870 mW. The gain is 0.116 dB above record 0007's
++6.804 dB. The legs took 612 to 661 s each. The model validity window is
+reported as left (64 findings). This record is the B-IP3 and B-P1 reference.
+Its [EN=0 control](records/2026-12-29T221406255082Z-v5-negative-control-en-0v.json)
+reads **−98.669 dB** and 1.847 mW; the only failure is the −30 dB gain floor.
+
+The remaining records in this section belong to the netlist without `Xc_ng`
+(`sha256:c694dd12…`).
+
+The [protected-cell sizing probe](records/2026-12-28T2109Z-bias-gain-probe.json)
+measured +6.919 dB with EN at 1.8 V and −98.663 dB with EN at 0 V in the
+first 409.6 ns window. The second window measured +6.919 dB and −98.669 dB.
+Both use −40 dBm RF drive and a 12.5 ps step at nominal conditions.
+
+The [enabled run](records/2026-12-29T011510408564Z-v5.json) passed on a
+Spot fleet host with pinned ngspice 46 and `--jobs 4`. It reads **+6.919 dB**
+at −40 dBm (+6.929 dB at 6.25 ps) and +6.942 dB at −46 dBm, a 6 dB step delta
+of 0.023 dB, and 9.870 mW. The legs took 801 to 854 s each. The record reports
+the model card's validity window as left (64 findings), as the earlier bias
+netlist's passing record does. It was the B-IP3 and B-P1
+reference for that netlist.
+
+The full four-leg [EN=0 control](records/2026-12-28T222732040030Z-v5-negative-control-en-0v.json)
+measured **−98.669 dB** and 1.847 mW. Its only failure was the −30 dB gain
+floor.
+
+An [earlier enabled attempt](records/2026-12-28T223035346558Z-v5.json) reached
+the unscaled 1,200 s per-leg cap on all four legs with four legs running at
+once, and reports no gain. That attempt and the EN=0 control used a local host
+with a 6 GiB per-process address-space limit, and the local ngspice startup
+file set `no_mem_check`.
+
+#### Earlier bias implementation
+
+The [passing rerun](records/2026-12-28T051406869291Z-v5.json) used
+`reltol=1e-5 trtol=1` for all four legs. It reads **+6.865 dB** at −40 dBm
+(+6.875 dB at 6.25 ps), 0.061 dB above the record-0007 cell. The largest
+LO-feedthrough step-halving change is **0.0184 dB** against the 0.1 dB
+M4 limit. The 6 dB drive-step delta is 0.0236 dB and block power is
+9.550 mW. This reference belongs to the earlier bias netlist.
+
+The four legs ran concurrently on pinned ngspice 46. A local ngspice
+startup file set `no_mem_check` on the measurement host, where the
+allocation estimate used free memory and excluded reclaimable page cache.
+
+The [original run](records/2026-12-28T042714602774Z-v5.json) used the
+default solver settings on the on-chip bias netlist with `EN` at 1.80 V
+([record 0010](../../spec/decision-records/0010-on-chip-bias.md)). It
+**fails**: the M4 step-halving gate on the LO-frequency component at the IF
+output reads 0.1077 dB against the 0.1 dB limit (the one gate
+record 0007's cell passed with 0.0917 dB, its narrowest margin). Every other
+gate passed. The host was shared (load average 34 on 16 cores).
+
+| Quantity | Reading |
+|---|---|
+| **CG at −40 dBm** (s1/w1, 12.5 ps) | **+6.875 dB** (record 0007's cell: +6.804 dB; +0.071 dB) |
+| CG at −40 dBm, halved step (s2/w1, 6.25 ps) | +6.878 dB |
+| CG at −46 dBm (s1/w1) | +6.899 dB |
+| 6 dB step, worst over legs and windows | 0.0235 dB (< 0.2 dB: linear, not compression) |
+| Following window / step halving, IF tone | 0.0000001 dB / 0.0027 dB (< 0.1 dB) |
+| Following window / step halving, LO at pins | 0.0000000 dB / 0.0240 dB |
+| **Following window / step halving, LO at IF output** | 0.0000018 dB / **0.1077 dB: fails (≥ 0.1 dB)** |
+| M1, deck FFT vs Python DFT (IF / LO at pins / LO at IF output) | 0.0000019 / 0.0000006 / 0.0000008 dB (< 0.05 dB) |
+| DC power from the block supply, same run | 9.5499 mW (5.30550 mA) |
+| LO swing at the pins | 0.4447 V peak differential |
+| Simulator time per leg (m40-s1, m40-s2, m46-s1, m46-s2) | 545.32, 834.11, 499.29, 788.90 s |
+| Four-leg cell elapsed time | 2667.62 s simulator + 13.13 s processing = **2680.75 s** |
+
+Model validity over the analysis window: the tail stays saturated (minimum
+margin 99.1 mV), so do both bleed sources
+(205 mV) and the four bias devices
+(338–666 mV; they have their own list,
+`model_validity.bias_device_leaves_saturation`, empty). The switching quad
+leaves the window by construction, as before; no peak `vce` reaches 1.6 V.
+
+#### Earlier bias implementation with EN at 0 V
+
+With the passing V5 solver settings (`reltol=1e-5 trtol=1`), the disabled
+cell reads **−100.627 dB** at −40 dBm and 0.9019 mW. The −30 dB gain
+floor is the only failed gate. All four decks use the same fixture,
+timesteps and integration options as the passing enabled run, with
+`Venable EN 0 0` as the sole change.
+[Paired disabled control](records/2026-12-28T060647933422Z-v5-negative-control-en-0v.json)
+
+The [earlier default-options control](records/2026-12-28T034233297Z-v5-negative-control-en-0v.json)
+ran four legs with `--en 0`: `control.is_control: true`, claims no
+row, **not design evidence**. The bench failed as it must: **CG
+-100.622 dB**, below the −30 dB gain floor
+("conversion gain collapsed"), plus 8 M4 failures on the
+LO-frequency component at the IF output, itself at the numerical floor. DC
+power 0.9019 mW (the two base dividers: the
+disabled point of the DC record).
+
+### Re-sized cell: record 0007 (the netlist with the external 0.63 V)
 
 The [record of 2026-12-24](records/2026-12-24T114707828947Z-v5.json), the
 PMOS-bleed sizing of [record 0007](../../spec/decision-records/0007-pmos-bleed-sizing.md)

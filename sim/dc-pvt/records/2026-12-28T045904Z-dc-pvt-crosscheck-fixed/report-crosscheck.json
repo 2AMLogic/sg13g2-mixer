@@ -1,0 +1,76 @@
+{
+  "schema_version": 3,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 3,
+  "passed": 3,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "tt_027c_1800mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.061,
+      "engine_version": "46",
+      "deck": "tt_027c_1800mv.cir",
+      "deck_sha256": "55be2a0d60572ce50b54aa92059f88605ed722f09397d95567a8c6d9e23a534c",
+      "stdout": "tt_027c_1800mv/stdout.bin",
+      "stderr": "tt_027c_1800mv/stderr.bin",
+      "outputs": [
+        "out/tt_027c_1800mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": []
+    },
+    {
+      "id": "ss_-040c_1620mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.059,
+      "engine_version": "46",
+      "deck": "ss_-040c_1620mv.cir",
+      "deck_sha256": "774963c30877f28f562b1d1945b8b432a78f1867f328338b0aa25d156244ee10",
+      "stdout": "ss_-040c_1620mv/stdout.bin",
+      "stderr": "ss_-040c_1620mv/stderr.bin",
+      "outputs": [
+        "out/ss_-040c_1620mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": []
+    },
+    {
+      "id": "ff_125c_1980mv",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.084,
+      "engine_version": "46",
+      "deck": "ff_125c_1980mv.cir",
+      "deck_sha256": "d5acf43b4f49a8a289af8ad3a00634790eb38e3b2b57a92193814495d75767e5",
+      "stdout": "ff_125c_1980mv/stdout.bin",
+      "stderr": "ff_125c_1980mv/stderr.bin",
+      "outputs": [
+        "out/ff_125c_1980mv.dat"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [],
+      "diagnostics": []
+    }
+  ],
+  "outdir": "/workspace/work/2amlogic-sg13g2-mixer-461d2305/.loom/worktrees/2amlogic-sg13g2-mixer-461d2305/issue-273/.tools/doctor-277-fixed/out-crosscheck",
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "46",
+    "ngspice_binary": "/workspace/work/2amlogic-sg13g2-mixer-461d2305/.loom/worktrees/2amlogic-sg13g2-mixer-461d2305/issue-273/.tools/ngspice-46/bin/ngspice",
+    "klt_version": "0.9.2.dev111+g978f7464fae1",
+    "max_workers": 1,
+    "engine_host": "local"
+  }
+}

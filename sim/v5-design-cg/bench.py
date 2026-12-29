@@ -32,20 +32,23 @@ step, whose gains must agree within ``STEP_MAX_DB`` (0.2 dB, B-CG);
 2 x 50 ohm; ``MODEL_WINDOW`` is the npn13G2 model-card window of
 ``spec/target-spec.md``.
 
-The enable bias is ``VBIAS_EN_V`` of ``design/generate.py`` unless
-``--vbias-en`` overrides it; the record states the value used and marks a
-non-nominal bias as a control run rather than design evidence. A reading
+The enable is the logic level ``EN_V`` of ``design/generate.py`` (VDD:
+the cell's on-chip bias sets its own gate voltages, record 0010) unless
+``--en`` overrides it; the record states the value used and marks a
+non-nominal level as a control run rather than design evidence. A reading
 below ``CG_FLOOR_DB`` is a collapsed cell, not a conversion gain: the bench
-reports it and fails (the VBIAS_EN-at-0 V negative control must not pass).
+reports it and fails (the EN-at-0 V negative control must not pass).
 
 Usage: bench.py [--ngspice PATH] [--record PATH] [--workdir DIR]
-       bench.py [--discard-windows K] [--cap-minutes M] [--vbias-en V]
+       bench.py [--discard-windows K] [--cap-minutes M] [--en V] [--jobs N]
        bench.py --dump-deck
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import glob
 import hashlib
 import json
 import math
@@ -53,6 +56,7 @@ import os
 import platform
 import sys
 import tempfile
+import threading
 import time
 from collections import namedtuple
 
@@ -60,7 +64,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-from design.generate import HBTS, MOSS, NETLIST, PORTS, VBIAS_EN_V   # noqa: E402
+from design.generate import EN_V, HBTS, MOSS, NETLIST, PORTS   # noqa: E402
 from design.generate import describe, mos_probe   # noqa: E402
 from sim.bench import preflight                                 # noqa: E402
 from sim.bench import runner                                     # noqa: E402
@@ -73,6 +77,8 @@ NOMINAL_DBM = -40.0
 DRIVES_DBM = (NOMINAL_DBM, NOMINAL_DBM - 6.0)
 STEP_MAX_DB = 0.2
 CAP_MINUTES = 20
+# Tighten local truncation error so LO feedthrough converges at both M4 steps.
+SOLVER_OPTIONS = {"reltol": "1e-5", "trtol": 1}
 VDD_V = 1.80
 # An enabled cell converts within a few dB of the first design cell's -21.1 dB
 # reading (every gate passing). Far below it the mixer is off, not converting.
@@ -136,7 +142,7 @@ def leg_tag(dbm, leg):
     return f"m{abs(dbm):g}-{leg}"
 
 
-def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
+def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, enable_v=EN_V, *,
               source_lines=None, header=None, options=None):
     """The DUT fixture at one RF/LO bin plan; ``lo_side_v`` of 0 leaves the LO off.
 
@@ -178,6 +184,9 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
                   f"* {IF_SENSE} and {LO_SENSE} are ideal unity-gain VCVS sense nodes; they draw no current from the DUT.\n")
     if source_lines is None:
         source_lines = f"vrf srcrf 0 SIN(0 {rf_open_circuit_v(dbm) * 1e3:.10g}m {_RF_GHZ}g)"
+    # A high logic input shares the cell supply. Its divider current belongs
+    # to the whole-block power measured at Vsupply.
+    enable_source = "Venable EN VDD 0" if enable_v == VDD_V else f"Venable EN 0 {enable_v:g}"
     _OPTIONS = runner.options_card(options)
     return f"""{header}.lib models/cornerHBT.lib {CORNER['hbt']}
 .lib models/cornerMOSlv.lib {CORNER['mos']}
@@ -186,12 +195,12 @@ def deck_body(dbm, plan=None, lo_side_v=LO_OC_SIDE_V, vbias_en_v=VBIAS_EN_V, *,
 .include mixer.spice
 {_OPTIONS}.temp {CORNER['temp_c']}
 Vsupply VDD 0 {VDD_V}
-Venable VBIAS_EN 0 {vbias_en_v:g}
+{enable_source}
 {source_lines}
 rsrf srcrf RF {runner.RS_RF:g}
 {_LO_SOURCE}Rload IF_P IF_N {runner.R_LOAD / 1e3:g}k
 Cload IF_P IF_N {runner.C_LOAD * 1e12:g}p
-Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
+Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer
 e{IF_SENSE} {IF_SENSE} 0 IF_P IF_N 1
 e{LO_SENSE} {LO_SENSE} 0 LO_P LO_N 1
 """
@@ -268,53 +277,84 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     return "\n".join(lines) + "\n"
 
 
-def prelude():
+def prelude(node_vectors="all"):
     """Control lines before the transient: the OSDI models and the saved device currents."""
     saved = " ".join([f"@q.xdut.x{name}.qnpn13g2[ic]" for name in (hbt[0] for hbt in HBTS)]
                      + [mos_probe(mos, "vdss") for mos, _, _, _, _ in MOSS])
-    return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave all {saved}\n"
+    return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave {node_vectors} {saved}\n"
 
 
-def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, vbias_en_v=VBIAS_EN_V):
+def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_v=EN_V):
     """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
     stem = samples[:-4] if samples.endswith(".txt") else samples
     control, n_window = runner.record_block(
         dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
     reads = coherent.two_window_fft(n_window, ((IF_SENSE, bins()),))
     post = post_block(dt_s, lo_samples or f"{stem}-lo.txt", isup_samples or f"{stem}-isup.txt")
-    return f"{deck_body(dbm, vbias_en_v=vbias_en_v)}\n.control\n{prelude()}{control}{reads}{post}.endc\n.end\n"
+    # Save the nodes read by this cell. Internal PDK nodes can outnumber the
+    # fixture probes many times over and otherwise occupy RAM in every leg.
+    nodes = {node for _, c, b, e, _ in HBTS for node in (c, b, e)}
+    nodes.update(node for _, _, _, head, foot in MOSS for node in (head, foot))
+    probes = [voltage(node) for node in sorted(nodes - {"VSS"})]
+    probes.extend([f"v({IF_SENSE})", f"v({LO_SENSE})", "i(vsupply)"])
+    setup = prelude(" ".join(probes))
+    return f"{deck_body(dbm, enable_v=enable_v, options=SOLVER_OPTIONS)}\n.control\n{setup}{control}{reads}{post}.endc\n.end\n"
 
 
+def run_cell(ngspice, workdir, cap_s, watch=None, enable_v=EN_V, jobs=1, on_interval=None):
+    """Every leg in order: each drive, the protocol step, then its halving.
 
+    ``jobs`` above 1 runs that many legs at a time, each still one capped
+    single-thread ``ngspice -b`` (for a dedicated host: see fleet-job.sh).
+    """
+    plan = [(leg_tag(dbm, leg), dbm, dt) for dbm in DRIVES_DBM for leg, dt in runner.leg_steps().items()]
+    stop = threading.Event()
 
-def run_cell(ngspice, workdir, cap_s, watch=None, vbias_en_v=VBIAS_EN_V):
-    """Every leg in order: each drive, the protocol step, then its halving."""
+    def one(item):
+        tag, dbm, dt = item
+        if stop.is_set():
+            return None
+        deck = compose_deck(dbm, dt, f"samples-{tag}.txt", enable_v=enable_v)
+        if watch:
+            watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
+        try:
+            log, wall = run_leg(ngspice, deck, workdir, tag, cap_s, on_interval=on_interval)
+        except CapExceeded as exc:
+            stop.set()
+            return exc
+        if watch:
+            watch(f"leg {tag}: ngspice done in {wall:.1f} s")
+        return {"dbm": dbm, "dt_s": dt, "n_window": runner.step_plan(dt)[1],
+                "wall_s": wall, "log": log,
+                "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest()}
+
+    if jobs == 1:
+        results = list(map(one, plan))
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(one, plan))
+
     legs = {}
-    for dbm in DRIVES_DBM:
-        for leg, dt in runner.leg_steps().items():
-            tag = leg_tag(dbm, leg)
-            samples = f"samples-{tag}.txt"
-            deck = compose_deck(dbm, dt, samples, vbias_en_v=vbias_en_v)
-            if watch:
-                watch(f"leg {tag}: launching ({dt * 1e12:g} ps, {dbm:g} dBm, cap {cap_s:g} s)")
-            try:
-                log, wall = run_leg(ngspice, deck, workdir, tag, cap_s)
-            except CapExceeded as exc:
-                exc.completed_wall_s = {name: run["wall_s"] for name, run in legs.items()}
-                raise
-            if watch:
-                watch(f"leg {tag}: ngspice done in {wall:.1f} s; reading back")
-            stem = os.path.join(workdir, f"samples-{tag}")
-            legs[tag] = {
-                "dbm": dbm, "dt_s": dt, "n_window": runner.step_plan(dt)[1], "wall_s": wall,
-                "prints": runner.parse_prints(log),
-                "samples": runner.parse_samples(stem + ".txt"),
-                "lo_samples": runner.parse_samples(stem + "-lo.txt"),
-                "isup": runner.parse_samples(stem + "-isup.txt"),
-                "deck_sha256": "sha256:" + hashlib.sha256(deck.encode("utf-8")).hexdigest(),
-            }
-            if watch:
-                watch(f"leg {tag}: read back")
+    capped = {}
+    for (tag, _, _), result in zip(plan, results):
+        if isinstance(result, CapExceeded):
+            capped[tag] = result
+        elif result is not None:
+            legs[tag] = result
+    if capped:
+        exc = next(iter(capped.values()))
+        exc.capped_wall_s = {tag: cap.wall_s for tag, cap in capped.items()}
+        exc.completed_wall_s = {tag: leg["wall_s"] for tag, leg in legs.items()}
+        raise exc
+    # A stopped cell needs only timings. Read waveforms once all legs converge.
+    for tag, leg in legs.items():
+        stem = os.path.join(workdir, f"samples-{tag}")
+        leg["prints"] = runner.parse_prints(leg.pop("log"))
+        leg["samples"] = runner.parse_samples(stem + ".txt")
+        leg["lo_samples"] = runner.parse_samples(stem + "-lo.txt")
+        leg["isup"] = runner.parse_samples(stem + "-isup.txt")
+        if watch:
+            watch(f"leg {tag}: read back")
     return legs
 
 
@@ -361,14 +401,14 @@ def mean(values):
 
 
 def validity_summary(extrema):
-    """The four finding lists over every leg and grid of ``device_report`` output.
+    """The five finding lists over every leg and grid of ``device_report`` output.
 
     Model-window faults, peak ``vce`` above the reliability limit, the tail
-    sink leaving saturation, and any other MOS device (the bleed sources)
-    leaving saturation. The cell is inside the window when the first list is
-    empty; the other three are reported separately.
+    sink leaving saturation, the bleed sources leaving saturation, and the
+    on-chip bias's devices (``bias_*``) leaving saturation. The cell is inside
+    the window when the first list is empty; the others are reported separately.
     """
-    findings, reliability, tails, bleeds = [], [], [], []
+    findings, reliability, tails, bleeds, bias = [], [], [], [], []
     for tag, grids in extrema.items():
         for grid, report in grids.items():
             for name, entry in report["hbt"].items():
@@ -379,13 +419,13 @@ def validity_summary(extrema):
             for mos, entry in report["mos"].items():
                 if not entry["saturated_throughout"]:
                     line = f"{tag}/{grid}: {mos} margin {entry['margin_min_v'] * 1e3:.4f} mV"
-                    (tails if mos == "tail" else bleeds).append(line)
-    return findings, reliability, tails, bleeds
+                    (tails if mos == "tail" else bias if mos.startswith("bias_") else bleeds).append(line)
+    return findings, reliability, tails, bleeds, bias
 
 
 def model_validity(extrema):
     """The record's model-validity block: the window, and the findings over ``extrema``."""
-    findings, reliability, tails, bleeds = validity_summary(extrema)
+    findings, reliability, tails, bleeds, bias = validity_summary(extrema)
     return {
         "window": {"vce_v": list(MODEL_WINDOW["vce_v"]), "vbe_v": list(MODEL_WINDOW["vbe_v"]),
                    "ic_nx_max_a": MODEL_WINDOW["ic_nx_max_a"], "nx": list(MODEL_WINDOW["nx"]),
@@ -397,6 +437,7 @@ def model_validity(extrema):
         "vce_reliability_findings": reliability,
         "tail_sink_leaves_saturation": tails,
         "bleed_source_leaves_saturation": bleeds,
+        "bias_device_leaves_saturation": bias,
     }
 
 
@@ -405,7 +446,14 @@ def keyed(mapping):
     return {f"{dbm:g}": value for dbm, value in mapping.items()}
 
 
-def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
+def gain_floor_failure(nominal):
+    if nominal is not None and nominal < CG_FLOOR_DB:
+        return (f"{NOMINAL_DBM:g} dBm CG {nominal:.3f} dB is below the {CG_FLOOR_DB:g} dB floor "
+                "of an enabled cell: conversion gain collapsed")
+    return None
+
+
+def evaluate(legs, *, cap_s, toolchain, enable_v=EN_V):
     """Grade the legs and build the evidence record (pure: no simulator)."""
     drives = sorted({leg["dbm"] for leg in legs.values()})
     deltas = {"step_6db_db": None,
@@ -477,10 +525,10 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
     deltas["by_tone"] = by_tone
     validity = model_validity(extrema)
     nominal = cg[NOMINAL_DBM]["s1"]["w1"] if NOMINAL_DBM in cg else None
-    if nominal is not None and nominal < CG_FLOOR_DB:
-        failures.append(f"{NOMINAL_DBM:g} dBm CG {nominal:.3f} dB is below the {CG_FLOOR_DB:g} dB floor "
-                        "of an enabled cell: conversion gain collapsed")
-    control = vbias_en_v != VBIAS_EN_V
+    floor_failure = gain_floor_failure(nominal)
+    if floor_failure:
+        failures.append(floor_failure)
+    control = enable_v != EN_V
     record = {
         "schema": 1,
         "bench": BENCH,
@@ -488,10 +536,10 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
         "kind": "simulated",
         "check": "B-CG: conversion gain of design/mixer.spice at the typical corner, "
                  "with the per-HBT model-validity report",
-        "row_claim": ("none: control run at VBIAS_EN "
-                      f"{vbias_en_v:g} V (nominal enable {VBIAS_EN_V:g} V), not design evidence"
+        "row_claim": ("none: control run at EN "
+                      f"{enable_v:g} V (nominal enable {EN_V:g} V), not design evidence"
                       if control else "none: R5 is a typ-corner reading; no row is claimed met"),
-        "control": {"vbias_en_v": vbias_en_v, "nominal_enable_v": VBIAS_EN_V, "is_control": control},
+        "control": {"enable_v": enable_v, "nominal_enable_v": EN_V, "is_control": control},
         "dut": describe(),
         "corner": CORNER,
         "toolchain": toolchain,
@@ -500,7 +548,8 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
             "window": "rectangular (coherent tones)",
             "ngspice_thread_limit": 1,
             "window_points_by_step": {leg: runner.step_plan(dt)[1] for leg, dt in runner.leg_steps().items()},
-            "integration": "ngspice default options, no .options card; the tran tstep is the maximum step",
+            "integration": "ngspice with the recorded solver options; the tran tstep is the maximum step",
+            "solver_options": SOLVER_OPTIONS,
             "bins": bins(),
             "tones_hz": {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
                          "image": runner.F_LO - runner.F_IF},
@@ -512,7 +561,7 @@ def evaluate(legs, *, cap_s, toolchain, vbias_en_v=VBIAS_EN_V):
                              f"total, low side, {LO_OC_SIDE_V:.7g} V peak per side open circuit, "
                              f"common mode {LO_COMMON_MODE_V} V",
                 "load": f"R9: {runner.R_LOAD:.0f} ohm || {runner.C_LOAD * 1e12:g} pF across IF_P and IF_N",
-                "enable": f"VBIAS_EN {vbias_en_v:g} V",
+                "enable": f"EN {enable_v:g} V (logic level; the on-chip bias sets the gate voltages)",
             },
             "sideband": "SSB (image tone absent)",
             "sense_nodes": f"{IF_SENSE} = V(IF_P) - V(IF_N) and {LO_SENSE} = V(LO_P) - V(LO_N) "
@@ -553,7 +602,8 @@ def stopped_record(cap_s, exc, toolchain):
         "kind": "simulated",
         "status": "stopped",
         "stopped": {"reason": "wall-clock cap exceeded without a converged leg",
-                    "detail": str(exc), "leg": exc.tag, "cap_s_per_leg": cap_s, "cg_reported": False,
+                    "detail": str(exc), "leg": exc.tag, "capped_legs": list(exc.capped_wall_s),
+                    "cap_s_per_leg": cap_s, "cg_reported": False,
                     "note": "no partial number is reported as CG (validation plan, V5 stop condition)"},
         "row_claim": "none",
         "corner": CORNER,
@@ -562,7 +612,7 @@ def stopped_record(cap_s, exc, toolchain):
         "pass": False,
         "failures": [str(exc)],
         "wall_clock_s": {**{f"ngspice_{tag}": wall for tag, wall in exc.completed_wall_s.items()},
-                         f"ngspice_{exc.tag}": exc.wall_s},
+                         **{f"ngspice_{tag}": wall for tag, wall in exc.capped_wall_s.items()}},
         "command": "sim/v5-design-cg/run.sh",
         "date": runner.record_date(),
     }
@@ -586,6 +636,18 @@ def pins(version):
     }
 
 
+def small_signal_reference(netlist_sha256, records_dir=None):
+    """Return the newest passing design-cell gain bound to the netlist bytes."""
+    records_dir = records_dir or os.path.join(HERE, "records")
+    for path in sorted(glob.glob(os.path.join(records_dir, "*.json")), reverse=True):
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+        if (record.get("pass") is True and record.get("control", {}).get("is_control") is False
+                and record["toolchain"]["design"]["mixer.spice"] == netlist_sha256):
+            return {"cg_db": record["measured"]["cg_db_nominal"], "record": os.path.relpath(path, ROOT)}
+    raise SystemExit(f"no passing V5 record for netlist {netlist_sha256}: run sim/v5-design-cg first")
+
+
 def summary_line(record):
     measured, validity = record["measured"], record["model_validity"]
     nominal = measured["cg_db"][f"{NOMINAL_DBM:g}"]
@@ -599,35 +661,64 @@ def summary_line(record):
             f"({len(validity['findings'])} findings); no row claimed")
 
 
-def measure_cell(ngspice, work, cap_s, toolchain, watch=None, vbias_en_v=VBIAS_EN_V):
+def measure_cell(ngspice, work, cap_s, toolchain, watch=None, enable_v=EN_V, jobs=1):
     """Time all four legs, readback and grading through the final DFT."""
+    intervals = []
     t0 = time.monotonic()
     try:
-        legs = run_cell(ngspice, work, cap_s, watch=watch, vbias_en_v=vbias_en_v)
+        legs = run_cell(ngspice, work, cap_s, watch=watch, enable_v=enable_v,
+                        jobs=jobs, on_interval=intervals.append)
     except CapExceeded as exc:
         record = stopped_record(cap_s, exc, toolchain)
     else:
-        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, vbias_en_v=vbias_en_v)
+        record = evaluate(legs, cap_s=cap_s, toolchain=toolchain, enable_v=enable_v)
     elapsed = time.monotonic() - t0
     times = record["wall_clock_s"]
-    times["post_processing"] = elapsed - sum(times.values())
+    # Count each stretch with at least one live simulator exactly once.
+    simulator_s = 0.0
+    covered_until = t0
+    for start, end in sorted(intervals):
+        simulator_s += max(0.0, end - max(start, covered_until))
+        covered_until = max(covered_until, end)
+    times["post_processing"] = elapsed - simulator_s
+    if jobs > 1:
+        record["concurrent_legs"] = jobs
     record["cell_elapsed_s"] = elapsed
     return record
 
 
-def main(argv=None):
+def leg_cap_s(cap_minutes, jobs):
+    """The wall-clock cap of one leg: the stated cap times the legs run at once.
+
+    Concurrent legs share cores and memory bandwidth, so each takes longer
+    in wall time. Scaling keeps ``--jobs`` from stopping a leg that the
+    serial run would have finished, down to a fully serialised host.
+    """
+    return cap_minutes * 60.0 * jobs
+
+
+def parse_args(argv=None):
     workdir = os.path.join(ROOT, ".tools", "v5-work")
     ap = argparse.ArgumentParser(description="V5 first design cell: B-CG of design/mixer.spice.")
     runner.add_bench_args(ap, workdir,
                           record_help="output path (default: new UTC-stamped evidence record)")
     runner.add_capped_args(ap, CAP_MINUTES)
-    ap.add_argument("--vbias-en", type=float, default=VBIAS_EN_V,
-                    help="VBIAS_EN gate bias in V (default: the design's nominal enable, "
-                         "%(default)s; 0 disables the tail sink: a negative control)")
+    ap.add_argument("--en", type=float, default=EN_V,
+                    help="EN logic level in V (default: the design's nominal enable, %(default)s; "
+                         "0 disables the cell: a negative control)")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="legs run at once (default: %(default)s; above 1 only on a dedicated host)")
     args = ap.parse_args(argv)
+    if args.jobs < 1:
+        ap.error("--jobs must be 1 or more")
     runner.check_capped_args(ap, args)
-    if args.vbias_en < 0:
-        ap.error("--vbias-en must be 0 or more")
+    if args.en < 0:
+        ap.error("--en must be 0 or more")
+    return args
+
+
+def run_with_record(args):
+    """Return the CLI status and the record written by this invocation, if any."""
     with runner.discard_override(args.discard_windows):
         return run(args)
 
@@ -635,31 +726,37 @@ def main(argv=None):
 def run(args):
     if args.dump_deck:
         sys.stdout.write(compose_deck(NOMINAL_DBM, runner.DT_S, "samples-m40-s1.txt",
-                                      vbias_en_v=args.vbias_en))
-        return 0
+                                      enable_v=args.en))
+        return 0, None
 
     paths = preflight.verify()
     version = runner.require_pinned_ngspice(args.ngspice, "V5 B-CG")
     tones = {"rf": runner.F_RF, "lo": runner.F_LO, "if": runner.F_IF,
              "image": runner.F_LO - runner.F_IF}
     if not runner.coherence_gate("V5", tones):
-        return 1
+        return 1, None
     toolchain = pins(version)
 
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
     preflight.link(paths, work)
-    cap_s = args.cap_minutes * 60.0
+    cap_s = leg_cap_s(args.cap_minutes, args.jobs)
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
     record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True),
-                          vbias_en_v=args.vbias_en)
-    path = runner.save_bench_record(HERE, args.record, record, suffix="v5")
+                          enable_v=args.en, jobs=args.jobs)
+    suffix = "v5-negative-control-en-0v" if args.en == 0 else "v5"
+    path = runner.save_bench_record(HERE, args.record, record, suffix=suffix)
     if record.get("status") == "stopped":
         print(f"STOPPED: {record['stopped']['detail']}")
         print(f"record: {path}  (stopped by the wall-clock cap; no CG reported)")
-        return EXIT_STOPPED
-    return runner.bench_report(summary_line(record), path, record["failures"])
+        return EXIT_STOPPED, path
+    return runner.bench_report(summary_line(record), path, record["failures"]), path
+
+
+def main(argv=None):
+    status, _ = run_with_record(parse_args(argv))
+    return status
 
 
 if __name__ == "__main__":

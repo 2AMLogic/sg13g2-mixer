@@ -391,12 +391,15 @@ class PreconditionTests(unittest.TestCase):
                     if card:
                         self.assertLess(deck.index(card + "\n"), deck.index(".temp 27"))
                 self.assertEqual(cards(bench.deck_body(-44.0)), [card] if card else [])
+                v5 = bench.v5()
+                self.assertEqual(cards(v5.compose_deck(-40.0, runner.DT_S, "samples.txt")),
+                                 [runner.options_card(v5.SOLVER_OPTIONS).strip()])
         # An explicit setting overrides the tree's; an empty one leaves no card.
         self.assertEqual(cards(bench.deck_body(-44.0, {"reltol": "1e-4", "method": "gear"})),
                          [".options reltol=1e-4 method=gear"])
         self.assertEqual(cards(bench.deck_body(-44.0, {})), [])
-        # The setting is this bench's alone: the V5 fixture it is built from still has no card.
-        self.assertEqual(cards(bench.v5().compose_deck(-40.0, runner.DT_S, "samples.txt")), [])
+        # A caller of the shared fixture selects its own solver settings.
+        self.assertEqual(cards(bench.v5().deck_body(-40.0)), [])
 
     def test_known_answer_sources_hash_the_resampling_module(self):
         self.assertIn("sim/bench/lib/resample.py", bench.KA4_SOURCES)
@@ -514,6 +517,7 @@ class PreconditionTests(unittest.TestCase):
             bench.small_signal_reference("sha256:" + "0" * 64)
         found = bench.small_signal_reference(bench.file_sha256("design/mixer.spice"))
         self.assertIn("v5-design-cg", found["record"])
+        self.assertAlmostEqual(found["cg_db"], 6.804, delta=0.3)
 
 
 if __name__ == "__main__":

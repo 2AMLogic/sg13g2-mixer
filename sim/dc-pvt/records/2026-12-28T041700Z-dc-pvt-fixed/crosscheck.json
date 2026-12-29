@@ -1,0 +1,1371 @@
+{
+ "schema": 1,
+ "bench": "dc-pvt",
+ "kind": "simulated",
+ "issue": 273,
+ "check": "DC operating points of the fixed circuit over the PVT corner box (45 points)",
+ "row_claim": "none: DC readings over the corner box; no row is claimed met",
+ "dut": "fixed",
+ "netlist": {
+  "path": "sim/dc-pvt/fixed-vbias-0v63.spice",
+  "sha256": "sha256:64db115b8bed7a9cf17e9000fed898c65a0cd8375a3b63b09878079ae167926e"
+ },
+ "enable": {
+  "port": "VBIAS_EN",
+  "on_v": 0.63
+ },
+ "corner_box": {
+  "mos": {
+   "tt": "mos_tt",
+   "ss": "mos_ss",
+   "ff": "mos_ff",
+   "sf": "mos_sf",
+   "fs": "mos_fs"
+  },
+  "hbt": {
+   "tt": "hbt_typ",
+   "ss": "hbt_wcs",
+   "ff": "hbt_bcs",
+   "sf": "hbt_typ",
+   "fs": "hbt_typ"
+  },
+  "res": {
+   "tt": "res_typ",
+   "ss": "res_wcs",
+   "ff": "res_bcs",
+   "sf": "res_typ",
+   "fs": "res_typ"
+  },
+  "cap": {
+   "tt": "cap_typ",
+   "ss": "cap_wcs",
+   "ff": "cap_bcs",
+   "sf": "cap_typ",
+   "fs": "cap_typ"
+  },
+  "temperatures_c": [
+   -40,
+   27,
+   125
+  ],
+  "supplies_v": [
+   1.62,
+   1.8,
+   1.98
+  ]
+ },
+ "lo_common_mode_rule": "LO common mode = VDD - 0.06 V (1.56, 1.74, 1.92 V): record 0006's 1.74 V at nominal supply",
+ "model_window": {
+  "vce_v": [
+   0.4,
+   2.0
+  ],
+  "vbe_v": [
+   0.65,
+   0.96
+  ],
+  "ic_nx_max_a": 0.003,
+  "nx": [
+   1,
+   10
+  ]
+ },
+ "pins": {
+  "pdk": {
+   "repo": "https://github.com/IHP-GmbH/IHP-Open-PDK",
+   "tag": "v0.3.0",
+   "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e"
+  },
+  "ngspice_major": 46,
+  "files": [
+   {
+    "name": "models/cornerHBT.lib",
+    "kind": "library",
+    "sha256": "bae3d705445de8d6b8de4aa798a0e3e5e7cab617d6495d9c56473bc5377de462"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod.lib",
+    "kind": "library",
+    "sha256": "ae9288f885dd30fab24b07ed1e7e02e69eac9154022a0a6da576985183b0bd79"
+   },
+   {
+    "name": "models/sg13g2_hbt_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "1e493f25150b25b64985acd3f1e7ed2eb2e6ca4b712adf45b2de2ce2ba1a0eb2"
+   },
+   {
+    "name": "models/sg13g2_hbt_stat.lib",
+    "kind": "library",
+    "sha256": "80d1893eb06a3417d05400335d8e58c8309b9c80061ca96ceff8f8fd68c9a7db"
+   },
+   {
+    "name": "models/capacitors_mod.lib",
+    "kind": "library",
+    "sha256": "94b569e695fd8a223a5a49a5b5a6b0d8a62408820bf0c2ed9dbcb0a8ab7d957e"
+   },
+   {
+    "name": "models/capacitors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "8ebc8369966951cfec0e91d603685f1975fbf9ceff2eef493a25357ce9ae5492"
+   },
+   {
+    "name": "models/capacitors_stat.lib",
+    "kind": "library",
+    "sha256": "68d2ef41174bcfae5997b355c4fd3dbe4f2b8ec4be30ff79d474052b3be1715a"
+   },
+   {
+    "name": "models/cornerCAP.lib",
+    "kind": "library",
+    "sha256": "4fc4a0f17ca2aef66ca38c2d2e7cead3307b69508d304ed073129565ec1c3e56"
+   },
+   {
+    "name": "models/cornerMOSlv.lib",
+    "kind": "library",
+    "sha256": "03d505847c880d233b341be115a1e5460edf4d8e9b3e8a7df791a52fa4455d67"
+   },
+   {
+    "name": "models/cornerRES.lib",
+    "kind": "library",
+    "sha256": "2c18502104146804444a567abfe7d00520752bf75426809f9d79f40198fe9c1e"
+   },
+   {
+    "name": "models/resistors_mod.lib",
+    "kind": "library",
+    "sha256": "c2329110bcb66894936e942d4cb73fc5eb9188c5230e1bebf18f60d9b00c5c7f"
+   },
+   {
+    "name": "models/resistors_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "f0aa7d90b6489112ed256aaf4cb0a11b9ab17ebe0c3ce092f4f8c5ecb1fd1e15"
+   },
+   {
+    "name": "models/resistors_stat.lib",
+    "kind": "library",
+    "sha256": "183eb9192bf711db991b8df87e031bab2ca5e559c73393edc756fa02a2720d40"
+   },
+   {
+    "name": "models/sg13g2_moslv_mismatch.lib",
+    "kind": "library",
+    "sha256": "2d3251e2d42eadb0f8af152a4915fdc60a68bceb95a2d17a52f90cfb34b7e63e"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod.lib",
+    "kind": "library",
+    "sha256": "124c48af28aee8f4788170b50dbb4d798e7d830c6bb37516f749e16f676fa9db"
+   },
+   {
+    "name": "models/sg13g2_moslv_mod_mismatch.lib",
+    "kind": "library",
+    "sha256": "67672ffa1f224294a90270f687d11b804a24dbf268071c5cd98923ab1b3e2f84"
+   },
+   {
+    "name": "models/sg13g2_moslv_parm.lib",
+    "kind": "library",
+    "sha256": "cbf10b8453a18bb70b8ad0d6e40faa0937338e699b5460947a94900db6c92a6e"
+   },
+   {
+    "name": "models/sg13g2_moslv_stat.lib",
+    "kind": "library",
+    "sha256": "7f4cf8df714e327348ba3975a2630e9d7dd7ae1a7a88817df4890e82745f0f52"
+   },
+   {
+    "name": "osdi/psp103.osdi",
+    "kind": "osdi",
+    "sha256": "8be0ccccce6ed11dcaf53b99396e7ce3f10dbf7255c79b7d4aad0d8fc7e9b317"
+   },
+   {
+    "name": "osdi/r3_cmc.osdi",
+    "kind": "osdi",
+    "sha256": "746f86fd1b89c309cbec7b23e661a66ee80b2d897ea229bc8e3fcc3757a673c3"
+   }
+  ]
+ },
+ "environment": {
+  "engine": "ngspice",
+  "engine_version": "46",
+  "klt_version": "0.10.15.dev36+gd15afcccff04",
+  "max_workers": 1,
+  "remote": null,
+  "fleet_jobs": [
+   {
+    "report": "report-crosscheck.json",
+    "job_id": null,
+    "status": "pass",
+    "units": 3
+   }
+  ]
+ },
+ "points": [
+  {
+   "id": "tt_027c_1800mv",
+   "mos": "tt",
+   "sections": {
+    "hbt": "hbt_typ",
+    "mos": "mos_tt",
+    "res": "res_typ",
+    "cap": "cap_typ"
+   },
+   "temp_c": 27,
+   "vdd_v": 1.8,
+   "lo_common_mode_v": 1.74,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.004725197576795,
+    "vds_v": 0.4032173453879,
+    "vdss_v": 0.3037674442583,
+    "margin_v": 0.0994499011296
+   },
+   "bleed_p": {
+    "id_a": 0.002069173682313,
+    "vsd_v": 0.8616747675183,
+    "vdss_v": 0.4645317499795,
+    "margin_v": 0.3971430175388
+   },
+   "bleed_n": {
+    "id_a": 0.002069172074679,
+    "vsd_v": 0.861664103295,
+    "vdss_v": 0.4645317443208,
+    "margin_v": 0.39713235897419996
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": 0.0994499011296
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.4032173453879,
+     "vdss_v": 0.3037674442583,
+     "id_a": 0.004725197576795,
+     "margin_v": 0.0994499011296,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.8616747675183,
+     "vdss_v": 0.4645317499795,
+     "id_a": 0.002069173682313,
+     "margin_v": 0.3971430175388,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.861664103295,
+     "vdss_v": 0.4645317443208,
+     "id_a": 0.002069172074679,
+     "margin_v": 0.39713235897419996,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.5351078870938,
+     "vbe_v": 0.825245495944,
+     "ic_nx_a": 0.00029495033874,
+     "faults": [],
+     "gbc_over_gm": 3.229350929153613e-10
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.5351185513171,
+     "vbe_v": 0.8252439152987,
+     "ic_nx_a": 0.000294937661061,
+     "faults": [],
+     "gbc_over_gm": 3.2286424430070115e-10
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6655279520313,
+     "vbe_v": 0.8016566006803,
+     "ic_nx_a": 0.0001450328047794,
+     "faults": [],
+     "gbc_over_gm": 2.9315681159419785e-10
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6655279520313,
+     "vbe_v": 0.8016566006803,
+     "ic_nx_a": 0.0001450328047794,
+     "faults": [],
+     "gbc_over_gm": 2.9315681159419785e-10
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.665517287808,
+     "vbe_v": 0.801645936457,
+     "ic_nx_a": 0.0001449829614169,
+     "faults": [],
+     "gbc_over_gm": 2.9324406845502726e-10
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.665517287808,
+     "vbe_v": 0.801645936457,
+     "ic_nx_a": 0.0001449829614169,
+     "faults": [],
+     "gbc_over_gm": 2.9324406845497075e-10
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.603853184513,
+   "if_n_v": 1.603853184513,
+   "tail_node_v": 0.4032173453879,
+   "bias_nodes": {
+    "pg": 0.8027110361705
+   },
+   "supply_current_a": 0.00522267822607,
+   "enable_current_a": 4.054894198191e-10,
+   "power_w": 0.009400820806926,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": []
+  },
+  {
+   "id": "ss_-040c_1620mv",
+   "mos": "ss",
+   "sections": {
+    "hbt": "hbt_wcs",
+    "mos": "mos_ss",
+    "res": "res_wcs",
+    "cap": "cap_wcs"
+   },
+   "temp_c": -40,
+   "vdd_v": 1.62,
+   "lo_common_mode_v": 1.56,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.003297041886784,
+    "vds_v": 0.2265495320354,
+    "vdss_v": 0.2301761051742,
+    "margin_v": -0.003626573138800021
+   },
+   "bleed_p": {
+    "id_a": 0.001317503276442,
+    "vsd_v": 0.9334965168684,
+    "vdss_v": 0.3296585099473,
+    "margin_v": 0.6038380069211
+   },
+   "bleed_n": {
+    "id_a": 0.001317503165163,
+    "vsd_v": 0.9334951260177,
+    "vdss_v": 0.3296585092244,
+    "margin_v": 0.6038366167933
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": -0.003626573138800021
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.2265495320354,
+     "vdss_v": 0.2301761051742,
+     "id_a": 0.003297041886784,
+     "margin_v": -0.003626573138800021,
+     "saturated": false
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9334965168684,
+     "vdss_v": 0.3296585099473,
+     "id_a": 0.001317503276442,
+     "margin_v": 0.6038380069211,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.9334951260177,
+     "vdss_v": 0.3296585092244,
+     "id_a": 0.001317503165163,
+     "margin_v": 0.6038366167933,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.4599539510961,
+     "vbe_v": 0.8800454589846,
+     "ic_nx_a": 0.0002058222030852,
+     "faults": [],
+     "gbc_over_gm": 7.886317182922189e-11
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.4599553419469,
+     "vbe_v": 0.8800451578086,
+     "ic_nx_a": 0.0002058201308944,
+     "faults": [],
+     "gbc_over_gm": 7.886071415587828e-11
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6919106540447,
+     "vbe_v": 0.8734771090358,
+     "ic_nx_a": 0.0001643430897172,
+     "faults": [],
+     "gbc_over_gm": 3.5146527567228083e-10
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6919106540447,
+     "vbe_v": 0.8734771090358,
+     "ic_nx_a": 0.0001643430897172,
+     "faults": [],
+     "gbc_over_gm": 3.5146527567228083e-10
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.691909263194,
+     "vbe_v": 0.873475718185,
+     "ic_nx_a": 0.0001643348663929,
+     "faults": [],
+     "gbc_over_gm": 3.5147856624254204e-10
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.691909263194,
+     "vbe_v": 0.873475718185,
+     "ic_nx_a": 0.0001643348663929,
+     "faults": [],
+     "gbc_over_gm": 3.5147856624267367e-10
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.378414137176,
+   "if_n_v": 1.378414137176,
+   "tail_node_v": 0.2265495320354,
+   "bias_nodes": {
+    "pg": 0.7231920979092
+   },
+   "supply_current_a": 0.003708480122547,
+   "enable_current_a": 7.601252960399e-11,
+   "power_w": 0.00600773779852614,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [
+    "tail lacks saturation headroom or drain current"
+   ]
+  },
+  {
+   "id": "ramp_ss_027c_1800mv",
+   "mos": "ss",
+   "sections": {
+    "hbt": "hbt_wcs",
+    "mos": "mos_ss",
+    "res": "res_wcs",
+    "cap": "cap_wcs"
+   },
+   "temp_c": 27,
+   "vdd_v": 1.8,
+   "lo_common_mode_v": 1.74,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.003470972088131,
+    "vds_v": 0.4028734768153,
+    "vdss_v": 0.2703914691134,
+    "margin_v": 0.1324820077019
+   },
+   "bleed_p": {
+    "id_a": 0.001731365396522,
+    "vsd_v": 0.6747041055926,
+    "vdss_v": 0.4319673853847,
+    "margin_v": 0.2427367202079
+   },
+   "bleed_n": {
+    "id_a": 0.001731347979634,
+    "vsd_v": 0.6746193202443,
+    "vdss_v": 0.431967340948,
+    "margin_v": 0.24265197929630006
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": 0.1324820077019
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.4028734768153,
+     "vdss_v": 0.2703914691134,
+     "id_a": 0.003470972088131,
+     "margin_v": 0.1324820077019,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.6747041055926,
+     "vdss_v": 0.4319673853847,
+     "id_a": 0.001731365396522,
+     "margin_v": 0.2427367202079,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.6746193202443,
+     "vdss_v": 0.431967340948,
+     "id_a": 0.001731347979634,
+     "margin_v": 0.24265197929630006,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.722422417592,
+     "vbe_v": 0.8237459199305,
+     "ic_nx_a": 0.0002164480450349,
+     "faults": [],
+     "gbc_over_gm": 3.155471139628784e-05
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.7225072029404,
+     "vbe_v": 0.8237453204703,
+     "ic_nx_a": 0.0002164457805228,
+     "faults": [],
+     "gbc_over_gm": 3.1554293150314085e-05
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6745434636154,
+     "vbe_v": 0.6147040736887,
+     "ic_nx_a": 1.0916215807e-07,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 0.055209147474117586
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6745434636154,
+     "vbe_v": 0.6147040736887,
+     "ic_nx_a": 1.091621580701e-07,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 0.055209147474117586
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.6744586782671,
+     "vbe_v": 0.6146192883404,
+     "ic_nx_a": 1.088130284391e-07,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 0.05538626899528574
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.6744586782671,
+     "vbe_v": 0.6146192883404,
+     "ic_nx_a": 1.088130284392e-07,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 0.05538626899528574
+    }
+   },
+   "hbt_flags": [
+    "sw_lp: outside model validity",
+    "sw_ln: outside model validity",
+    "sw_rp: outside model validity",
+    "sw_rn: outside model validity"
+   ],
+   "if_p_v": 1.799839358023,
+   "if_n_v": 1.799839358023,
+   "tail_node_v": 0.4028734768153,
+   "bias_nodes": {
+    "pg": 0.8019921817438
+   },
+   "supply_current_a": 0.003924376895029,
+   "enable_current_a": 1.030309171313e-10,
+   "power_w": 0.0070638784110522,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "method": "supply-ramp transient (Newton op did not converge)",
+   "settled": true,
+   "ramp_s": 1e-05,
+   "tstop_s": 4e-05,
+   "samples": 8014
+  },
+  {
+   "id": "ff_125c_1980mv",
+   "mos": "ff",
+   "sections": {
+    "hbt": "hbt_bcs",
+    "mos": "mos_ff",
+    "res": "res_bcs",
+    "cap": "cap_bcs"
+   },
+   "temp_c": 125,
+   "vdd_v": 1.98,
+   "lo_common_mode_v": 1.92,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.005501011320356,
+    "vds_v": 0.6219604306161,
+    "vdss_v": 0.4017936738548,
+    "margin_v": 0.22016675676129993
+   },
+   "bleed_p": {
+    "id_a": 0.002738978879642,
+    "vsd_v": 0.6255056202754,
+    "vdss_v": 0.6194425726932,
+    "margin_v": 0.0060630475821999985
+   },
+   "bleed_n": {
+    "id_a": 0.00273856580004,
+    "vsd_v": 0.6250716727726,
+    "vdss_v": 0.6194423450875,
+    "margin_v": 0.0056293276851000495
+   },
+   "smallest_mos_margin": {
+    "device": "bleed_n",
+    "instance": "xbl_n",
+    "margin_v": 0.0056293276851000495
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.6219604306161,
+     "vdss_v": 0.4017936738548,
+     "id_a": 0.005501011320356,
+     "margin_v": 0.22016675676129993,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.6255056202754,
+     "vdss_v": 0.6194425726932,
+     "id_a": 0.002738978879642,
+     "margin_v": 0.0060630475821999985,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.6250716727726,
+     "vdss_v": 0.6194423450875,
+     "id_a": 0.00273856580004,
+     "margin_v": 0.0056293276851000495,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.7325339491084,
+     "vbe_v": 0.7298693424987,
+     "ic_nx_a": 0.0003434328280414,
+     "faults": [],
+     "gbc_over_gm": 3.7462535137903265e-10
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.7329678966113,
+     "vbe_v": 0.7298592085736,
+     "ic_nx_a": 0.000343368410373,
+     "faults": [],
+     "gbc_over_gm": 3.7464540071833494e-10
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6202801061402,
+     "vbe_v": 0.5655051195134,
+     "ic_nx_a": 4.237087823986e-06,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 1.885394679530321e-08
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6202801061402,
+     "vbe_v": 0.5655051195134,
+     "ic_nx_a": 4.237087823986e-06,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 1.885394679530321e-08
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.6198461586374,
+     "vbe_v": 0.5650711720105,
+     "ic_nx_a": 4.186015724792e-06,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 1.9020379701167312e-08
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.6198461586373,
+     "vbe_v": 0.5650711720105,
+     "ic_nx_a": 4.186015724792e-06,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 1.9020379701167312e-08
+    }
+   },
+   "hbt_flags": [
+    "sw_lp: outside model validity",
+    "sw_ln: outside model validity",
+    "sw_rp: outside model validity",
+    "sw_rn: outside model validity"
+   ],
+   "if_p_v": 1.974774485865,
+   "if_n_v": 1.974774485865,
+   "tail_node_v": 0.6219604306161,
+   "bias_nodes": {
+    "pg": 0.8834063794249
+   },
+   "supply_current_a": 0.006098123567127,
+   "enable_current_a": 2.52682097468e-09,
+   "power_w": 0.012074284662911461,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": []
+  },
+  {
+   "id": "ramp_fs_125c_1800mv",
+   "mos": "fs",
+   "sections": {
+    "hbt": "hbt_typ",
+    "mos": "mos_fs",
+    "res": "res_typ",
+    "cap": "cap_typ"
+   },
+   "temp_c": 125,
+   "vdd_v": 1.8,
+   "lo_common_mode_v": 1.74,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.004772551252191,
+    "vds_v": 0.490004540545,
+    "vdss_v": 0.3860873161251,
+    "margin_v": 0.10391722441989998
+   },
+   "bleed_p": {
+    "id_a": 0.001769336020603,
+    "vsd_v": 0.7970346451273,
+    "vdss_v": 0.5020030414098,
+    "margin_v": 0.29503160371750003
+   },
+   "bleed_n": {
+    "id_a": 0.00176933528103,
+    "vsd_v": 0.797029984889,
+    "vdss_v": 0.5020030390159,
+    "margin_v": 0.29502694587309997
+   },
+   "smallest_mos_margin": {
+    "device": "tail",
+    "instance": "xtail",
+    "margin_v": 0.10391722441989998
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.490004540545,
+     "vdss_v": 0.3860873161251,
+     "id_a": 0.004772551252191,
+     "margin_v": 0.10391722441989998,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.7970346451273,
+     "vdss_v": 0.5020030414098,
+     "id_a": 0.001769336020603,
+     "margin_v": 0.29503160371750003,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.797029984889,
+     "vdss_v": 0.5020030390159,
+     "id_a": 0.00176933528103,
+     "margin_v": 0.29502694587309997,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.5129608143277,
+     "vbe_v": 0.7350067917005,
+     "ic_nx_a": 0.0002976322995433,
+     "faults": [],
+     "gbc_over_gm": 3.39258406348189e-05
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.512965474566,
+     "vbe_v": 0.7350055820366,
+     "ic_nx_a": 0.0002976244620102,
+     "faults": [],
+     "gbc_over_gm": 3.392633737261142e-05
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.3806194349033,
+     "vbe_v": 0.7369674126505,
+     "ic_nx_a": 0.0003051893466606,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 4.097153868113893e-05
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.3806194349033,
+     "vbe_v": 0.7369674126505,
+     "ic_nx_a": 0.0003051893466606,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 4.097153868113893e-05
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.380614774665,
+     "vbe_v": 0.7369627524122,
+     "ic_nx_a": 0.0003051584398938,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 4.097509185547304e-05
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.380614774665,
+     "vbe_v": 0.7369627524122,
+     "ic_nx_a": 0.0003051584398938,
+     "faults": [
+      "outside model validity"
+     ],
+     "gbc_over_gm": 4.097509185547304e-05
+    }
+   },
+   "hbt_flags": [
+    "sw_lp: outside model validity",
+    "sw_ln: outside model validity",
+    "sw_rp: outside model validity",
+    "sw_rn: outside model validity"
+   ],
+   "if_p_v": 1.383584789776,
+   "if_n_v": 1.383584789776,
+   "tail_node_v": 0.490004540545,
+   "bias_nodes": {
+    "pg": 0.8010511842729
+   },
+   "supply_current_a": 0.005258233458665,
+   "enable_current_a": 1.292731699465e-09,
+   "power_w": 0.009464820225597,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "method": "supply-ramp transient (Newton op did not converge)",
+   "settled": true,
+   "ramp_s": 1e-05,
+   "tstop_s": 4e-05,
+   "samples": 8011
+  },
+  {
+   "id": "ramp_fs_125c_1980mv",
+   "mos": "fs",
+   "sections": {
+    "hbt": "hbt_typ",
+    "mos": "mos_fs",
+    "res": "res_typ",
+    "cap": "cap_typ"
+   },
+   "temp_c": 125,
+   "vdd_v": 1.98,
+   "lo_common_mode_v": 1.92,
+   "enable_v": 0.63,
+   "enabled": true,
+   "tail": {
+    "id_a": 0.004928918732559,
+    "vds_v": 0.6120277465698,
+    "vdss_v": 0.3860873902602,
+    "margin_v": 0.22594035630959997
+   },
+   "bleed_p": {
+    "id_a": 0.002296626875583,
+    "vsd_v": 0.7415933815044,
+    "vdss_v": 0.5706774148776,
+    "margin_v": 0.17091596662679998
+   },
+   "bleed_n": {
+    "id_a": 0.002296620025373,
+    "vsd_v": 0.7415731727917,
+    "vdss_v": 0.5706774043356,
+    "margin_v": 0.1708957684561
+   },
+   "smallest_mos_margin": {
+    "device": "bleed_n",
+    "instance": "xbl_n",
+    "margin_v": 0.1708957684561
+   },
+   "devices": {
+    "tail": {
+     "instance": "xtail",
+     "model": "sg13_lv_nmos",
+     "vds_v": 0.6120277465698,
+     "vdss_v": 0.3860873902602,
+     "id_a": 0.004928918732559,
+     "margin_v": 0.22594035630959997,
+     "saturated": true
+    },
+    "bleed_p": {
+     "instance": "xbl_p",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.7415933815044,
+     "vdss_v": 0.5706774148776,
+     "id_a": 0.002296626875583,
+     "margin_v": 0.17091596662679998,
+     "saturated": true
+    },
+    "bleed_n": {
+     "instance": "xbl_n",
+     "model": "sg13_lv_pmos",
+     "vds_v": 0.7415731727917,
+     "vdss_v": 0.5706774043356,
+     "id_a": 0.002296620025373,
+     "margin_v": 0.1708957684561,
+     "saturated": true
+    }
+   },
+   "hbt": {
+    "gm_p": {
+     "nx": 8,
+     "vce_v": 0.6263788719258,
+     "vbe_v": 0.7360019053708,
+     "ic_nx_a": 0.000307382367212,
+     "faults": [],
+     "gbc_over_gm": 2.9892722265695245e-05
+    },
+    "gm_n": {
+     "nx": 8,
+     "vce_v": 0.6263990806386,
+     "vbe_v": 0.7360001225451,
+     "ic_nx_a": 0.0003073707908706,
+     "faults": [],
+     "gbc_over_gm": 2.9893327698299292e-05
+    },
+    "sw_lp": {
+     "nx": 1,
+     "vce_v": 0.6310355065551,
+     "vbe_v": 0.6815764245821,
+     "ic_nx_a": 8.104661018706e-05,
+     "faults": [],
+     "gbc_over_gm": 0.00010052012656627742
+    },
+    "sw_ln": {
+     "nx": 1,
+     "vce_v": 0.6310355065551,
+     "vbe_v": 0.6815764245821,
+     "ic_nx_a": 8.104661018706e-05,
+     "faults": [],
+     "gbc_over_gm": 0.00010052012656627742
+    },
+    "sw_rp": {
+     "nx": 1,
+     "vce_v": 0.6310152978423,
+     "vbe_v": 0.6815562158694,
+     "ic_nx_a": 8.100381982312e-05,
+     "faults": [],
+     "gbc_over_gm": 0.00010057139779387088
+    },
+    "sw_rn": {
+     "nx": 1,
+     "vce_v": 0.6310152978423,
+     "vbe_v": 0.6815562158694,
+     "ic_nx_a": 8.100381982312e-05,
+     "faults": [],
+     "gbc_over_gm": 0.00010057139779387088
+    }
+   },
+   "hbt_flags": [],
+   "if_p_v": 1.869442125051,
+   "if_n_v": 1.869442125051,
+   "tail_node_v": 0.6120277465698,
+   "bias_nodes": {
+    "pg": 0.8814950428473
+   },
+   "supply_current_a": 0.005465654526754,
+   "enable_current_a": 1.268615879013e-09,
+   "power_w": 0.01082199596297292,
+   "model_window": {
+    "vce_v": [
+     0.4,
+     2.0
+    ],
+    "vbe_v": [
+     0.65,
+     0.96
+    ],
+    "ic_nx_max_a": 0.003,
+    "nx": [
+     1,
+     10
+    ]
+   },
+   "vce_reliability_limit_v": 1.6,
+   "failures": [],
+   "method": "supply-ramp transient (Newton op did not converge)",
+   "settled": true,
+   "ramp_s": 1e-05,
+   "tstop_s": 4e-05,
+   "samples": 8011
+  }
+ ],
+ "disabled": null,
+ "startup": [],
+ "startup_control": null,
+ "engine_note": "the grid ran on ngspice 46 (the fleet's image); sim/toolchain.json pins 46, which the fleet does not publish. The pinned model libraries and OSDI binaries were shipped beside the decks.",
+ "crosscheck": null,
+ "missing_points": [
+  {
+   "id": "tt_-040c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_-040c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_-040c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_027c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_027c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_125c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_125c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "tt_125c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_-040c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_-040c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_027c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_027c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_125c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_125c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ss_125c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_-040c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_-040c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_-040c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_027c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_027c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_027c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_125c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "ff_125c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_-040c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_-040c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_-040c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_027c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_027c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_027c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_125c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_125c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "sf_125c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_-040c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_-040c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_-040c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_027c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_027c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_027c_1980mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "fs_125c_1620mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  },
+  {
+   "id": "off_tt_027c_1800mv",
+   "status": "not in report",
+   "diagnostics": null,
+   "note": "no Newton operating point and no settled supply-ramp fallback"
+  }
+ ],
+ "klt_report_status": "pass",
+ "klt_report_error": null,
+ "command": "klt sim <stage>/request.json -o <stage>/out --wait-for-capacity 600 --format json > <stage>/report.json",
+ "date": "2026-12-28"
+}

@@ -32,7 +32,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import hashlib
-import json
 import math
 import os
 import platform
@@ -60,7 +59,6 @@ KA_TOL_DB = 0.1               # known answer: |recovered - closed form| in input
 REF_MAX_DB = 0.2              # -40 vs -46 dBm, and -40 dBm vs the V5 record
 POLY_A1, POLY_A3 = 1.0, -30.0
 A_LO, K_MULT, R_IN = 0.2236, 1.0, 50.0
-V5_RECORD = "sim/v5-design-cg/records/2026-12-24T114707828947Z-v5.json"
 IF_NODE, IF_BIN = "ifd", {"if": runner.BIN_IF}
 FULL, HALF = "s1", "s2"
 WINDOWS = ("w1", "w2")
@@ -476,16 +474,10 @@ def known_answer(out_cubic, out_linear):
             "linear_control_status": out_linear["status"], "pass": not failures}, failures
 
 
-def v5_reference():
-    """The same-netlist V5 -40 dBm gain; refuses a record of another netlist."""
-    with open(os.path.join(ROOT, V5_RECORD), encoding="utf-8") as fh:
-        record = json.load(fh)
-    pinned = record["toolchain"]["design"]["mixer.spice"]
-    current = "sha256:" + v5().sha256(v5().NETLIST)
-    if pinned != current or not record["pass"]:
-        raise SystemExit(f"{V5_RECORD} is not a passing record of this netlist ({pinned} vs {current})")
-    return {"record": V5_RECORD, "mixer_spice": pinned,
-            "cg_db": record["measured"]["cg_db"][f"{REF_DBM:g}"]["s1"]["w1"]}
+def v5_reference(netlist=None):
+    """The newest passing, non-control V5 gain bound to this netlist."""
+    current = "sha256:" + v5().sha256(netlist or v5().NETLIST)
+    return {**v5().small_signal_reference(current), "mixer_spice": current}
 
 
 def protocol(cap_s, jobs, stage):

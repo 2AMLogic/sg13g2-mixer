@@ -56,7 +56,10 @@ limits linearity in the cell is under
   the lowest drive step, so it cannot see a set compressed at every level.
   Each fundamental's gain is also compared with the conversion gain of the
   newest passing V5 record of the same netlist hash. Without such a record
-  the bench refuses to run.
+  the bench refuses to run. The current on-chip-bias netlist uses the
+  passing [V5 design cell](../v5-design-cg/README.md#on-chip-bias-cell-record-0010).
+  The IIP3 record below is a reading of the record-0007
+  netlist (the external 0.63 V), kept as `sim/dc-pvt/fixed-vbias-0v63.spice`.
 
 ## Outcomes
 

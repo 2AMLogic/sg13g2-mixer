@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from design.generate import HBTS, MOSS, PORTS, VBIAS_EN_V, mos_probe
+from design.generate import EN_V, HBTS, MOSS, PORTS, mos_probe
 from sim.bench import preflight
 from sim.bench.runner import ngspice_command, require_pinned_ngspice
 
@@ -29,7 +29,7 @@ def voltage(node):
 def deck():
     # wrdata emits a scale column followed by these columns: five per HBT
     # (vce, vbe, ic/Nx, gm, gmu), then the IF pins, then three per MOS device
-    # (headroom, PSP vdss, drain current).
+    # (headroom, PSP vdss, drain current), then the supply and enable currents.
     probes = []
     for name, collector, base, emitter, nx in HBTS:
         probes.extend([
@@ -44,6 +44,8 @@ def deck():
         probes.extend([f"({voltage(head)}-{voltage(foot)})",
                        f"({mos_probe(name, 'vdss')})",
                        f"({mos_probe(name, 'ide')})"])
+    # wrdata mis-parses a leading minus in ngspice 46: the currents are let first.
+    probes.extend(["isupply", "ienable"])
     return f"""SG13G2 mixer DC smoke
 .lib models/cornerHBT.lib hbt_typ
 .lib models/cornerMOSlv.lib mos_tt
@@ -52,18 +54,20 @@ def deck():
 .include mixer.spice
 .temp 27
 Vsupply VDD 0 1.80
-Venable VBIAS_EN 0 {VBIAS_EN_V}
+Venable EN 0 {EN_V:g}
 Rsource RF 0 50
 Vlo locm 0 1.74
 Rlo_p locm LO_P 50
 Rlo_n locm LO_N 50
 Rload IF_P IF_N 1k
 Cload IF_P IF_N 2p
-Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
+Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer
 .control
 pre_osdi osdi/psp103.osdi
 pre_osdi osdi/r3_cmc.osdi
 op
+let isupply = -i(vsupply)
+let ienable = -i(venable)
 set wr_singlescale
 set numdgt=12
 wrdata bias.dat {' '.join(probes)}
@@ -74,7 +78,7 @@ quit
 
 
 def report(values):
-    if len(values) != 3 + 5 * len(HBTS) + 3 * len(MOSS) or not all(map(math.isfinite, values)):
+    if len(values) != 5 + 5 * len(HBTS) + 3 * len(MOSS) or not all(map(math.isfinite, values)):
         raise SystemExit("incomplete or non-finite operating point")
     print("hbt_typ / mos_tt / res_typ / cap_typ, 27 C, 1.80 V, RF and LO undriven")
     print("HBT      Nx   Vce [V]   Vbe [V]   Ic/Nx [mA]   Gbc/Gm      intended DC state")
@@ -115,6 +119,9 @@ def report(values):
         if headroom < vdss or abs(current) <= 0:
             print(f"FAIL: enabled {instance} lacks saturation headroom or drain current")
             failed = True
+    isupply, ienable = values[-2:]
+    print(f"EN={EN_V:g} V: VDD current {isupply * 1000:.5f} mA, total DC power "
+          f"{(1.8 * isupply + EN_V * ienable) * 1000:.4f} mW; enable input current {ienable * 1e6:.3f} uA")
     if abs(if_p - if_n) > 0.001:
         print("FAIL: nominal differential IF offset exceeds 1 mV")
         failed = True

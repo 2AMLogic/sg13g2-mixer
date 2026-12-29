@@ -1,0 +1,31 @@
+{
+ "_comment": "sg13g2-mixer dc-pvt: DC operating points of the fixed circuit over the PVT corner box (issue #273). Pre-composed decks; the pinned model libraries and OSDI binaries are shipped beside them.",
+ "backend": "batch",
+ "engine": "ngspice",
+ "engine_version": "47",
+ "models": {
+  "pdk": "ihp-sg13g2"
+ },
+ "decks": [
+  {
+   "id": "ss_027c_1800mv",
+   "deck": "ss_027c_1800mv.cir",
+   "outputs": [
+    "out/ss_027c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  },
+  {
+   "id": "ramp_ss_027c_1800mv",
+   "deck": "ramp_ss_027c_1800mv.cir",
+   "outputs": [
+    "out/ramp_ss_027c_1800mv.dat"
+   ],
+   "timeout_s": 600.0
+  }
+ ],
+ "options": {
+  "max_workers": 8,
+  "timeout_s": 120
+ }
+}
