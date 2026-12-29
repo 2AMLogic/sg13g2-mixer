@@ -157,9 +157,18 @@ The unit tests under `tests/` need neither a PDK nor a simulator:
 
 ### On-chip bias cell: record 0010
 
-The records in this section belong to the netlist without the tail-gate
-capacitor `Xc_ng` (`sha256:c694dd12…`). The netlist with it has no V5 record
-yet.
+The current netlist has the tail-gate capacitor `Xc_ng`
+(`sha256:bb5ffe68…`). Its [enabled run](records/2026-12-29T221603940428Z-v5.json)
+passed on a Spot fleet host with pinned ngspice 46 and `--jobs 4`:
+**+6.920 dB** at −40 dBm (+6.930 dB at 6.25 ps), +6.943 dB at −46 dBm, a 6 dB
+step delta of 0.023 dB and 9.870 mW. The gain is 0.116 dB above record 0007's
++6.804 dB. The legs took 612 to 661 s each. The model validity window is
+reported as left (64 findings). This record is the B-IP3 and B-P1 reference.
+Its [EN=0 control](records/2026-12-29T221406255082Z-v5-negative-control-en-0v.json)
+reads **−98.669 dB** and 1.847 mW; the only failure is the −30 dB gain floor.
+
+The remaining records in this section belong to the netlist without `Xc_ng`
+(`sha256:c694dd12…`).
 
 The [protected-cell sizing probe](records/2026-12-28T2109Z-bias-gain-probe.json)
 measured +6.919 dB with EN at 1.8 V and −98.663 dB with EN at 0 V in the
@@ -171,7 +180,7 @@ Spot fleet host with pinned ngspice 46 and `--jobs 4`. It reads **+6.919 dB**
 at −40 dBm (+6.929 dB at 6.25 ps) and +6.942 dB at −46 dBm, a 6 dB step delta
 of 0.023 dB, and 9.870 mW. The legs took 801 to 854 s each. The record reports
 the model card's validity window as left (64 findings), as the earlier bias
-netlist's passing record does. It served as the B-IP3 and B-P1
+netlist's passing record does. It was the B-IP3 and B-P1
 reference for that netlist.
 
 The full four-leg [EN=0 control](records/2026-12-28T222732040030Z-v5-negative-control-en-0v.json)

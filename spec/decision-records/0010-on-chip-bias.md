@@ -123,9 +123,17 @@ were −0.011 V and 2.036 V, so its leakage readings are outside the
 validated bias configuration.
 [Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-29T0146Z-bias-enable.json)
 
-The V5 readings below belong to the netlist without `Xc_ng`
-(`sha256:c694dd12…`). **The netlist with the capacitor has no V5 record yet**,
-so it has no conversion-gain figure and no B-IP3 or B-P1 reference.
+V5 on the netlist with the capacitor (`sha256:bb5ffe68…`), simulated at the
+typical corner on the Spot fleet: the
+[enabled run](../../sim/v5-design-cg/records/2026-12-29T221603940428Z-v5.json) passes at
+**+6.920 dB** at −40 dBm (+6.930 dB at 6.25 ps), +6.943 dB at −46 dBm and
+9.870 mW. That is 0.116 dB above record 0007's +6.804 dB, inside 0.3 dB. The
+[EN=0 control](../../sim/v5-design-cg/records/2026-12-29T221406255082Z-v5-negative-control-en-0v.json)
+reads −98.669 dB and 1.847 mW; its only failure is the −30 dB gain floor. The
+enabled record reports the model validity window as left (64 findings).
+
+The readings in the next paragraph belong to the netlist without `Xc_ng`
+(`sha256:c694dd12…`).
 
 The [short gain probe](../../sim/v5-design-cg/records/2026-12-28T2109Z-bias-gain-probe.json)
 measured +6.919 dB enabled and −98.663 dB disabled at −40 dBm in the first
