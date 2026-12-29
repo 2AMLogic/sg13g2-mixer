@@ -59,6 +59,14 @@ and starts the loop. At nominal bias its terminals settle to 0.7179 V and
 0.7176 V, so its DC loading is small. Its current away from nominal depends
 on supply, process and temperature.
 
+`Xc_ng`, a 50 × 50 µm `cap_cmim` from the tail gate to ground, sets the
+enable order. Without it the protection string charged the tail gate to
+0.966 V while the bleed gate was still at 1.956 V (slow, −40 °C, 1.98 V,
+2.007 µs). The tail then conducted with both bleeds off, and `|Vds|` reached
+1.605 V on `Xbl_p` and `Xbl_n`, above the 1.5 V characterized maximum and the
+1.6 V warning threshold. With the capacitor the bleed gate falls first. The
+DC operating points do not change.
+
 EN drives two resistor dividers. `en_lo` drives a resistively loaded NMOS
 inverter. Its divided output `enb` drives the tail pull-down. `en_hi` drives
 the bleed pull-up. Dividing the logic levels bounds the gate and drain
@@ -69,8 +77,9 @@ the driver sources 35.25 µA. This current counts toward whole-block power.
 
 The pinned LV card sets the warning threshold to 1.6 V for all six terminal
 pairs. Its characterization header specifies a 1.5 V maximum drain–source
-voltage. The regression checks both limits. The four
-reference MOSFETs and three enable MOSFETs have lengths of 0.30–0.50 µm
+voltage. The regression checks both limits on the tail, both
+bleeds, the four reference MOSFETs and the three enable MOSFETs. The
+reference and enable MOSFETs have lengths of 0.30–0.50 µm
 and per-finger widths of 1.355–8.00 µm, within the model's characterized
 ranges of 0.13–10 µm and 0.15–10 µm. The start-up link uses the existing
 `rppd` primitive. The vendor-cell LVS evidence for these primitives is in
@@ -78,15 +87,15 @@ ranges of 0.13–10 µm and 0.15–10 µm. The start-up link uses the existing
 
 The pinned ngspice 46 regression reads all terminal differences on the
 converged operating points and on every accepted sample of a 2 ns rise
-and fall, with a 0.5 ns maximum transient step. Results for the seven
-reference and enable devices are below. [Reproduce the checks](../../sim/dc-pvt/tests/test_bias_limits.py)
+and fall, with a 0.5 ns maximum transient step. Results for all ten
+MOSFETs are below. [Reproduce the checks](../../sim/dc-pvt/tests/test_bias_limits.py)
 
 | Fixture | Largest absolute terminal difference |
 |---|---:|
 | Typical, 27 °C, 1.80 V, EN high | 1.082 V, `Xbp1` drain to source |
 | Typical, 27 °C, 1.80 V, EN low | 1.123 V, `Xpe` gate to source |
-| Slow, −40 °C, 1.98 V, enable and disable | 1.482 V, `Xbp1` drain to source |
-| Fast, 125 °C, 1.98 V, enable and disable | 1.429 V, `Xbn2` drain to bulk |
+| Slow, −40 °C, 1.98 V, enable and disable | 1.428 V, `Xbp1` drain to source |
+| Fast, 125 °C, 1.98 V, enable and disable | 1.349 V, `Xbl_n` drain to source |
 
 ## Measurements of the revised cell
 
@@ -101,7 +110,7 @@ over record 0007. The fast/hot point has 100 mV of bleed saturation margin and e
 the 10 mW power target by 3.692 mW. The new levels and
 the resistive link change the corner behavior. The 45-point comparison is
 open in [#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281).
-[Bias spot checks](../../sim/dc-pvt/records/2026-12-28T2109Z-crosscheck-bias.json) ·
+[Bias spot checks](../../sim/dc-pvt/records/2026-12-29T0145Z-crosscheck-bias.json) ·
 [Fixed-bias comparison](../../sim/dc-pvt/records/2026-12-28T2054Z-crosscheck-fixed.json)
 
 At nominal supply the disabled tail reads 51.1 nA and each bleed reads
@@ -110,9 +119,9 @@ string and enable dividers. In cold/slow start-up trials the reference
 reached its conducting operating point at 1.62, 1.80 and 1.98 V. Removing
 only `Xsu_link` left it disabled in all three trials. That diagnostic copy
 also opens the drain protection string. At 1.98 V its final gate nodes
-were −0.051 V and 1.997 V, so its leakage readings are outside the
+were −0.011 V and 2.036 V, so its leakage readings are outside the
 validated bias configuration.
-[Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-28T2109Z-bias-enable.json)
+[Operating point and enable-step records](../../sim/dc-pvt/records/2026-12-29T0146Z-bias-enable.json)
 
 The [short gain probe](../../sim/v5-design-cg/records/2026-12-28T2109Z-bias-gain-probe.json)
 for this netlist measured +6.919 dB enabled and −98.663 dB disabled at

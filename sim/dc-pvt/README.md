@@ -148,9 +148,12 @@ the nominal point, 2.918 mA at slow/cold/1.62 V and 6.002 mA at
 fast/hot/1.98 V. Total DC power is 9.869, 5.697 and 13.692 mW respectively.
 The fast/hot point exceeds the 10 mW power target. The paired archives
 contain the three rendered decks, raw KLT report, report with output hashes,
-completion metadata and output bytes. [Revised bias](records/2026-12-28T2109Z-crosscheck-bias.json) ·
+completion metadata and output bytes. [Revised bias](records/2026-12-29T0145Z-crosscheck-bias.json) ·
 [Fixed control](records/2026-12-28T2054Z-crosscheck-fixed.json) ·
-[Disabled and cold-start checks](records/2026-12-28T2109Z-bias-enable.json)
+[Disabled and cold-start checks](records/2026-12-29T0146Z-bias-enable.json)
+
+The `2026-12-28T2109Z` records belong to the netlist without the tail-gate
+capacitor `Xc_ng` ([record 0010](../../spec/decision-records/0010-on-chip-bias.md)).
 
 An intermediate 2 µm inverter and 5 µm start-up resistor left the bleed
 devices 507 mV below saturation at the fast/hot point and drove `Xbp1`

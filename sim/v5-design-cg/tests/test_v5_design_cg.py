@@ -414,6 +414,21 @@ class ConcurrentCap(unittest.TestCase):
         self.assertEqual(bench.leg_cap_s(20, 4), 4800.0)
 
 
+class FleetCommandTests(unittest.TestCase):
+    def test_documented_fleet_caps_end_inside_the_shard_timeout(self):
+        # The bench must be able to write its stopped record before the fleet
+        # ends the shard: leave 20 minutes for the cold build and collection.
+        readme = (SIM / "v5-design-cg/README.md").read_text()
+        command = readme[readme.index("repo-script-submit.py --source-dir"):]
+        command = command[:command.index("```")]
+        timeout_s = float(command.split("--timeout ")[1].split()[0])
+        shards = [part.split('"')[0] for part in command.split('--shard "')[1:]]
+        self.assertEqual(len(shards), 2)
+        for shard in shards:
+            args = bench.parse_args(shard.split())
+            self.assertLessEqual(bench.leg_cap_s(args.cap_minutes, args.jobs) + 1200, timeout_s, shard)
+
+
 class CapTests(unittest.TestCase):
     def test_a_leg_that_reaches_the_cap_is_killed_and_named(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -127,9 +127,15 @@ enable level):
 ```bash
 repo-script-submit.py --source-dir . --script sim/v5-design-cg/fleet-job.sh \
   --image-profile sim --timeout 3600 --requirements "" \
-  --shard "--jobs 4" --shard "--jobs 4 --en 0" \
+  --shard "--jobs 4 --cap-minutes 10" --shard "--jobs 4 --cap-minutes 10 --en 0" \
   --output sim/v5-design-cg/records --wait-for-capacity 600
 ```
+
+`--timeout` covers the whole shard, cold build included. The per-leg cap is
+`--cap-minutes` times `--jobs`, so these arguments cap a leg at 2,400 s and
+leave 1,200 s for the build, grading and output collection. The default
+(20 minutes, 4,800 s per leg) would let the fleet end the shard before the
+bench writes its stopped record.
 
 The enabled shard requires a passing V5 measurement. The EN=0 shard
 succeeds when its new record reports only the gain-floor failure. The

@@ -12,9 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench
 
 
-def bias_mos_cards():
+def bias_mos_cards(include_core=False):
+    """MOS cards of the bias and enable devices; with the driven tail and bleeds on request."""
     design = bench.dut("bias")
-    core = {mos.instance.lower() for mos in bench.FIXED_MOSS}
+    core = set() if include_core else {mos.instance.lower() for mos in bench.FIXED_MOSS}
     for line in Path(design.netlist_path).read_text().splitlines():
         fields = line.split()
         if len(fields) > 5 and fields[5] in ("sg13_lv_pmos", "sg13_lv_nmos") and fields[0].lower() not in core:
@@ -38,9 +39,9 @@ class BiasLimitsTests(unittest.TestCase):
         binary = os.environ["NGSPICE"]
         bench.runner.require_pinned_ngspice(binary, "bias terminal limits")
         design = bench.dut("bias")
-        cards = list(bias_mos_cards())
+        cards = list(bias_mos_cards(include_core=True))
         self.assertEqual({card[0].lower() for card in cards}, {
-            mos.instance for mos in design.moss if mos.name.startswith("bias_")
+            mos.instance for mos in design.moss
         } | {"xin", "xne", "xpe"})
         nodes = sorted({node for card in cards for node in card[1:5]} - {"VSS"})
         # Column zero is the scale. Represent VSS with a final, explicit zero.
