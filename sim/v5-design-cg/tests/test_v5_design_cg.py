@@ -408,6 +408,12 @@ class ReferenceTests(unittest.TestCase):
             self.assertEqual(Path(found["record"]).name, "0.json")
 
 
+class ConcurrentCap(unittest.TestCase):
+    def test_cap_scales_with_concurrent_legs(self):
+        self.assertEqual(bench.leg_cap_s(20, 1), 1200.0)
+        self.assertEqual(bench.leg_cap_s(20, 4), 4800.0)
+
+
 class CapTests(unittest.TestCase):
     def test_a_leg_that_reaches_the_cap_is_killed_and_named(self):
         with tempfile.TemporaryDirectory() as tmp:

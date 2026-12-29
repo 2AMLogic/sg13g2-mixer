@@ -687,6 +687,16 @@ def measure_cell(ngspice, work, cap_s, toolchain, watch=None, enable_v=EN_V, job
     return record
 
 
+def leg_cap_s(cap_minutes, jobs):
+    """The wall-clock cap of one leg: the stated cap times the legs run at once.
+
+    Concurrent legs share cores and memory bandwidth, so each takes longer
+    in wall time. Scaling keeps ``--jobs`` from stopping a leg that the
+    serial run would have finished, down to a fully serialised host.
+    """
+    return cap_minutes * 60.0 * jobs
+
+
 def parse_args(argv=None):
     workdir = os.path.join(ROOT, ".tools", "v5-work")
     ap = argparse.ArgumentParser(description="V5 first design cell: B-CG of design/mixer.spice.")
@@ -730,7 +740,7 @@ def run(args):
     os.makedirs(args.workdir, exist_ok=True)
     work = tempfile.mkdtemp(dir=os.path.abspath(args.workdir), prefix="run-")
     preflight.link(paths, work)
-    cap_s = args.cap_minutes * 60.0
+    cap_s = leg_cap_s(args.cap_minutes, args.jobs)
     print(f"V5 wall-clock cap: {cap_s:g} s per ngspice leg, "
           f"{len(DRIVES_DBM) * len(runner.leg_steps())} legs; scratch {work}", flush=True)
     record = measure_cell(args.ngspice, work, cap_s, toolchain, watch=lambda message: print(message, flush=True),

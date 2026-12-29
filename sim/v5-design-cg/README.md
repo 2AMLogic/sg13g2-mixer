@@ -91,8 +91,10 @@ LO cycle, so the spec expects this cell to be reported outside the window.
 ## Wall-clock cap (stated before the first launch)
 
 **20 minutes per `ngspice -b` leg** (`CAP_MINUTES` in `bench.py`; `--cap-minutes`
-overrides it and the record states the value used). Four legs, so one cell is
-bounded by 80 min of simulator time plus readback and evaluation. A leg that
+overrides it). With `--jobs N` the cap of each leg is N times that value,
+because concurrent legs share the host and run slower in wall time. The
+record states the value used. A serial cell is bounded by 80 min of simulator
+time plus readback and evaluation. A leg that
 reaches the cap is killed. Pending legs are skipped. The bench waits for
 legs already running and lists every capped leg in `stopped.capped_legs`.
 Each launched simulator has its own wall time. The record's
