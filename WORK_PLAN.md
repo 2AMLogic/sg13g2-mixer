@@ -3,7 +3,7 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T00:12:11Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T05:48:59Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -20,7 +20,7 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#281**: dc-pvt: collect the corrected 45-point fleet grid for the on-chip bias (follow-up to #273)
+- **#281**: dc-pvt: collect the corrected 45-point fleet grid for the on-chip bias (follow-up to #273) *(held)*
 
 ## Ready
 
@@ -38,7 +38,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#273**: Replace the external 0.63 V tail bias of the mixer core with an on-chip bias circuit
+_None._
 
 ## PRs Awaiting Review
 
@@ -56,12 +56,15 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#273**: Replace the external 0.63 V tail bias of the mixer core with an on-chip bias circuit *(curated)*
+- **#273**: Replace the external 0.63 V tail bias of the mixer core with an on-chip bias circuit *(curated)* *(held)*
+- **#281**: dc-pvt: collect the corrected 45-point fleet grid for the on-chip bias (follow-up to #273) *(curated)* *(held)*
+- **#289**: Arrange a crew-host submission for the mixer corner measurements *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#284**: Use one dictionary for duplicate detection and JSON object construction *(hermit)*
 - **#282**: Render B-P1 pin diagnostics and B-IP3 grid setup inside the V5 deck builder *(hermit)*
+- **#284**: Use one dictionary for duplicate detection and JSON object construction *(hermit)*
+- **#290**: Share the pinned toolchain bootstrap between the two fleet launchers *(hermit)*
 
 ## Epics
 
@@ -75,11 +78,11 @@ _None._
 | Very important | 0 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 1 |
-| Architect / Hermit proposals | 2 |
+| Curated | 3 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
