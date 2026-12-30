@@ -3,7 +3,7 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-28T23:25:02Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T00:12:11Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -20,7 +20,7 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#281**: dc-pvt: collect the corrected 45-point fleet grid for the on-chip bias (follow-up to #273) *(held)*
+- **#281**: dc-pvt: collect the corrected 45-point fleet grid for the on-chip bias (follow-up to #273)
 
 ## Ready
 
@@ -44,7 +44,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#277**: design: on-chip constant-gm bias with a logic enable for the tail and bleed gates (#273)
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -60,6 +60,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
+- **#284**: Use one dictionary for duplicate detection and JSON object construction *(hermit)*
 - **#282**: Render B-P1 pin diagnostics and B-IP3 grid setup inside the V5 deck builder *(hermit)*
 
 ## Epics
@@ -76,9 +77,9 @@ _None._
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 1 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

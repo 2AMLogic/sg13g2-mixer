@@ -8,6 +8,14 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-29
+
+- **PR #277**: design: on-chip constant-gm bias with a logic enable for the tail and bleed gates (#273)
+- **PR #287**: chore(loom): resync installed Loom to v0.20.203
+- **PR #286**: chore(loom): resync installed Loom to v0.20.200
+- **PR #285**: chore(loom): resync installed Loom to v0.20.199
+- **PR #283**: docs: Guide document maintenance update
+
 ### 2026-12-28
 
 - **PR #280**: chore(loom): resync installed Loom to v0.20.196
