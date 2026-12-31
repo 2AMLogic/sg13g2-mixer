@@ -18,12 +18,12 @@ import sys
 
 
 def _no_dup_pairs(pairs):
-    seen = set()
-    for key, _ in pairs:
-        if key in seen:
+    doc = {}
+    for key, value in pairs:
+        if key in doc:
             raise ValueError("duplicate key %r" % key)
-        seen.add(key)
-    return dict(pairs)
+        doc[key] = value
+    return doc
 
 
 def validate(path):
