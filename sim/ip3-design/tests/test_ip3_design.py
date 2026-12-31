@@ -378,6 +378,16 @@ class PreconditionTests(unittest.TestCase):
         for index in (14, 64, 114, 164, 39, 139):
             self.assertNotIn(f"= am[{index}]", deck)
 
+    def test_lo_grid_start_survives_a_leading_post_block_comment(self):
+        post = bench.v5().post_block
+
+        def commented(*args, **kwargs):
+            return "* LO and device reads\n" + post(*args, **kwargs)
+
+        with mock.patch.object(bench.v5(), "post_block", commented):
+            deck = bench.compose_deck(-44.0, runner.DT_S, "samples.txt")
+        self.assertIn("setplot tran1\nlet lin-tstart = 3.2768e-06\n", deck)
+
     def test_deck_carries_the_bench_solver_options_before_temp(self):
         def cards(deck):
             return [line for line in deck.split("\n") if line.startswith(".options")]

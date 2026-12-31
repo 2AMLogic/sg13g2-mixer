@@ -147,10 +147,7 @@ def compose_deck(pin_dbm, dt_s, samples, options=None):
     count = "set numdgt=15\nsetplot tran1\nlet a_raw_points = length(time)\nprint a_raw_points\n"
     # The raw record starts a margin before the grid, and ``linearize`` starts
     # where the transient's saved points do: pin V5's record to the grid.
-    post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt")
-    pin = f"setplot tran1\nlet lin-tstart = {runner.step_plan(dt_s)[2]}\n"
-    assert post.startswith("setplot tran1\n")
-    post = pin + post.removeprefix("setplot tran1\n")
+    post = design.post_block(dt_s, f"{stem}-lo.txt", f"{stem}-isup.txt", set_grid_start=True)
     # ngspice refuses to build the output when MemFree (which leaves out reclaimable
     # cache) is below it, which a shared host trips at the halved refined step.
     return (f"{deck_body(pin_dbm, options)}\n.control\nset no_mem_check\n"
