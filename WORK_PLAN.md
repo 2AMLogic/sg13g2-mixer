@@ -3,7 +3,7 @@
 Generated from GitHub label state by the Guide triage role. Everything between the markers is overwritten.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T05:48:59Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T07:45:24Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -62,9 +62,9 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#282**: Render B-P1 pin diagnostics and B-IP3 grid setup inside the V5 deck builder *(hermit)*
-- **#284**: Use one dictionary for duplicate detection and JSON object construction *(hermit)*
-- **#290**: Share the pinned toolchain bootstrap between the two fleet launchers *(hermit)*
+- **#295**: Reuse the shared ngspice pin reader in DC/PVT staging *(hermit)*
+- **#298**: Use one DC/PVT request writer for ramp fallbacks and follow-ups *(hermit)*
+- **#299**: Reuse the raw deck window count in the KA4 two-step runner *(hermit)*
 
 ## Epics
 

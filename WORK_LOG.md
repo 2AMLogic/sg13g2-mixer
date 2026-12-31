@@ -8,6 +8,17 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
+### 2026-12-31
+
+- **PR #296**: refactor(sim): share the fleet toolchain bootstrap
+- **PR #297**: Use one dictionary for duplicate detection and JSON object construction
+- **PR #293**: Render B-P1 pin reads and B-IP3 grid setup in V5 controls
+- **PR #294**: Drop the unused cap argument from B-IP3 and B-P1 protocol builders
+- **Issue #290** (closed): Share the pinned toolchain bootstrap between the two fleet launchers
+- **Issue #284** (closed): Use one dictionary for duplicate detection and JSON object construction
+- **Issue #282** (closed): Render B-P1 pin diagnostics and B-IP3 grid setup inside the V5 deck builder
+- **Issue #292** (closed): Drop the unused cap_s argument from B-IP3 and B-P1 protocol builders
+
 ### 2026-12-29
 
 - **PR #277**: design: on-chip constant-gm bias with a logic enable for the tail and bleed gates (#273)
