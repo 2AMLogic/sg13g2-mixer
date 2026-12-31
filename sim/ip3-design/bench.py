@@ -350,7 +350,7 @@ def read_levels(legs):
 # --- record --------------------------------------------------------------------
 
 
-def protocol_block(cap_s, levels, steps, options=None):
+def protocol_block(levels, steps, options=None):
     design, k = v5(), ka4()
     return {
         **runner.protocol_common(),
@@ -409,7 +409,7 @@ def base_record(cap_s, levels, toolchain, known_answer, reference, steps, option
         "netlist": toolchain.get("design"),
         "known_answer": known_answer,
         "small_signal_reference": reference,
-        "protocol": protocol_block(cap_s, levels, steps, options),
+        "protocol": protocol_block(levels, steps, options),
         "tolerances": tolerances(),
         "wall_clock_cap_s_per_leg": cap_s,
         "command": "sim/ip3-design/run.sh" + override + (f" --refine {refine}" if refine else ""),
@@ -619,7 +619,7 @@ def sweep_line(setting):
 
 def sweep_record(settings, *, pin, cap_s, toolchain, known_answer, steps, command):
     """The solver-sweep record: the step deltas of each setting, and no IIP3 anywhere."""
-    protocol = protocol_block(cap_s, (pin,), steps)
+    protocol = protocol_block((pin,), steps)
     # Every setting names its own options under "settings"; one value here would read as theirs.
     del protocol["solver_options"]
     failures = [f"{setting['name']}: {line}" for setting in settings for line in setting["failures"]]
