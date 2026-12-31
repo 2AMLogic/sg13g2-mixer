@@ -248,11 +248,13 @@ def extrema_lines(grid, bounds):
                    for quantity, call, vector in extrema_specs())
 
 
-def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
+def post_block(dt_s, lo_samples, isup_samples, lo_read=None, *, set_grid_start=False):
     """Control lines after the shared record: HBT extrema, tail margin, DC current, LO drive.
 
     ``lo_read`` names the bins read on the LO sense node; the default is
     V5's LO bin (``lo_bins``). B-S11 retunes the LO and passes its own.
+    B-IP3 sets ``set_grid_start`` to start the uniform record on the analysis
+    grid when the saved transient includes an earlier margin.
 
     ``tran1`` is the one transient of this deck, and it keeps the simulator's
     own time points: its analysis-window slice (scale bounds) gives the
@@ -264,6 +266,8 @@ def post_block(dt_s, lo_samples, isup_samples, lo_read=None):
     vectors = derived_vectors()
     window = f"[[{tstart},{tstart + n_window * dt_s}]]"
     lines = ["setplot tran1"]
+    if set_grid_start:
+        lines.append(f"let lin-tstart = {tstart}")
     lines.extend(f"let {name} = {expression}" for name, expression in vectors)
     lines.append(extrema_lines("raw", window))
     names = [name for name, _ in vectors] + [f"v({LO_SENSE})"]
@@ -284,8 +288,11 @@ def prelude(node_vectors="all"):
     return f"pre_osdi osdi/psp103.osdi\npre_osdi osdi/r3_cmc.osdi\nsave {node_vectors} {saved}\n"
 
 
-def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_v=EN_V):
-    """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads."""
+def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_v=EN_V, *, extra_reads=""):
+    """The full deck of one leg: DUT fixture, the shared M1 record, the V5 reads.
+
+    ``extra_reads`` appends newline-terminated commands after the V5 reads.
+    """
     stem = samples[:-4] if samples.endswith(".txt") else samples
     control, n_window = runner.record_block(
         dt_s, f"v({IF_SENSE})", f"wrdata {samples} v({IF_SENSE})")
@@ -298,7 +305,8 @@ def compose_deck(dbm, dt_s, samples, lo_samples=None, isup_samples=None, enable_
     probes = [voltage(node) for node in sorted(nodes - {"VSS"})]
     probes.extend([f"v({IF_SENSE})", f"v({LO_SENSE})", "i(vsupply)"])
     setup = prelude(" ".join(probes))
-    return f"{deck_body(dbm, enable_v=enable_v, options=SOLVER_OPTIONS)}\n.control\n{setup}{control}{reads}{post}.endc\n.end\n"
+    return (f"{deck_body(dbm, enable_v=enable_v, options=SOLVER_OPTIONS)}\n.control\n"
+            f"{setup}{control}{reads}{post}{extra_reads}.endc\n.end\n")
 
 
 def run_cell(ngspice, workdir, cap_s, watch=None, enable_v=EN_V, jobs=1, on_interval=None):

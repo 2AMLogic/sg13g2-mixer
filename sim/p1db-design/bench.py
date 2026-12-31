@@ -135,8 +135,7 @@ def if_pin_lines(dt_s):
 
 def design_deck(dbm, dt_s, samples):
     """The V5 leg deck (fixture, record, device reads) plus the IF pin reads."""
-    head, end, tail = v5().compose_deck(dbm, dt_s, samples).rpartition(".endc")
-    return f"{head}{if_pin_lines(dt_s)}{end}{tail}"
+    return v5().compose_deck(dbm, dt_s, samples, extra_reads=if_pin_lines(dt_s))
 
 
 # --- one leg -----------------------------------------------------------------

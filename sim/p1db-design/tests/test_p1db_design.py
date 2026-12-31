@@ -36,6 +36,20 @@ def cubic(a3):
     return measure
 
 
+class DesignDeck(unittest.TestCase):
+    def test_if_pin_reads_stay_in_control_with_endc_in_a_trailing_comment(self):
+        compose = bench.v5().compose_deck
+
+        def commented(*args, **kwargs):
+            return compose(*args, **kwargs).replace("\n.end\n", "\n* After .endc\n.end\n")
+
+        dt = bench.runner.DT_S
+        with mock.patch.object(bench.v5(), "compose_deck", commented):
+            deck = bench.design_deck(bench.REF_DBM, dt, "samples.txt")
+        control = deck.split(".control\n", 1)[1].split(".endc\n", 1)[0]
+        self.assertIn(bench.if_pin_lines(dt), control)
+
+
 class Sweep(unittest.TestCase):
     def test_cubic_recovers_the_closed_form(self):
         for jobs in (1, 8):
