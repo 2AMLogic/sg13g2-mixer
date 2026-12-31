@@ -480,7 +480,7 @@ def v5_reference(netlist=None):
     return {**v5().small_signal_reference(current), "mixer_spice": current}
 
 
-def protocol(cap_s, jobs, stage):
+def protocol(jobs, stage):
     block = {
         **runner.protocol_common(),
         "window": "rectangular (coherent tones)",
@@ -515,7 +515,7 @@ def make_record(stage, ka, design, toolchain, cap_s, jobs, elapsed_s, budget_s=N
         "corner": v5().CORNER if stage == "design" else "nominal behavioural fixtures (no PDK)",
         "toolchain": toolchain,
         "source_commit": os.environ.get("RS_SOURCE_COMMIT") or None,
-        "protocol": protocol(cap_s, jobs, stage),
+        "protocol": protocol(jobs, stage),
         "tolerances_db": {**runner.protocol_tolerances(), "known_answer_p1db": KA_TOL_DB,
                           "reference_checks": REF_MAX_DB},
         "wall_clock_cap_s_per_leg": cap_s,
