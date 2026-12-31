@@ -51,7 +51,7 @@ window, because the switching quad leaves it.
 | R2 (RF match) | [`sim/s11-design/`](sim/s11-design/README.md), [PR #237](https://github.com/2AMLogic/sg13g2-mixer/pull/237), [PR #241](https://github.com/2AMLogic/sg13g2-mixer/pull/241) | S11 of −26.35 to −26.13 dB on the re-sized core (the earlier record predates the re-size). One corner, outside model validity: no row claim. |
 | R10–R12 (isolation) | [`sim/iso-design/`](sim/iso-design/README.md), [PR #250](https://github.com/2AMLogic/sg13g2-mixer/pull/250) | Mismatch-free, one frequency point. R10 and R12 are at the numerical floor, with no isolation figure. R11 failed the step-halving gate (0.1019 dB against 0.1 dB). |
 | R8 (input P1dB) | [`sim/p1db-design/`](sim/p1db-design/README.md), [PR #252](https://github.com/2AMLogic/sg13g2-mixer/pull/252) | Known-answer controls passed. The design run used up its time budget before a crossing: no R8 reading. |
-| R7 (IIP3) | [`sim/ip3-design/`](sim/ip3-design/README.md), [PR #254](https://github.com/2AMLogic/sg13g2-mixer/pull/254), [PR #260](https://github.com/2AMLogic/sg13g2-mixer/pull/260), [PR #279](https://github.com/2AMLogic/sg13g2-mixer/pull/279) | Every record is `gate-failed` on the halved-step gate: no R7 reading. |
+| R7 (IIP3) | [`sim/ip3-design/`](sim/ip3-design/README.md#recorded-runs), [PR #254](https://github.com/2AMLogic/sg13g2-mixer/pull/254), [PR #260](https://github.com/2AMLogic/sg13g2-mixer/pull/260), [PR #279](https://github.com/2AMLogic/sg13g2-mixer/pull/279) | All five full B-IP3 measurement attempts failed the halved-step gate, so R7 has no reading. The other six records are solver diagnostics. |
 
 ## Next
 
@@ -62,11 +62,16 @@ spot-check evidence in [`sim/dc-pvt/`](sim/dc-pvt/README.md#recorded-runs).
 The typical-corner V5 run reads +6.920 dB, below the R5 target of > 10 dB.
 
 *Open:* the corrected 45-point fleet comparison, tracked in
-[#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281) and needed to close [#273](https://github.com/2AMLogic/sg13g2-mixer/issues/273). Its 45-point tables so far
-are historical and belong to the first bias circuit. At this refresh #281
-waits on a crew-host submission, an operator decision in [#289](https://github.com/2AMLogic/sg13g2-mixer/issues/289).
-*Done when:* both circuits have collected grids at all 45 matched corners,
-with the worst-case power compared against R13 and any miss recorded as one.
+[#281](https://github.com/2AMLogic/sg13g2-mixer/issues/281) and needed to close [#273](https://github.com/2AMLogic/sg13g2-mixer/issues/273).
+The [historical 45-point grids](sim/dc-pvt/README.md#earlier-bias-circuit-and-fleet-comparison)
+cover the external 0.63 V control (`fixed`) and the first on-chip bias circuit
+(`bias`), whose EN stayed at 1.80 V across supplies. Both archives lack output
+digests. At this refresh #281 waits on a crew-host submission, an operator
+decision in [#289](https://github.com/2AMLogic/sg13g2-mixer/issues/289).
+*Done when:* collect fleet results for the fixed control and the shipped
+on-chip bias (EN at VDD) at all 45 matched corners, verify the output digests
+against the fleet reports, and compare worst-case power against R13, recording
+any miss.
 
 The records behind the current cell and benches, all **proposed**:
 
