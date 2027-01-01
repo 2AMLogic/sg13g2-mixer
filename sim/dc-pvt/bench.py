@@ -46,10 +46,13 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -642,6 +645,24 @@ def unit_netlist(unit_id):
     return "mixer-nostartup.spice" if unit_id.startswith("sunone_") else "mixer.spice"
 
 
+def verify_request(path, decks, report=None):
+    """Check the full render request, or a run's request for a subset of those decks."""
+    request = load_json(path)
+    rows = request["decks"]
+    ids = {row["id"] for row in rows}
+    if (not ids or len(ids) != len(rows) or not ids.issubset(decks)
+            or (report is None and ids != set(decks))
+            or any(row["deck"] != f"{row['id']}.cir" or row["outputs"] != [f"out/{row['id']}.dat"]
+                   for row in rows)):
+        raise SystemExit(f"{path}: request deck IDs, paths or outputs differ from the rendered stage")
+    if report is not None:
+        env = report["environment"]
+        expected = {"backend": report["backend"], "engine": env["engine"], "engine_version": env["engine_version"]}
+        if (any(str(request[key]) != str(value) for key, value in expected.items() if key in request)
+                or any(unit["id"] not in ids for unit in report["units"])):
+            raise SystemExit(f"{path}: request does not match the reported backend, engine or units")
+
+
 def verify_stage(manifest, stage):
     """Refuse a stage whose files are not the ones a record would name by the manifest's hashes."""
     expected = staged_digests(manifest)
@@ -652,11 +673,7 @@ def verify_stage(manifest, stage):
     decks = manifest.get("deck_sha256")
     if not decks:
         raise SystemExit(f"{stage}: no render-time deck hashes; render a fresh stage")
-    request = load_json(os.path.join(stage, "request.json"))["decks"]
-    if (len(request) != len(decks) or {row["id"] for row in request} != set(decks)
-            or any(row["deck"] != f"{row['id']}.cir" or row["outputs"] != [f"out/{row['id']}.dat"]
-                   for row in request)):
-        raise SystemExit(f"{stage}: request deck IDs, paths or outputs differ from the rendered stage")
+    verify_request(os.path.join(stage, "request.json"), decks)
     for unit, digest in decks.items():
         path = os.path.join(stage, f"{unit}.cir")
         if not os.path.isfile(path) or sha256(path) != digest:
@@ -670,6 +687,14 @@ def verify_stage(manifest, stage):
 
 
 Run = namedtuple("Run", "report outdir name report_sha256")
+
+
+def report_suffix(name):
+    """The shared suffix of report[-TAG].json, request[-TAG].json and out[-TAG]."""
+    match = re.fullmatch(r"report(-.+)?\.json", name)
+    if not match:
+        raise SystemExit(f"no default output directory for {name}: parse requires --outdir")
+    return match.group(1) or ""
 
 
 class RunCollection:
@@ -689,12 +714,7 @@ class RunCollection:
             if len(paths) != len(dirs):
                 raise SystemExit("--outdir must supply one directory per --report path")
         else:
-            dirs = []
-            for path in paths:
-                stem, ext = os.path.splitext(os.path.basename(path))
-                if ext != ".json" or (stem != "report" and not stem.startswith("report-")):
-                    raise SystemExit(f"provide --outdir for report with nonstandard basename: {path}")
-                dirs.append(os.path.join(self.stage, "out" + stem[len("report"):]))
+            dirs = [os.path.join(self.stage, "out" + report_suffix(os.path.basename(path))) for path in paths]
         runs = []
         for path, outdir in zip(paths, dirs):
             name = os.path.basename(path)
@@ -752,7 +772,7 @@ class RunCollection:
             if recorded and digest != recorded:
                 raise SystemExit(f"{run.name}: {unit_id} {output} does not match the digest in its unit.json")
             rows = [[float(token) for token in line.split()] for line in payload.splitlines() if line.strip()]
-        except (OSError, ValueError):
+        except (OSError, ValueError, EOFError, zlib.error):
             return [], None
         if not all(len(row) == columns and all(map(math.isfinite, row)) for row in rows):
             return [], None
@@ -943,12 +963,11 @@ def crosscheck(args):
     return int(bool(missing))
 
 
-def parse(args):
-    stage = args.stage
-    manifest = stage_manifest(args)
+def collect_record(stage, manifest, reports, output_dirs=None):
+    """Derive the record from the staged evidence, both for parse and for archive verification."""
     collection = RunCollection(stage, manifest)
-    runs = collection.load_runs(args.report, backend="batch", version=manifest["engine_version"],
-                                output_dirs=args.outdir)
+    runs = collection.load_runs(reports, backend="batch", version=manifest["engine_version"],
+                                output_dirs=output_dirs)
     report = runs[-1].report
     rows, missing, units = collection.collect(manifest, runs)
     startup = []
@@ -962,7 +981,7 @@ def parse(args):
     fleet = [{"report": run.name, "report_sha256": run.report_sha256,
               "job_id": (run.report["environment"].get("remote") or {}).get("job_id"),
               "status": run.report.get("status"), "units": run.report.get("unit_count")} for run in runs]
-    record = {
+    return {
         "schema": 1, "bench": BENCH, "kind": "simulated", "issue": 273,
         "check": f"DC operating points of the {manifest['dut']} circuit over the PVT corner box (45 points)",
         "row_claim": "none: DC readings over the corner box; no row is claimed met",
@@ -984,12 +1003,18 @@ def parse(args):
         "klt_report_status": report.get("status"), "klt_report_error": report.get("error"),
         "command": manifest["command"], "date": runner.record_date(),
     }
+
+
+def parse(args):
+    manifest = stage_manifest(args)
+    record = collect_record(args.stage, manifest, args.report, args.outdir)
     path = args.record or os.path.join(HERE, "records", f"{datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H%M%S%fZ')}-{BENCH}-{manifest['dut']}.json")
     write_json(path, record)
     print(summary(record))
     print(f"record: {path}")
     comparison = record["crosscheck"] or {}
-    return int(bool(missing or comparison.get("missing_local")) or any(item["started"] is None for item in startup))
+    return int(bool(record["missing_points"] or comparison.get("missing_local"))
+               or any(item["started"] is None for item in record["startup"]))
 
 
 def crosscheck_block(collection, rows, manifest):
@@ -1062,46 +1087,108 @@ def table(record):
 ARCHIVE_GZIP_BYTES = 1 << 20
 
 
-def archive(args):
-    """Copy a record's evidence out of its stage: every deck, the requests and reports, and the
-    collected output and completion file of each unit the record read.
+def archive_name(name):
+    """Record and manifest names must each be a single path component."""
+    if not isinstance(name, str) or name in ("", ".", "..") or any(c in name for c in "/\\,\0"):
+        raise SystemExit(f"invalid archive name: {name!r}")
+    return name
 
-    The pinned models, the OSDI binaries and the circuit are not copied: the manifest's hashes
-    re-stage them. An output larger than ``ARCHIVE_GZIP_BYTES`` is kept as ``<name>.dat.gz``;
-    ``parse`` reads either form and digests the decompressed bytes.
-    """
-    record = load_json(args.record)
-    manifest = stage_manifest(args)
-    stage, dest = args.stage, args.dest
-    if os.path.exists(dest):
+
+def copy_run(stage, dest, name, decks):
+    """Copy the named report and its matching request. Return the paired output directory."""
+    suffix = report_suffix(name)
+    request = f"request{suffix}.json"
+    shutil.copyfile(stage / name, dest / name)
+    shutil.copyfile(stage / request, dest / request)
+    report = load_json(dest / name)
+    verify_request(dest / request, decks, report)
+    if name == "report-crosscheck.json":
+        raw = report.get("local_collection")
+        if raw:
+            original = "klt-crosscheck.json"
+            shutil.copyfile(stage / original, dest / original)
+            if raw["raw_report"] != original or raw["sha256"] != sha256(dest / original):
+                raise SystemExit(f"{original} does not match {name}")
+        if (stage / "crosscheck.json").is_file():
+            shutil.copyfile(stage / "crosscheck.json", dest / "crosscheck.json")
+    return "out" + suffix
+
+
+def copy_evidence(stage, dest, manifest, record):
+    """Copy only the selected output for each reading, preserving the run that supplied it."""
+    decks = manifest["deck_sha256"]
+    for unit in decks:
+        archive_name(unit)
+    collection = RunCollection(stage, manifest)
+    reports = [archive_name(job["report"]) for job in record["environment"]["fleet_jobs"]]
+    if not reports or len(set(reports)) != len(reports) or "report-crosscheck.json" in reports:
+        raise SystemExit("expected distinct fleet reports and a separate local cross-check")
+    shutil.copyfile(stage / "manifest.json", dest / "manifest.json")
+    if "report.json" not in reports:
+        shutil.copyfile(stage / "request.json", dest / "request.json")
+    if manifest["startup_control"]:
+        shutil.copyfile(stage / "mixer-nostartup.spice", dest / "mixer-nostartup.spice")
+    for unit in decks:
+        shutil.copyfile(stage / f"{unit}.cir", dest / f"{unit}.cir")
+    outputs = {name: copy_run(stage, dest, name, decks) for name in reports}
+    entries = [*record["points"], record["disabled"] or {}, *record["startup"]]
+    fleet = [entry["source"] for entry in entries if entry.get("source")]
+    local = []
+    if record["crosscheck"] is not None:
+        name = "report-crosscheck.json"
+        outputs[name] = copy_run(stage, dest, name, decks)
+        local = [entry["local_source"] for entry in record["crosscheck"]["points"]]
+    for source in fleet + local:
+        name = archive_name(source["report"])
+        unit = archive_name(source["unit"])
+        if name not in outputs or unit not in decks:
+            raise SystemExit(f"unresolved reading: {name}, {unit}")
+        directory = Path(outputs[name], unit)
+        (dest / directory / "out").mkdir(parents=True)
+        completion = directory / "unit.json"
+        if (stage / completion).is_file():
+            shutil.copyfile(stage / completion, dest / completion)
+        path = directory / "out" / f"{unit}.dat"
+        payload = collection.read_output(str(stage / path), name)
+        if hashlib.sha256(payload).hexdigest() != source["output_sha256"]:
+            raise SystemExit(f"{name}: {path} does not match the record's output_sha256")
+        if len(payload) > ARCHIVE_GZIP_BYTES:
+            with gzip.GzipFile(filename=dest / (str(path) + ".gz"), mode="wb", mtime=0) as zipped:
+                zipped.write(payload)
+        else:
+            (dest / path).write_bytes(payload)
+    return reports, len(fleet), len(local)
+
+
+def archive(args):
+    """Publish a write-once archive only if the copied evidence reproduces the record."""
+    stage, dest = Path(args.stage).resolve(), Path(args.dest)
+    if os.path.lexists(dest):
         raise SystemExit(f"{dest} exists: an evidence directory is written once")
-    os.makedirs(dest)
-    reports = [job["report"] for job in record["environment"]["fleet_jobs"]]
-    for name in ("manifest.json", "request.json", "mixer-nostartup.spice", "request-crosscheck.json",
-                 "report-crosscheck.json", "klt-crosscheck.json", "crosscheck.json", *reports):
-        if os.path.isfile(os.path.join(stage, name)):
-            shutil.copyfile(os.path.join(stage, name), os.path.join(dest, name))
-    for unit in manifest["deck_sha256"]:
-        shutil.copyfile(os.path.join(stage, f"{unit}.cir"), os.path.join(dest, f"{unit}.cir"))
-    read = {entry["source"]["unit"] for entry in [*record["points"], record.get("disabled") or {},
-                                                  *record["startup"]] if entry.get("source")}
-    local = {entry["local_source"]["unit"] for entry in (record.get("crosscheck") or {}).get("points", [])}
-    for outdir, units in (("out", read), ("out-crosscheck", local)):
-        for unit in sorted(units):
-            target = os.path.join(dest, outdir, unit)
-            os.makedirs(os.path.join(target, "out"))
-            completion = os.path.join(stage, outdir, unit, "unit.json")
-            if os.path.isfile(completion):
-                shutil.copyfile(completion, os.path.join(target, "unit.json"))
-            src = os.path.join(stage, outdir, unit, "out", f"{unit}.dat")
-            dst = os.path.join(target, "out", f"{unit}.dat")
-            if os.path.getsize(src) > ARCHIVE_GZIP_BYTES:
-                with open(src, "rb") as fh, open(dst + ".gz", "wb") as out, \
-                        gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as zipped:
-                    zipped.write(fh.read())
-            else:
-                shutil.copyfile(src, dst)
-    print(f"archived {len(read)} fleet and {len(local)} local units into {dest}")
+    try:
+        record = load_json(args.record)
+        manifest = stage_manifest(args)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            draft = Path(tmp) / "evidence"
+            draft.mkdir()
+            reports, fleet, local = copy_evidence(stage, draft, manifest, record)
+            # Re-stage only the dependencies a reader supplies. Replay everything else
+            # from the archive, including the stripped control and any gzipped traces.
+            inputs = ("mixer.spice", "models", "osdi")
+            for name in inputs:
+                (draft / name).symlink_to(stage / name)
+            paths = ",".join(str(draft / name) for name in reports)
+            replay = collect_record(draft, load_json(draft / "manifest.json"), paths)
+            replay["date"] = record["date"]  # parse stamps the day it runs
+            if replay != record:
+                raise SystemExit(f"{args.record}: archived evidence does not reproduce the record")
+            for name in inputs:
+                (draft / name).unlink()
+            draft.rename(dest)
+    except (OSError, ValueError, KeyError, EOFError, zlib.error) as exc:
+        raise SystemExit(f"cannot archive {args.record}: {exc}") from exc
+    print(f"archived {fleet} fleet and {local} local units into {dest}")
     return 0
 
 

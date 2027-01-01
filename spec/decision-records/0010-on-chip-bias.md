@@ -15,7 +15,7 @@ cite it as "record 0009" or `0009-on-chip-bias.md`.
   recorded here"). The topology, the RF and LO interfaces and the sizing of
   record 0007 are unchanged.
 
-The DC tables and start-up comparison below document the original fleet
+The historical DC tables and start-up comparison document the original fleet
 collection. In that collection the bias DC decks drove `EN` at 1.80 V
 across the box, and the parser could read the local rerun in place of
 fleet output. The corrected collection of the revised netlist with `EN`
@@ -130,8 +130,8 @@ validated bias configuration.
 
 Simulated on the fleet's ngspice 47 with the pinned models and OSDI
 binaries, `EN` at each corner's VDD, the LO common mode at VDD − 0.06 V
-and the fixed control driven at 0.63 V; every unit report-bound by deck,
-include and output digests. Both grids have exactly 45 points, none
+and the fixed control driven at 0.63 V. Each selected reading matches its
+report's deck, include and output digests. Both grids have exactly 45 points, none
 missing. [Bias record](../../sim/dc-pvt/records/2027-01-01T181600295720Z-dc-pvt-bias.json) ·
 [Fixed record](../../sim/dc-pvt/records/2027-01-01T181254380362Z-dc-pvt-fixed.json) ·
 [Tables and method per row](../../sim/dc-pvt/README.md#corrected-45-point-grids)
@@ -149,33 +149,60 @@ fast/hot/1.98 V points were re-run on the pinned ngspice 46 through the
 same decks: byte-identical output at all six points (three per circuit),
 every tail and bleed difference 0.0 %.
 
-**Bias against the fixed control at matched corners**, `EN` driver
-included. Supply current rises at 24 points and falls at 21: largest
-increase +3.021 mA at `sf_-040c_1980mv` (4.971 → 7.993 mA), largest
-decrease −1.524 mA at `fs_-040c_1620mv` (5.785 → 4.261 mA). Total power:
-largest increase +6.060 mW at `sf_-040c_1980mv` (9.84 → 15.90 mW), largest
-decrease −2.417 mW at `fs_-040c_1620mv` (9.37 → 6.95 mW). The tail ratio
-bias/fixed spans 0.65× (`fs_125c_1620mv`) to 1.67× (`ss_-040c_1980mv`).
+**Bias minus fixed at matched corners.** VDD current alone increases by
+0.225 mA at nominal, with extremes of +3.021 mA at `sf_-040c_1980mv` and
+−1.524 mA at `fs_-040c_1620mv`. Including each circuit's input driver gives
++0.260 mA at nominal, +3.060 mA and −1.492 mA at the same extremes.
+Both current measures rise at 24 points and fall at 21. The bias circuit's
+`EN` driver supplies 28.29–43.46 µA (45.83–86.05 µW) over the grid.
+The tail current ratio (bias/fixed) spans 0.65× (`fs_125c_1620mv`) to
+1.67× (`ss_-040c_1980mv`).
 
-At fixed conditions: tail current at 1.80 V, typical, over −40/27/125 °C:
-5.02/4.73/4.28 mA (fixed, 1.17×) against 5.31/4.74/4.09 mA (biased, 1.30×);
-at 1.80 V, 27 °C, over ss/tt/ff/sf/fs: 3.47/4.73/6.15/4.08/5.40 mA (fixed,
-1.77×) against 3.97/4.74/5.61/4.75/4.74 mA (biased, 1.41×). Bleed current
-per source at 27 °C, typical, over 1.62/1.80/1.98 V: 1.47/2.07/2.45 mA
-(fixed, 1.67×) against 1.56/2.06/2.60 mA (biased, 1.67×). Over the box the
-tail spans 3.36× against the control's 2.24× and each bleed 2.59× against
-3.03×: the reference's law (∝ 1/µ, so rising with temperature) now sets
-the temperature axis, and its mirror's channel-length modulation the supply
-axis — at 27 °C, typical, the bleed `Vsg` (`VDD − pg`) reads 0.915/0.996/1.075 V
-at 1.62/1.80/1.98 V, a 160 mV swing where the original bias circuit moved 36 mV.
-The result is reported as it came out.
+**Temperature.** An ideal beta multiplier with fixed resistance and equal
+branch currents predicts a reference current proportional to 1/µ, rising
+as mobility falls. In the simulated cell at TT and 1.80 V, the two NMOS
+branch currents move in opposite directions. From −40 through 27 to 125 °C,
+`Xbn1` falls from 56.01 through 50.11 to 43.20 µA, while `Xbn2` rises from
+47.72 through 49.00 to 50.94 µA. The tail follows the direction of
+diode-connected `Xbn1`, falling from 5.311 through 4.736 to 4.094 mA
+(1.30× range). The fixed tail reads 5.02/4.73/4.28 mA (1.17×).
+
+**Process and supply.** At 1.80 V and 27 °C across ss/tt/ff/sf/fs, tail
+current reads 3.47/4.73/6.15/4.08/5.40 mA (fixed, 1.77×) and
+3.97/4.74/5.61/4.75/4.74 mA (biased, 1.41×). At TT and 27 °C across
+1.62/1.80/1.98 V, each bleed reads 1.47/2.07/2.45 mA (fixed, 1.67×)
+and 1.56/2.06/2.60 mA (biased, 1.67×). The revised bleed `Vsg` (`VDD − pg`)
+reads 0.915/0.996/1.075 V, a 160 mV swing compared with 36 mV in the
+original bias circuit. Across the box the tail spans 3.36× (fixed 2.24×)
+and each bleed 2.59× (fixed 3.03×).
 
 ### Power against R13 (corrected grid)
 
-R13 target: whole-block DC power < 10 mW at the typical corner, < 20 mW fallback; the LO source is excluded and the cell has no LO buffer yet, so this is the core plus its bias and the `EN` driver's contribution.
-- **Total at the typical corner:** 5.447 mA from VDD and 35.25 µA from the `EN` driver, **9.869 mW** (fixed control: 5.223 mA, 9.401 mW) — under the 10 mW target by 0.131 mW.
-- **Worst case over the grid:** 18.49 mW at `ff_-040c_1980mv` (9.294 mA). The fixed control's worst is 15.25 mW at the same corner. 20 of the 45 biased points read 10 mW or more (`tt_-040c_1800mv`, `tt_-040c_1980mv`, `tt_027c_1980mv`, `tt_125c_1980mv`, `ss_-040c_1980mv`, `ss_027c_1980mv`, `ss_125c_1980mv`, `ff_-040c_1800mv`, `ff_-040c_1980mv`, `ff_027c_1980mv`, `ff_125c_1980mv`, `sf_-040c_1800mv`, `sf_-040c_1980mv`, `sf_027c_1980mv`, `sf_125c_1980mv`, `fs_-040c_1800mv`, `fs_-040c_1980mv`, `fs_027c_1980mv`, `fs_125c_1980mv`) — **a miss against the R13 target at those points, recorded as a miss**; all are under the 20 mW fallback, with 1.51 mW of room at the worst. The fixed control misses at 15 points, worst 15.25 mW.
-- **Largest same-corner increase over the control:** +3.021 mA (+6.060 mW) at `sf_-040c_1980mv`; the largest decrease is −1.524 mA (−2.417 mW) at `fs_-040c_1620mv`.
+[R13](../target-spec.md#target-table) requires whole-block DC power averaged
+over the B-CG transient analysis window across the PVT box. It includes
+bias and the LO buffer and excludes the LO source. This cell has no LO
+buffer yet. The grid compares operating-point power, including the input
+driver at its own voltage, with the 10 mW target and 20 mW fallback.
+It makes no R13 compliance claim.
+
+At nominal the bias circuit draws 5.447 mA from VDD and 35.25 µA from
+`EN`, totaling **9.869 mW**. The fixed control draws 5.223 mA from VDD
+and consumes 9.401 mW. Total power increases by 0.468 mW at nominal.
+The largest increase is +6.060 mW at `sf_-040c_1980mv` (9.84 → 15.90 mW)
+and the largest decrease is −2.417 mW at `fs_-040c_1620mv` (9.37 → 6.95 mW).
+
+Both circuits peak at `ff_-040c_1980mv`, at **18.49 mW** for bias
+(9.294 mA from VDD) and **15.25 mW** for fixed. All points are below
+20 mW. The fixed control misses the 10 mW target at 15 points in this DC
+comparison. The bias circuit misses it at these **20 points**.
+
+| MOS set | Corners at or above 10 mW |
+|---|---|
+| tt | `tt_-040c_1800mv`, `tt_-040c_1980mv`, `tt_027c_1980mv`, `tt_125c_1980mv` |
+| ss | `ss_-040c_1980mv`, `ss_027c_1980mv`, `ss_125c_1980mv` |
+| ff | `ff_-040c_1800mv`, `ff_-040c_1980mv`, `ff_027c_1800mv` (11.611 mW), `ff_027c_1980mv`, `ff_125c_1980mv` |
+| sf | `sf_-040c_1800mv`, `sf_-040c_1980mv`, `sf_027c_1980mv`, `sf_125c_1980mv` |
+| fs | `fs_-040c_1800mv`, `fs_-040c_1980mv`, `fs_027c_1980mv`, `fs_125c_1980mv` |
 
 ### Disabled state (corrected grid)
 
@@ -327,7 +354,8 @@ transconductance per leg falls from 102.5 to 83.7 mS.
 
 ### Power against R13 (historical grid, `EN` at 1.80 V)
 
-R13 target: whole-block DC power < 10 mW at the typical corner, < 20 mW fallback; the LO source is excluded and the cell has no LO buffer yet, so this is the core plus its bias.
+The historical grid also compares operating-point power with the R13
+thresholds. It covers the core and its bias, with no LO buffer or LO source.
 - **Added supply current** at the typical corner: 0.082 mA (0.148 mW), net. The bias itself draws 0.1010 mA — the two reference branches (2 × 49.8 µA) and the start-up pull-up (about 1.5 µA) — offset by the 0.4–0.6 % by which the tail current sits under record 0007's (the bleed current returns to VDD through the tail, so it does not add to the supply).
 - **Largest same-corner increase in the archived grids:** +2.670 mA
   (+5.287 mW) at `sf_125c_1980mv` (4.444 → 7.114 mA).
@@ -419,10 +447,12 @@ identify deck hashes but carry null output hashes.
 The corrected collection (2027-01-01) ran the same way on the fleet's
 ngspice 47 with runner klt 0.10.9: `klt-sim-f19cc3c531e1` (fixed, 91
 units) and `klt-sim-4d62af530628` (bias, 97 units), each one job, every
-unit under 1.6 s. Each report row carries the deck, the included circuit,
-models and OSDI binaries, and the output by SHA-256; the parser pairs
-each report with its own output directory and refuses a row without an
-output digest. Independent ngspice 46 reruns cover the three specified
+unit under 1.6 s. The parser pairs each report with its own output directory.
+For every selected reading it checks SHA-256 digests of the deck, included
+circuit, models, OSDI binaries and output. The fixed Newton runs at
+`ss_027c_1800mv` and `ff_-040c_1980mv` produced no output and have null
+output digests. Their selected supply ramps both have valid output digests.
+Independent ngspice 46 reruns cover the three specified
 points per circuit through the same decks and read byte-identical output.
 See the [DC bench records](../../sim/dc-pvt/README.md#corrected-45-point-grids).
 

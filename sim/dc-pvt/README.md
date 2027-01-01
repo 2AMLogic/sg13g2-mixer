@@ -60,7 +60,7 @@ under its point ID. Submission, follow-ups and collection check this mapping,
 the circuit and all pinned dependencies. Re-render a legacy stage to obtain
 the mapping. Follow-ups select the original, verified decks.
 
-Each successful unit needs a report-bound output digest and the exact included
+Each selected reading needs a report-bound output digest and the exact included
 circuit, model and OSDI hashes. When KLT provides a completion file, its engine,
 deck, result and output digest must agree with the report and the collected
 bytes. Older local KLT versions put the digest only in `unit.json`. The local
@@ -104,7 +104,7 @@ batch fleet, never in a local loop. The pinned model libraries
 (`sim/pdk-artifact.json`, mixer profile) and the pinned OSDI binaries
 (`sim/toolchain.json`) are copied beside the decks and shipped with them, so
 the models the fleet runs are the pinned bytes; their sha256 are in the
-record's `pins`. `sim/dc-pvt/run.sh` chains the three steps:
+record's `pins`. Run these commands from the repository root.
 
 ```bash
 export PDK_ROOT=…            # ihp-sg13g2 at the pinned commit; .tools/mixer-osdi/ built (design/README.md)
@@ -113,9 +113,10 @@ sim/dc-pvt/run.sh run .tools/dc-pvt-bias
 NGSPICE="$PWD/.tools/ngspice-46/bin/ngspice" \
   python3 -I sim/dc-pvt/bench.py crosscheck --dut bias --stage .tools/dc-pvt-bias
 sim/dc-pvt/run.sh parse bias .tools/dc-pvt-bias
+# Set record to the path printed by parse.
 sim/dc-pvt/run.sh archive bias .tools/dc-pvt-bias \
-  sim/dc-pvt/records/<record>.json sim/dc-pvt/records/<record>
-sim/dc-pvt/run.sh table sim/dc-pvt/records/<record>.json
+  "$record" "${record%.json}"
+sim/dc-pvt/run.sh table "$record"
 ```
 
 By default parsing pairs `report.json` with `out/` and each
@@ -130,13 +131,21 @@ The record identifies the report and output by hash. Collection requires a match
 its own output directory and its own files. Byte-identical readings from
 independent runs are valid.
 
-`archive` copies what a record names into `records/<record>/`: every deck,
-the requests and reports, and the collected output and `unit.json` of each
-unit the record read. The pinned models, OSDI binaries and the circuit are
-not copied; re-stage them from the manifest's hashes and `parse` reproduces
-the record from the archive. An output larger than 1 MiB (a supply-ramp
-trace) is kept as `<name>.dat.gz`; `parse` reads either form and digests
-the decompressed bytes.
+`archive` expects the standard names in the stage. Each `report-TAG.json`
+needs its own `request-TAG.json` and selected readings under `out-TAG/`.
+If you used custom paths with `parse`, stage the files under these names
+before archiving. Keep the report basenames recorded by `parse`.
+The archive includes every deck, the bias control `mixer-nostartup.spice`
+when applicable, each request and report, and the selected outputs with
+their `unit.json` files when available. Outputs over 1 MiB are stored as
+`<name>.dat.gz`. The parser hashes the decompressed bytes.
+
+Before publishing the directory, `archive` replays it with the stage's
+`mixer.spice`, `models/` and `osdi/`. Those three inputs stay outside the
+archive. Missing files, unresolved mappings or differences from the record
+other than the collection date stop publication. To replay, restore those
+inputs from a matching render in a scratch copy and pass the reports to
+`parse` in the order listed in `environment.fleet_jobs`.
 
 **Engine.** `sim/toolchain.json` pins ngspice 46; the fleet's `ihp-sg13g2`
 image publishes ngspice **47**, and a request pinned to 46 is refused before
@@ -180,9 +189,10 @@ waits of 29 s and 166 s. Every unit passed in under 1.6 s, including the
 supply-ramp and start-up decks the first jobs had lost to the 120 s
 timeout: those decks began with an `op` of the all-zero or disabled state,
 which the fleet's engine does not give up on; the rendered decks run no
-`op`. Every report row carries `deck_sha256`, `include_sha256` (the
-circuit, the models and the OSDI binaries by digest) and a non-null
-`output_sha256`, so each collected output is bound to its report. The bias
+`op`. Every **selected reading** has a matching `deck_sha256`,
+`include_sha256` (circuit, models and OSDI binaries) and non-null
+`output_sha256`. Two fixed-circuit Newton runs wrote no output and have
+null output digests. Both selected ramps have valid digests. The bias
 decks drive `EN` to the corner's VDD (1.62, 1.80, 1.98 V) in the
 operating-point and ramp decks; the fixed decks drive 0.63 V; both use the
 LO common mode VDD − 0.06 V.
@@ -194,10 +204,16 @@ evidence directory holds the decks, manifest, request, fleet report, the
 collected output bytes and `unit.json` of every unit read, and the
 pinned-engine cross-check (`request-crosscheck.json`,
 `report-crosscheck.json`, `klt-crosscheck.json`, outputs and `unit.json`).
-`python3 -I sim/dc-pvt/bench.py parse --dut <dut> --stage records/<record>
---report records/<record>/report.json` reproduces a record once
-`mixer.spice`, `models/` and `osdi/` are re-staged from the manifest's
-hashes.
+For example, to replay the bias archive with the pinned inputs set up
+as above, use fresh scratch directories and run the following commands.
+
+```bash
+archive=sim/dc-pvt/records/2027-01-01T181600295720Z-dc-pvt-bias
+sim/dc-pvt/run.sh render bias .tools/bias-inputs --engine-version 47
+cp -R "$archive" .tools/bias-replay
+cp -R .tools/bias-inputs/{mixer.spice,models,osdi} .tools/bias-replay/
+sim/dc-pvt/run.sh parse bias .tools/bias-replay --record .tools/bias-replay.json
+```
 
 **Fleet versus pinned engine.** `crosscheck` re-ran typical/27 °C/1.80 V,
 slow/−40 °C/1.62 V and fast/125 °C/1.98 V on the pinned ngspice 46 through
@@ -234,18 +250,23 @@ all outside model validity on the switching quad; largest `Vce` 0.797 V);
 6 points fail a DC check (tail headroom at 4, both bleed devices at 2); all
 45 Newton `op`s converged, so no ramp was read; nominal 4.736 mA tail,
 2.061 mA per bleed, 5.447 mA from VDD plus 35.25 µA from the `EN` driver,
-9.869 mW; largest power 18.49 mW at `ff_-040c_1980mv` (9.294 mA); 20 points
-at or above 10 mW — a miss against the R13 target at those points — none at
-20 mW. The `EN` driver adds 29–42 µA (47–84 µW) to the total, included in
-every power figure above.
+9.869 mW. Power peaks at 18.49 mW at `ff_-040c_1980mv` (9.294 mA from VDD).
+The 20 points at or above 10 mW miss the R13 target in this DC comparison.
+All are under 20 mW. [R13](../../spec/target-spec.md#target-table) calls
+for whole-block transient averages across the PVT box. These operating
+points make no spec-row claim.
 
-**Bias minus fixed at matched corners (signed, `EN` driver included).**
-Supply current rises at 24 points and falls at 21. The largest increase is
-+3.021 mA at `sf_-040c_1980mv` (4.971 → 7.993 mA); the largest decrease is
-−1.524 mA at `fs_-040c_1620mv` (5.785 → 4.261 mA). Total power: the largest
-increase is +6.060 mW at `sf_-040c_1980mv` (9.84 → 15.90 mW); the largest
-decrease is −2.417 mW at `fs_-040c_1620mv` (9.37 → 6.95 mW). At the typical
-corner the bias adds 0.260 mA and 0.468 mW.
+**Bias minus fixed at matched corners.** In both grids `I_supply` is VDD
+current alone. Total current adds the input driver current. Power includes
+each source at its own voltage. The bias circuit's `EN` driver supplies
+28.29–43.46 µA (45.83–86.05 µW). Both current measures rise at 24 corners
+and fall at 21. Differences use the unrounded readings.
+
+| Corner | VDD current change | Total current change | Total power change |
+|---|---:|---:|---:|
+| Nominal `tt_027c_1800mv` | +0.225 mA | +0.260 mA | +0.468 mW |
+| Largest increase `sf_-040c_1980mv` | +3.021 mA | +3.060 mA | +6.060 mW |
+| Largest decrease `fs_-040c_1620mv` | −1.524 mA | −1.492 mA | −2.417 mW |
 
 **Disabled point** (bias, `EN` at 0 V, typical corner): tail 51.14 nA, each
 bleed 0.139 nA, VDD 1.0263 mA (1.847 mW); `ng_tail` at 8.29 mV, `pg` at
