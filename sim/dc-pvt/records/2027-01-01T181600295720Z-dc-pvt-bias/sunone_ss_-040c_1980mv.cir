@@ -1,0 +1,29 @@
+* SG13G2 mixer start-up: sunone_ss_-040c_1980mv (simulated; bias circuit without its start-up path)
+* mos_ss / hbt_wcs / res_wcs / cap_wcs, -40 C, VDD 1.98 V; EN steps 0 V -> VDD at 2 us from the disabled state (uic: every node at zero, the sources at their value)
+.lib models/cornerHBT.lib hbt_wcs
+.lib models/cornerMOSlv.lib mos_ss
+.lib models/cornerRES.lib res_wcs
+.lib models/cornerCAP.lib cap_wcs
+.include mixer-nostartup.spice
+.temp -40
+Vsupply VDD 0 1.98
+Venable EN 0 PWL(0 0 2e-06 0 2.002e-06 1.98)
+Rsource RF 0 50
+Vlo locm 0 1.92
+Rlo_p locm LO_P 50
+Rlo_n locm LO_N 50
+Rload IF_P IF_N 1k
+Cload IF_P IF_N 2p
+Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer
+.control
+pre_osdi osdi/psp103.osdi
+pre_osdi osdi/r3_cmc.osdi
+set wr_singlescale
+set numdgt=12
+tran 5e-09 1.2e-05 uic
+let isupply = -i(vsupply)
+let ienable = -i(venable)
+wrdata out/sunone_ss_-040c_1980mv.dat v(xdut.ng_tail) v(xdut.pg) v(xdut.tail) v(IF_P) v(IF_N) isupply
+quit
+.endc
+.end

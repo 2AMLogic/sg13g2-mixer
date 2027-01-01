@@ -7,6 +7,7 @@
 #   render   DUT  write the decks, the pinned models and OSDI beside them, the request
 #   run      STAGE  check the staged circuit and pins, submit the request and wait (batch backend, capacity wait 600 s)
 #   parse    DUT STAGE  write records/<UTC>-dc-pvt-<dut>.json and print the summary
+#   archive  DUT STAGE RECORD DEST  copy the record's evidence (decks, reports, collected outputs) into DEST
 #   table    RECORD  the 45-point Markdown table of an evidence record
 # Standard library only. klt sim's `decks[]` contract: 2AMLogic/klayout-tools docs/cli/sim.md.
 #   PDK_ROOT  directory containing ihp-sg13g2/ at the pinned commit (required)
@@ -18,6 +19,7 @@ case "${1:-}" in
   render) python3 -I "$here/bench.py" render --dut "$2" --stage "$3" "${@:4}" ;;
   run)    python3 -I "$here/bench.py" verify --stage "$2" && (cd "$2" && klt sim request.json -o out --backend batch --wait-for-capacity 600 --format json > report.json) ;;
   parse)  python3 -I "$here/bench.py" parse --dut "$2" --stage "$3" --report "$3/report.json" "${@:4}" ;;
+  archive) python3 -I "$here/bench.py" archive --dut "$2" --stage "$3" --record "$4" --dest "$5" ;;
   table)  python3 -I "$here/bench.py" table "$2" ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac

@@ -66,6 +66,13 @@ class GridTests(unittest.TestCase):
 
 
 class DeckTests(unittest.TestCase):
+    def test_archived_bias_grids_include_their_own_startup_control(self):
+        for manifest in (SIM / "dc-pvt/records").glob("*-dc-pvt-bias/manifest.json"):
+            with self.subTest(archive=manifest.parent.name):
+                control = manifest.parent / "mixer-nostartup.spice"
+                expected = bench.load_json(manifest)["startup_control"]["sha256"]
+                self.assertEqual("sha256:" + bench.sha256(control), expected)
+
     def test_the_fixed_deck_drives_the_external_bias_and_the_old_port_order(self):
         design = bench.dut("fixed")
         deck, unit = bench.op_deck(bench.Point("ss", -40, 1.62), design)
@@ -257,7 +264,7 @@ class RecordTests(unittest.TestCase):
                              for _ in range(45)]}
         rows = bench.table(record).splitlines()
         self.assertEqual(len(rows), 47)
-        self.assertIn("| tt | 27 | 1.80 | 1.000 | 2.060 | 2.060 | -200 (bias_p1) | 5.300 | 9.54 | outside model validity |", rows[2])
+        self.assertIn("| tt | 27 | 1.80 | 1.000 | 2.060 | 2.060 | -200 (bias_p1) | 5.300 | 9.54 | outside model validity | — | op |", rows[2])
         json.dumps(record, allow_nan=False)
 
 
@@ -391,6 +398,135 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "reuses an output"):
             bench.main(args)
         self.assertFalse(output.exists())
+
+    def test_an_archived_gzipped_output_reads_like_the_plain_bytes(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        plain = self.stage / "out" / self.pid / "out" / f"{self.pid}.dat"
+        rows, _, _ = self.collect(self.report("", [unit]))
+        self.assertEqual(rows[self.pid]["source"]["output_sha256"], bench.hashlib.sha256(plain.read_bytes()).hexdigest())
+        plain.write_bytes(bench.gzip.compress(plain.read_bytes(), mtime=0))
+        plain.rename(plain.with_name(plain.name + ".gz"))
+        rows, missing, _ = self.collect(self.report("", [unit]))
+        self.assertEqual(missing, [])
+        self.assertEqual(rows[self.pid]["tail"]["id_a"], self.values["id_tail"])
+        self.assertEqual(rows[self.pid]["source"]["output_sha256"], unit["output_sha256"][f"out/{self.pid}.dat"])
+
+    def test_an_archive_reproduces_its_record_once_the_circuit_is_restaged(self):
+        grid = self.report("", [self.run_output("", self.pid, [self.data(1)])])
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1, id_tail=0.009)])], "46", "local")
+        request = json.loads((self.stage / "request.json").read_text())
+        (self.stage / "request-crosscheck.json").write_text(json.dumps(
+            {"backend": "local", "engine_version": "46", "decks": request["decks"][:1]}))
+        record = self.stage / "record.json"
+        evidence = self.stage / "evidence"
+        again = self.stage / "again.json"
+        commands = [["parse", "--dut", "bias", "--stage", str(self.stage), "--report", grid, "--record", str(record)],
+                    ["archive", "--dut", "bias", "--stage", str(self.stage), "--record", str(record), "--dest", str(evidence)]]
+        with mock.patch.object(bench, "ARCHIVE_GZIP_BYTES", 10), contextlib.redirect_stdout(io.StringIO()):
+            for command in commands:
+                self.assertEqual(bench.main(command), 0)
+        self.assertFalse((evidence / "out" / self.pid / "out" / f"{self.pid}.dat").exists())
+        self.assertTrue((evidence / "out" / self.pid / "out" / f"{self.pid}.dat.gz").is_file())
+        self.assertTrue((evidence / "request-crosscheck.json").is_file())
+        self.assertFalse((evidence / "out" / self.ramp).exists())
+        self.assertEqual(sorted(p.name for p in evidence.glob("*.cir")), sorted(f"{u}.cir" for u in self.manifest["deck_sha256"]))
+        bench.shutil.copyfile(self.stage / "mixer.spice", evidence / "mixer.spice")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bench.main(["parse", "--dut", "bias", "--stage", str(evidence),
+                                         "--report", str(evidence / "report.json"), "--record", str(again)]), 0)
+        original, copied = json.loads(record.read_text()), json.loads(again.read_text())
+        self.assertEqual(copied["points"], original["points"])
+        self.assertEqual(copied["crosscheck"]["points"], original["crosscheck"]["points"])
+        with self.assertRaisesRegex(SystemExit, "written once"):
+            bench.main(commands[1])
+
+    def retry_record(self):
+        first = self.report("", [self.run_output("", self.pid, [self.data(1, id_tail=0.0047)])])
+        retry = self.report("-retry", [self.run_output("-retry", self.pid, [self.data(1, id_tail=0.0048)])])
+        unit = bench.load_json(retry)["units"][0]
+        completion = {"key": {"engine": "ngspice", "engine_version": "47", "deck_sha256": unit["deck_sha256"]},
+                      "result": unit, "output_sha256": unit["output_sha256"]}
+        (self.stage / "out-retry" / self.pid / "unit.json").write_text(json.dumps(completion))
+        self.record = self.stage / "retry.json"
+        self.evidence = self.stage / "evidence"
+        with contextlib.redirect_stdout(io.StringIO()):
+            bench.main(["followup", "--dut", "bias", "--stage", str(self.stage),
+                        "--decks", self.pid, "--tag", "retry"])
+            self.assertEqual(bench.main(["parse", "--dut", "bias", "--stage", str(self.stage),
+                                         "--report", f"{first},{retry}", "--record", str(self.record)]), 0)
+        return ["archive", "--dut", "bias", "--stage", str(self.stage),
+                "--record", str(self.record), "--dest", str(self.evidence)]
+
+    def test_archive_replays_the_selected_retry_from_its_own_directory(self):
+        command = self.retry_record()
+        original = bench.load_json(self.record)
+        self.assertEqual(original["points"][0]["tail"]["id_a"], 0.0048)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bench.main(command), 0)
+        for name in ("report.json", "request.json", "report-retry.json", "request-retry.json",
+                     f"out-retry/{self.pid}/unit.json"):
+            self.assertEqual((self.evidence / name).read_bytes(), (self.stage / name).read_bytes())
+        self.assertFalse((self.evidence / "out" / self.pid).exists())
+        bench.shutil.copyfile(self.stage / "mixer.spice", self.evidence / "mixer.spice")
+        reports = ",".join(str(self.evidence / job["report"]) for job in original["environment"]["fleet_jobs"])
+        again = self.stage / "again.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bench.main(["parse", "--dut", "bias", "--stage", str(self.evidence),
+                                         "--report", reports, "--record", str(again)]), 0)
+        self.assertEqual(bench.load_json(again)["points"], original["points"])
+
+    def test_archive_rejects_missing_or_changed_evidence_without_publishing(self):
+        command = self.retry_record()
+        for name in ("report.json", "report-retry.json", "request-retry.json",
+                     f"out-retry/{self.pid}/out/{self.pid}.dat"):
+            path = self.stage / name
+            saved = path.read_bytes()
+            with self.subTest(missing=name):
+                path.unlink()
+                with self.assertRaises(SystemExit):
+                    bench.main(command)
+                self.assertFalse(self.evidence.exists())
+            with self.subTest(changed=name):
+                # Whitespace preserves the values, but changes the report or output digest.
+                if name.startswith("request"):
+                    path.write_text(json.dumps({**json.loads(saved), "backend": "local"}))
+                else:
+                    path.write_bytes(saved + b" ")
+                with self.assertRaises(SystemExit):
+                    bench.main(command)
+                self.assertFalse(self.evidence.exists())
+            path.write_bytes(saved)
+
+    def test_archive_checks_the_record_against_the_copied_outputs(self):
+        command = self.retry_record()
+        record = bench.load_json(self.record)
+        record["points"][0]["tail"]["id_a"] = 0.0047
+        self.record.write_text(json.dumps(record))
+        with self.assertRaisesRegex(SystemExit, "does not reproduce"):
+            bench.main(command)
+        self.assertFalse(self.evidence.exists())
+
+    def test_archive_rejects_unresolved_reports_and_unsafe_path_components(self):
+        command = self.retry_record()
+        original = self.record.read_text()
+        for field, value in (("report", "../report.json"), ("report", str(self.stage / "report-retry.json")),
+                             ("unit", ".."), ("unit", "sub/unit"), ("unit", str(self.stage / "outside"))):
+            with self.subTest(field=field, value=value):
+                record = json.loads(original)
+                record["points"][0]["source"][field] = value
+                if field == "report":
+                    record["environment"]["fleet_jobs"][1]["report"] = value
+                self.record.write_text(json.dumps(record))
+                with self.assertRaisesRegex(SystemExit, "invalid archive name"):
+                    bench.main(command)
+                self.assertFalse(self.evidence.exists())
+                self.assertFalse((self.stage / "outside").exists())
+        record = json.loads(original)
+        record["points"][0]["source"]["report"] = "report-unknown.json"
+        self.record.write_text(json.dumps(record))
+        with self.assertRaisesRegex(SystemExit, "unresolved reading"):
+            bench.main(command)
+        self.assertFalse(self.evidence.exists())
 
     def test_collected_deck_copy_must_match_its_report(self):
         unit = self.run_output("", self.pid, [self.data(1)])
