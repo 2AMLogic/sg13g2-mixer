@@ -257,7 +257,7 @@ class RecordTests(unittest.TestCase):
                              for _ in range(45)]}
         rows = bench.table(record).splitlines()
         self.assertEqual(len(rows), 47)
-        self.assertIn("| tt | 27 | 1.80 | 1.000 | 2.060 | 2.060 | -200 (bias_p1) | 5.300 | 9.54 | outside model validity |", rows[2])
+        self.assertIn("| tt | 27 | 1.80 | 1.000 | 2.060 | 2.060 | -200 (bias_p1) | 5.300 | 9.54 | outside model validity | — | op |", rows[2])
         json.dumps(record, allow_nan=False)
 
 
@@ -391,6 +391,43 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "reuses an output"):
             bench.main(args)
         self.assertFalse(output.exists())
+
+    def test_an_archived_gzipped_output_reads_like_the_plain_bytes(self):
+        unit = self.run_output("", self.pid, [self.data(1)])
+        plain = self.stage / "out" / self.pid / "out" / f"{self.pid}.dat"
+        rows, _, _ = self.collect(self.report("", [unit]))
+        self.assertEqual(rows[self.pid]["source"]["output_sha256"], bench.hashlib.sha256(plain.read_bytes()).hexdigest())
+        plain.write_bytes(bench.gzip.compress(plain.read_bytes(), mtime=0))
+        plain.rename(plain.with_name(plain.name + ".gz"))
+        rows, missing, _ = self.collect(self.report("", [unit]))
+        self.assertEqual(missing, [])
+        self.assertEqual(rows[self.pid]["tail"]["id_a"], self.values["id_tail"])
+        self.assertEqual(rows[self.pid]["source"]["output_sha256"], unit["output_sha256"][f"out/{self.pid}.dat"])
+
+    def test_an_archive_reproduces_its_record_once_the_circuit_is_restaged(self):
+        grid = self.report("", [self.run_output("", self.pid, [self.data(1)])])
+        self.report("-crosscheck", [self.run_output("-crosscheck", self.pid, [self.data(1, id_tail=0.009)])], "46", "local")
+        record = self.stage / "record.json"
+        evidence = self.stage / "evidence"
+        again = self.stage / "again.json"
+        commands = [["parse", "--dut", "bias", "--stage", str(self.stage), "--report", grid, "--record", str(record)],
+                    ["archive", "--dut", "bias", "--stage", str(self.stage), "--record", str(record), "--dest", str(evidence)]]
+        with mock.patch.object(bench, "ARCHIVE_GZIP_BYTES", 10), contextlib.redirect_stdout(io.StringIO()):
+            for command in commands:
+                self.assertEqual(bench.main(command), 0)
+        self.assertFalse((evidence / "out" / self.pid / "out" / f"{self.pid}.dat").exists())
+        self.assertTrue((evidence / "out" / self.pid / "out" / f"{self.pid}.dat.gz").is_file())
+        self.assertFalse((evidence / "out" / self.ramp).exists())
+        self.assertEqual(sorted(p.name for p in evidence.glob("*.cir")), sorted(f"{u}.cir" for u in self.manifest["deck_sha256"]))
+        bench.shutil.copyfile(self.stage / "mixer.spice", evidence / "mixer.spice")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bench.main(["parse", "--dut", "bias", "--stage", str(evidence),
+                                         "--report", str(evidence / "report.json"), "--record", str(again)]), 0)
+        original, copied = json.loads(record.read_text()), json.loads(again.read_text())
+        self.assertEqual(copied["points"], original["points"])
+        self.assertEqual(copied["crosscheck"]["points"], original["crosscheck"]["points"])
+        with self.assertRaisesRegex(SystemExit, "written once"):
+            bench.main(commands[1])
 
     def test_collected_deck_copy_must_match_its_report(self):
         unit = self.run_output("", self.pid, [self.data(1)])

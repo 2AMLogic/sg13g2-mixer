@@ -1,0 +1,30 @@
+* SG13G2 mixer DC operating point by supply ramp (op did not converge): ff_-040c_1620mv (simulated; fixed circuit)
+* mos_ff / hbt_bcs / res_bcs / cap_bcs, -40 C, VDD 1.62 V, VBIAS_EN 0.63 V, LO common mode 1.56 V undriven
+.lib models/cornerHBT.lib hbt_bcs
+.lib models/cornerMOSlv.lib mos_ff
+.lib models/cornerRES.lib res_bcs
+.lib models/cornerCAP.lib cap_bcs
+.include mixer.spice
+.temp -40
+Vsupply VDD 0 PWL(0 0 1e-05 1.62)
+Venable VBIAS_EN 0 PWL(0 0 1e-05 0.63)
+Rsource RF 0 50
+Vlo locm 0 PWL(0 0 1e-05 1.56)
+Rlo_p locm LO_P 50
+Rlo_n locm LO_N 50
+Rload IF_P IF_N 1k
+Cload IF_P IF_N 2p
+Xdut RF LO_P LO_N IF_P IF_N VBIAS_EN VDD 0 sg13g2_mixer
+.control
+pre_osdi osdi/psp103.osdi
+pre_osdi osdi/r3_cmc.osdi
+set wr_singlescale
+set numdgt=12
+save all @q.xdut.xgm_p.qnpn13g2[ic] @q.xdut.xgm_p.qnpn13g2[gm] @q.xdut.xgm_p.qnpn13g2[gmu] @q.xdut.xgm_n.qnpn13g2[ic] @q.xdut.xgm_n.qnpn13g2[gm] @q.xdut.xgm_n.qnpn13g2[gmu] @q.xdut.xsw_lp.qnpn13g2[ic] @q.xdut.xsw_lp.qnpn13g2[gm] @q.xdut.xsw_lp.qnpn13g2[gmu] @q.xdut.xsw_ln.qnpn13g2[ic] @q.xdut.xsw_ln.qnpn13g2[gm] @q.xdut.xsw_ln.qnpn13g2[gmu] @q.xdut.xsw_rp.qnpn13g2[ic] @q.xdut.xsw_rp.qnpn13g2[gm] @q.xdut.xsw_rp.qnpn13g2[gmu] @q.xdut.xsw_rn.qnpn13g2[ic] @q.xdut.xsw_rn.qnpn13g2[gm] @q.xdut.xsw_rn.qnpn13g2[gmu] @n.xdut.xtail.nsg13_lv_nmos[vdss] @n.xdut.xtail.nsg13_lv_nmos[ide] @n.xdut.xbl_p.nsg13_lv_pmos[vdss] @n.xdut.xbl_p.nsg13_lv_pmos[ide] @n.xdut.xbl_n.nsg13_lv_pmos[vdss] @n.xdut.xbl_n.nsg13_lv_pmos[ide]
+tran 5e-09 4e-05 uic
+let isupply = -i(vsupply)
+let ienable = -i(venable)
+wrdata out/ramp_ff_-040c_1620mv.dat (v(xdut.left)-v(xdut.tail)) (v(xdut.bp)-v(xdut.tail)) (@q.xdut.xgm_p.qnpn13g2[ic]/8) (@q.xdut.xgm_p.qnpn13g2[gm]) (@q.xdut.xgm_p.qnpn13g2[gmu]) (v(xdut.right)-v(xdut.tail)) (v(xdut.bn)-v(xdut.tail)) (@q.xdut.xgm_n.qnpn13g2[ic]/8) (@q.xdut.xgm_n.qnpn13g2[gm]) (@q.xdut.xgm_n.qnpn13g2[gmu]) (v(IF_P)-v(xdut.left)) (v(LO_P)-v(xdut.left)) (@q.xdut.xsw_lp.qnpn13g2[ic]/1) (@q.xdut.xsw_lp.qnpn13g2[gm]) (@q.xdut.xsw_lp.qnpn13g2[gmu]) (v(IF_N)-v(xdut.left)) (v(LO_N)-v(xdut.left)) (@q.xdut.xsw_ln.qnpn13g2[ic]/1) (@q.xdut.xsw_ln.qnpn13g2[gm]) (@q.xdut.xsw_ln.qnpn13g2[gmu]) (v(IF_N)-v(xdut.right)) (v(LO_P)-v(xdut.right)) (@q.xdut.xsw_rp.qnpn13g2[ic]/1) (@q.xdut.xsw_rp.qnpn13g2[gm]) (@q.xdut.xsw_rp.qnpn13g2[gmu]) (v(IF_P)-v(xdut.right)) (v(LO_N)-v(xdut.right)) (@q.xdut.xsw_rn.qnpn13g2[ic]/1) (@q.xdut.xsw_rn.qnpn13g2[gm]) (@q.xdut.xsw_rn.qnpn13g2[gmu]) v(IF_P) v(IF_N) (v(xdut.tail)-0) (@n.xdut.xtail.nsg13_lv_nmos[vdss]) (@n.xdut.xtail.nsg13_lv_nmos[ide]) (v(VDD)-v(xdut.left)) (@n.xdut.xbl_p.nsg13_lv_pmos[vdss]) (@n.xdut.xbl_p.nsg13_lv_pmos[ide]) (v(VDD)-v(xdut.right)) (@n.xdut.xbl_n.nsg13_lv_pmos[vdss]) (@n.xdut.xbl_n.nsg13_lv_pmos[ide]) v(xdut.tail) v(xdut.pg) isupply ienable v(VBIAS_EN)
+quit
+.endc
+.end

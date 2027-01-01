@@ -31,6 +31,7 @@ The decks, the request and the report are evidence and are kept.
 
 Usage: bench.py render --dut {fixed,bias} --stage DIR --engine-version 47
        bench.py parse --dut {fixed,bias} --stage DIR --report PATH [--record PATH]
+       bench.py archive --dut {fixed,bias} --stage DIR --record PATH --dest DIR
        bench.py dump-deck --dut {fixed,bias} POINT
 """
 
@@ -40,6 +41,7 @@ import argparse
 from bisect import bisect_right
 from collections import namedtuple
 import datetime
+import gzip
 import hashlib
 import json
 import math
@@ -739,13 +741,7 @@ class RunCollection:
         completion = self.check_run_inputs(unit, unit_id, unit_dir, label)
         path = os.path.join(unit_dir, output)
         try:
-            with open(path, "rb") as fh:
-                stat = os.fstat(fh.fileno())
-                file_id = (stat.st_dev, stat.st_ino)
-                if file_id in self.output_files:
-                    raise SystemExit(f"{run.name}: {path} reuses an output from {self.output_files[file_id]}")
-                self.output_files[file_id] = run.name
-                payload = fh.read()
+            payload = self.read_output(path, run.name)
             digest = hashlib.sha256(payload).hexdigest()
             expected = (unit.get("output_sha256") or {}).get(output)
             if not expected:
@@ -762,6 +758,22 @@ class RunCollection:
             return [], None
         return rows, {"report": run.name, "report_sha256": run.report_sha256, "unit": unit_id,
                       "deck_sha256": unit["deck_sha256"], "output_sha256": digest}
+
+    def read_output(self, path, run_name):
+        """The bytes of one collected output; an archive may keep a large trace as ``<path>.gz``.
+
+        The digest is taken over the decompressed bytes, so the record names the same
+        ``output_sha256`` as the report whether the file is stored plain or gzipped.
+        """
+        gzipped = not os.path.isfile(path) and os.path.isfile(path + ".gz")
+        with open(path + ".gz" if gzipped else path, "rb") as fh:
+            stat = os.fstat(fh.fileno())
+            file_id = (stat.st_dev, stat.st_ino)
+            if file_id in self.output_files:
+                raise SystemExit(f"{run_name}: {path} reuses an output from {self.output_files[file_id]}")
+            self.output_files[file_id] = run_name
+            payload = fh.read()
+        return gzip.decompress(payload) if gzipped else payload
 
     def check_run_inputs(self, unit, unit_id, unit_dir, label):
         """Require proof of which files the unit's deck included; return its ``unit.json`` (or ``{}``).
@@ -1031,16 +1043,66 @@ def summary(record):
 
 def table(record):
     """The 45-point table of the issue's first acceptance criterion, as Markdown."""
-    lines = ["| MOS set | T (°C) | VDD (V) | I_tail (mA) | I_bleed,p (mA) | I_bleed,n (mA) | Smallest MOS margin (mV) | ISupply (mA) | P (mW) | HBT flags |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    lines = [("| MOS set | T (°C) | VDD (V) | I_tail (mA) | I_bleed,p (mA) | I_bleed,n (mA) | Smallest MOS margin (mV) | "
+              "I_supply (mA) | P (mW) | HBT flags | Failed DC checks | Method |"),
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|"]
     for p in record["points"]:
         flags = sorted({flag.split(": ", 1)[1].split(" (")[0] for flag in p["hbt_flags"]})
+        failures = sorted({failure.split(" lacks")[0] + " headroom" if " lacks saturation" in failure
+                           else "leg balance" if "leg currents" in failure else "IF offset" for failure in p["failures"]})
         margin = p["smallest_mos_margin"]
         lines.append(f"| {p['mos']} | {p['temp_c']} | {p['vdd_v']:.2f} | {p['tail']['id_a'] * 1e3:.3f} | "
                      f"{p['bleed_p']['id_a'] * 1e3:.3f} | {p['bleed_n']['id_a'] * 1e3:.3f} | "
                      f"{margin['margin_v'] * 1e3:.0f} ({margin['device']}) | {p['supply_current_a'] * 1e3:.3f} | "
-                     f"{p['power_w'] * 1e3:.2f} | {'; '.join(flags) or '—'} |")
+                     f"{p['power_w'] * 1e3:.2f} | {'; '.join(flags) or '—'} | {'; '.join(failures) or '—'} | "
+                     f"{'supply ramp' if p.get('method') else 'op'} |")
     return "\n".join(lines)
+
+
+ARCHIVE_GZIP_BYTES = 1 << 20
+
+
+def archive(args):
+    """Copy a record's evidence out of its stage: every deck, the requests and reports, and the
+    collected output and completion file of each unit the record read.
+
+    The pinned models, the OSDI binaries and the circuit are not copied: the manifest's hashes
+    re-stage them. An output larger than ``ARCHIVE_GZIP_BYTES`` is kept as ``<name>.dat.gz``;
+    ``parse`` reads either form and digests the decompressed bytes.
+    """
+    record = load_json(args.record)
+    manifest = stage_manifest(args)
+    stage, dest = args.stage, args.dest
+    if os.path.exists(dest):
+        raise SystemExit(f"{dest} exists: an evidence directory is written once")
+    os.makedirs(dest)
+    reports = [job["report"] for job in record["environment"]["fleet_jobs"]]
+    for name in ("manifest.json", "request.json", "mixer-nostartup.spice", "request-crosscheck.json",
+                 "report-crosscheck.json", "klt-crosscheck.json", "crosscheck.json", *reports):
+        if os.path.isfile(os.path.join(stage, name)):
+            shutil.copyfile(os.path.join(stage, name), os.path.join(dest, name))
+    for unit in manifest["deck_sha256"]:
+        shutil.copyfile(os.path.join(stage, f"{unit}.cir"), os.path.join(dest, f"{unit}.cir"))
+    read = {entry["source"]["unit"] for entry in [*record["points"], record.get("disabled") or {},
+                                                  *record["startup"]] if entry.get("source")}
+    local = {entry["local_source"]["unit"] for entry in (record.get("crosscheck") or {}).get("points", [])}
+    for outdir, units in (("out", read), ("out-crosscheck", local)):
+        for unit in sorted(units):
+            target = os.path.join(dest, outdir, unit)
+            os.makedirs(os.path.join(target, "out"))
+            completion = os.path.join(stage, outdir, unit, "unit.json")
+            if os.path.isfile(completion):
+                shutil.copyfile(completion, os.path.join(target, "unit.json"))
+            src = os.path.join(stage, outdir, unit, "out", f"{unit}.dat")
+            dst = os.path.join(target, "out", f"{unit}.dat")
+            if os.path.getsize(src) > ARCHIVE_GZIP_BYTES:
+                with open(src, "rb") as fh, open(dst + ".gz", "wb") as out, \
+                        gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as zipped:
+                    zipped.write(fh.read())
+            else:
+                shutil.copyfile(src, dst)
+    print(f"archived {len(read)} fleet and {len(local)} local units into {dest}")
+    return 0
 
 
 def main(argv=None):
@@ -1072,6 +1134,10 @@ def main(argv=None):
     v.add_argument("--stage", required=True)
     c = sub.add_parser("crosscheck", parents=[common])
     c.add_argument("--stage", required=True)
+    a = sub.add_parser("archive", parents=[common], help="copy a record's evidence out of its stage")
+    a.add_argument("--stage", required=True)
+    a.add_argument("--record", required=True, help="the record parse wrote from this stage")
+    a.add_argument("--dest", required=True, help="a new evidence directory")
     t = sub.add_parser("table")
     t.add_argument("record", help="an evidence record")
     args = ap.parse_args(argv)
@@ -1097,6 +1163,8 @@ def main(argv=None):
         return fallback(args)
     if args.command == "followup":
         return followup(args)
+    if args.command == "archive":
+        return archive(args)
     return parse(args)
 
 

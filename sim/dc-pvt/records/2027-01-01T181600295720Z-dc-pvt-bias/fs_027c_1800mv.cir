@@ -1,0 +1,29 @@
+* SG13G2 mixer DC operating point: fs_027c_1800mv (simulated; bias circuit)
+* mos_fs / hbt_typ / res_typ / cap_typ, 27 C, VDD 1.80 V, EN 1.8 V, LO common mode 1.74 V undriven
+.lib models/cornerHBT.lib hbt_typ
+.lib models/cornerMOSlv.lib mos_fs
+.lib models/cornerRES.lib res_typ
+.lib models/cornerCAP.lib cap_typ
+.include mixer.spice
+.temp 27
+Vsupply VDD 0 1.80
+Venable EN 0 1.8
+Rsource RF 0 50
+Vlo locm 0 1.74
+Rlo_p locm LO_P 50
+Rlo_n locm LO_N 50
+Rload IF_P IF_N 1k
+Cload IF_P IF_N 2p
+Xdut RF LO_P LO_N IF_P IF_N EN VDD 0 sg13g2_mixer
+.control
+pre_osdi osdi/psp103.osdi
+pre_osdi osdi/r3_cmc.osdi
+op
+let isupply = -i(vsupply)
+let ienable = -i(venable)
+set wr_singlescale
+set numdgt=12
+wrdata out/fs_027c_1800mv.dat (v(xdut.left)-v(xdut.tail)) (v(xdut.bp)-v(xdut.tail)) (@q.xdut.xgm_p.qnpn13g2[ic]/8) (@q.xdut.xgm_p.qnpn13g2[gm]) (@q.xdut.xgm_p.qnpn13g2[gmu]) (v(xdut.right)-v(xdut.tail)) (v(xdut.bn)-v(xdut.tail)) (@q.xdut.xgm_n.qnpn13g2[ic]/8) (@q.xdut.xgm_n.qnpn13g2[gm]) (@q.xdut.xgm_n.qnpn13g2[gmu]) (v(IF_P)-v(xdut.left)) (v(LO_P)-v(xdut.left)) (@q.xdut.xsw_lp.qnpn13g2[ic]/1) (@q.xdut.xsw_lp.qnpn13g2[gm]) (@q.xdut.xsw_lp.qnpn13g2[gmu]) (v(IF_N)-v(xdut.left)) (v(LO_N)-v(xdut.left)) (@q.xdut.xsw_ln.qnpn13g2[ic]/1) (@q.xdut.xsw_ln.qnpn13g2[gm]) (@q.xdut.xsw_ln.qnpn13g2[gmu]) (v(IF_N)-v(xdut.right)) (v(LO_P)-v(xdut.right)) (@q.xdut.xsw_rp.qnpn13g2[ic]/1) (@q.xdut.xsw_rp.qnpn13g2[gm]) (@q.xdut.xsw_rp.qnpn13g2[gmu]) (v(IF_P)-v(xdut.right)) (v(LO_N)-v(xdut.right)) (@q.xdut.xsw_rn.qnpn13g2[ic]/1) (@q.xdut.xsw_rn.qnpn13g2[gm]) (@q.xdut.xsw_rn.qnpn13g2[gmu]) v(IF_P) v(IF_N) (v(xdut.tail)-0) (@n.xdut.xtail.nsg13_lv_nmos[vdss]) (@n.xdut.xtail.nsg13_lv_nmos[ide]) (v(VDD)-v(xdut.left)) (@n.xdut.xbl_p.nsg13_lv_pmos[vdss]) (@n.xdut.xbl_p.nsg13_lv_pmos[ide]) (v(VDD)-v(xdut.right)) (@n.xdut.xbl_n.nsg13_lv_pmos[vdss]) (@n.xdut.xbl_n.nsg13_lv_pmos[ide]) (v(xdut.ng_tail)-0) (@n.xdut.xbn1.nsg13_lv_nmos[vdss]) (@n.xdut.xbn1.nsg13_lv_nmos[ide]) (v(xdut.dn)-v(xdut.nr)) (@n.xdut.xbn2.nsg13_lv_nmos[vdss]) (@n.xdut.xbn2.nsg13_lv_nmos[ide]) (v(VDD)-v(xdut.dp)) (@n.xdut.xbp1.nsg13_lv_pmos[vdss]) (@n.xdut.xbp1.nsg13_lv_pmos[ide]) (v(VDD)-v(xdut.pg)) (@n.xdut.xbp2.nsg13_lv_pmos[vdss]) (@n.xdut.xbp2.nsg13_lv_pmos[ide]) v(xdut.tail) v(xdut.ng_tail) v(xdut.pg) v(xdut.enb) v(xdut.en_lo) v(xdut.en_hi) v(xdut.dn) v(xdut.dp) isupply ienable v(EN)
+quit
+.endc
+.end
