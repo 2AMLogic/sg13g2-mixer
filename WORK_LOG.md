@@ -6,14 +6,17 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 
 ## Archives
 
+- [2026-11](work_log/WORK_LOG_2026-11.md)
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 
 ### 2026-12-31
 
+- **PR #302**: docs(roadmap): V4 and design benches done, on-chip bias validation next
 - **PR #296**: refactor(sim): share the fleet toolchain bootstrap
 - **PR #297**: Use one dictionary for duplicate detection and JSON object construction
 - **PR #293**: Render B-P1 pin reads and B-IP3 grid setup in V5 controls
 - **PR #294**: Drop the unused cap argument from B-IP3 and B-P1 protocol builders
+- **Issue #301** (closed): Bring ROADMAP.md up to date: V4 and the design benches are done, on-chip bias is next
 - **Issue #290** (closed): Share the pinned toolchain bootstrap between the two fleet launchers
 - **Issue #284** (closed): Use one dictionary for duplicate detection and JSON object construction
 - **Issue #282** (closed): Render B-P1 pin diagnostics and B-IP3 grid setup inside the V5 deck builder
@@ -296,8 +299,4 @@ Chronological record of merged PRs and closed issues. Maintained by the Guide tr
 ### 2026-11-04
 
 - **PR #7**: docs(spec): propose target spec, cascade arithmetic and ratification record
-
-### 2026-11-01
-
-- **PR #16**: Bump Repo Skills 0.24.7 -> 0.25.1
 
