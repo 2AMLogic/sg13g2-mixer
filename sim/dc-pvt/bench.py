@@ -563,26 +563,37 @@ def parse_point_id(point_id_):
     return Point(mos, int(temp.rstrip("c")), int(millivolt.rstrip("mv")) / 1000.0)
 
 
-def fallback(args):
-    """Render the supply-ramp decks of the listed points into the rendered stage, as ``request-fallback.json``."""
-    stage = args.stage
-    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
-        manifest = json.load(fh)
-    with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
-        request = json.load(fh)
+def write_retry_request(stage, tag, deck_ids, timeout_s=None):
+    """Write ``request-<tag>.json``: the named decks of a verified stage again, in the order given.
+
+    Each deck keeps its rendered timeout unless ``timeout_s`` overrides it. Returns the request's path.
+    """
+    manifest = load_json(os.path.join(stage, "manifest.json"))
+    request = load_json(os.path.join(stage, "request.json"))
     verify_stage(manifest, stage)
     by_id = {d["id"]: d for d in request["decks"]}
     decks = []
-    for pid in args.points.split(","):
-        fid = ramp_id(pid)
-        if fid not in by_id:
-            raise SystemExit(f"{fid} is not a deck of {stage}")
-        decks.append(by_id[fid])
+    for deck_id in deck_ids:
+        if deck_id not in by_id:
+            raise SystemExit(f"{deck_id} is not a deck of {stage}")
+        decks.append(dict(by_id[deck_id]))
+    if timeout_s:
+        for deck in decks:
+            deck["timeout_s"] = timeout_s
     request["decks"] = decks
-    with open(os.path.join(stage, "request-fallback.json"), "w", encoding="utf-8") as fh:
+    path = os.path.join(stage, f"request-{tag}.json")
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(request, fh, indent=1)
         fh.write("\n")
-    print(f"rendered {len(decks)} supply-ramp decks into {stage}; run: klt sim {stage}/request-fallback.json "
+    return path
+
+
+def fallback(args):
+    """Request the supply-ramp decks of the listed points again, as ``request-fallback.json``."""
+    stage = args.stage
+    deck_ids = [ramp_id(pid) for pid in args.points.split(",")]
+    write_retry_request(stage, "fallback", deck_ids)
+    print(f"rendered {len(deck_ids)} supply-ramp decks into {stage}; run: klt sim {stage}/request-fallback.json "
           f"-o {stage}/out-fallback --wait-for-capacity {WAIT_FOR_CAPACITY_S} --format json > {stage}/report-fallback.json")
     return 0
 
@@ -594,26 +605,9 @@ def followup(args):
     lost points at a longer timeout, their supply-ramp fallbacks, and the start-up decks.
     """
     stage, tag = args.stage, args.tag
-    with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as fh:
-        manifest = json.load(fh)
-    with open(os.path.join(stage, "request.json"), encoding="utf-8") as fh:
-        request = json.load(fh)
-    verify_stage(manifest, stage)
-    by_id = {d["id"]: d for d in request["decks"]}
-    decks = []
-    for did in args.decks.split(","):
-        if did not in by_id:
-            raise SystemExit(f"{did} is not a deck of {stage}")
-        decks.append(dict(by_id[did]))
-    if args.timeout_s:
-        for deck in decks:
-            deck["timeout_s"] = args.timeout_s
-    request["decks"] = decks
-    path = os.path.join(stage, f"request-{tag}.json")
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(request, fh, indent=1)
-        fh.write("\n")
-    print(f"rendered {len(decks)} decks into {stage}/{os.path.basename(path)}; run: klt sim {path} "
+    deck_ids = args.decks.split(",")
+    path = write_retry_request(stage, tag, deck_ids, args.timeout_s)
+    print(f"rendered {len(deck_ids)} decks into {stage}/{os.path.basename(path)}; run: klt sim {path} "
           f"-o {stage}/out-{tag} --wait-for-capacity {WAIT_FOR_CAPACITY_S} --format json > {stage}/report-{tag}.json")
     return 0
 
