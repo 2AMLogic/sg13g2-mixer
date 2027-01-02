@@ -642,6 +642,27 @@ class CollectionTests(unittest.TestCase):
                 bench.main([command, "--dut", "bias", "--stage", str(self.stage), *args])
             self.assertEqual(ramp.read_text(), old_ramp)
 
+    def test_both_retry_commands_select_the_ramp_deck_and_only_an_override_changes_its_timeout(self):
+        path = self.stage / "request.json"
+        request = bench.load_json(path)
+        for deck, timeout in zip(request["decks"], (60, 300, 900), strict=True):
+            deck["timeout_s"] = timeout
+        request["options"] = {"timeout_s": 60}
+        path.write_text(json.dumps(request))
+        original = path.read_bytes()
+        rendered = next(deck for deck in request["decks"] if deck["id"] == self.ramp)
+        self.assertEqual(rendered["timeout_s"], 300)
+        for command, args, tag, timeout in [
+                ("fallback", ["--points", self.pid], "fallback", 300),
+                ("followup", ["--decks", self.ramp, "--tag", "retry"], "retry", 300),
+                ("followup", ["--decks", self.ramp, "--tag", "longer", "--timeout-s", "1200"], "longer", 1200)]:
+            with self.subTest(tag=tag):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(bench.main([command, "--dut", "bias", "--stage", str(self.stage), *args]), 0)
+                self.assertEqual(bench.load_json(self.stage / f"request-{tag}.json"),
+                                 {**request, "decks": [{**rendered, "timeout_s": timeout}]})
+                self.assertEqual(path.read_bytes(), original)
+
     def test_the_ramp_deck_saves_every_device_parameter_it_reads(self):
         for dut in ("fixed", "bias"):
             design = bench.dut(dut)
