@@ -355,9 +355,8 @@ def two_step_resampled_run(ngspice, body, bins, node, workdir, title):
     workdir = tempfile.mkdtemp(dir=os.path.abspath(workdir), prefix="run-")
     out = {}
     for tag, dt in leg_steps().items():
-        n_full, n_window, _, _ = step_plan(dt)
         raw = f"raw-{tag}.bin"
-        deck, _ = render_raw_deck(body, node, dt, raw)
+        deck, n_window = render_raw_deck(body, node, dt, raw)
         _, wall = run_ngspice(ngspice, deck, workdir, tag)
         grid, samples, points = resample_file(os.path.join(workdir, raw), dt)
         prints, fft_wall = fft_pass(ngspice, workdir, tag, dt, grid, samples, bins, node, title)
