@@ -64,7 +64,6 @@ from sim.tools.verify_pdk import sha256  # noqa: E402
 BENCH = "dc-pvt"
 FIXED_NETLIST = os.path.join(HERE, "fixed-vbias-0v63.spice")
 DESIGN_NETLIST = os.path.join(ROOT, "design/mixer.spice")
-TOOLCHAIN = runner.TOOLCHAIN_MANIFEST
 PDK_ARTIFACT = os.path.join(ROOT, "sim/pdk-artifact.json")
 PDK_VARIANT = "ihp-sg13g2"
 OSDI_DIR = os.path.join(ROOT, ".tools/mixer-osdi")
@@ -334,15 +333,14 @@ def without_startup(netlist_text):
 
 
 def pinned_major():
-    with open(TOOLCHAIN, encoding="utf-8") as fh:
-        return str(json.load(fh)["ngspice"]["major"])
+    return str(runner.pinned_ngspice_major())
 
 
 def pinned_inputs(stage):
     """The pinned model libraries and OSDI binaries beside the decks, after checking both pins."""
     with open(PDK_ARTIFACT, encoding="utf-8") as fh:
         artifact = json.load(fh)
-    with open(TOOLCHAIN, encoding="utf-8") as fh:
+    with open(runner.TOOLCHAIN_MANIFEST, encoding="utf-8") as fh:
         tool = json.load(fh)
     pdk_root = os.environ.get("PDK_ROOT")
     if not pdk_root:

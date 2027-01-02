@@ -819,9 +819,10 @@ class RenderingTests(unittest.TestCase):
             artifact.write_text(json.dumps({"install_subtree": "ihp-sg13g2", "upstream": {"tag": "fixture"},
                                            "files": {}, "profiles": {"mixer": {"files": libraries}}}))
             toolchain = root / "toolchain.json"
-            toolchain.write_text(json.dumps({"ngspice": {"major": 46}, "mixer_osdi": {"files": binaries}}))
+            toolchain.write_text(json.dumps({"ngspice": {"major": 49}, "mixer_osdi": {"files": binaries}}))
             with (mock.patch.dict(os.environ, {"PDK_ROOT": str(pdk)}),
-                  mock.patch.multiple(bench, PDK_ARTIFACT=artifact, TOOLCHAIN=toolchain, OSDI_DIR=osdi_dir),
+                  mock.patch.multiple(bench, PDK_ARTIFACT=artifact, OSDI_DIR=osdi_dir),
+                  mock.patch.object(bench.runner, "TOOLCHAIN_MANIFEST", toolchain),
                   contextlib.redirect_stdout(io.StringIO())):
                 self.assertEqual(bench.main(["render", "--dut", "fixed", "--stage", str(stage),
                                              "--engine-version", "47"]), 0)
@@ -835,7 +836,7 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(sum(i.startswith("ramp_") for i in ids), 45)
             self.assertIn("off_tt_027c_1800mv", ids)
             manifest = json.loads((stage / "manifest.json").read_text())
-            self.assertEqual(manifest["pinned_ngspice_major"], "46")
+            self.assertEqual(manifest["pinned_ngspice_major"], "49")
             self.assertEqual(manifest["engine_version"], "47")
             self.assertEqual(len(manifest["pins"]["files"]), 6)
             for pin in manifest["pins"]["files"]:
